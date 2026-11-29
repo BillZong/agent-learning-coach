@@ -28,12 +28,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
+from agent_learning_coach.core.application.mastery import MasteryView
 from agent_learning_coach.core.context.tokens import TokenCounter
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress, state_label
+from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.llm.types import ContentItem, Message
-from agent_learning_coach.core.memory.types import LearnerProfile
+from agent_learning_coach.core.memory.types import LearnerProfile, Memory, format_memories
 from agent_learning_coach.core.rag.citation import CitationSet
 
 QUESTION = "question"
@@ -50,6 +53,15 @@ PROGRESS = "progress"
 
 PROFILE = "profile"
 """学习者画像。"""
+
+MASTERY = "mastery"
+"""知识点掌握情况（当前这个知识点及其前置）✓。"""
+
+HISTORY = "history"
+"""历史学习记录——**跨会话的**学习痕迹 ✓（会话内的对话走运行时转录，不在这里 ✓）。"""
+
+NOTES = "notes"
+"""与本轮相关的长期记忆 ✓。"""
 
 
 @dataclass(frozen=True)
@@ -71,6 +83,18 @@ class TutorContextRequest:
 
     progress: LearningProgress | None = None
     """学习进度（学习者现在在哪）。"""
+
+    mastery: MasteryView | None = None
+    """知识点掌握情况。**只装本轮相关的那几个点** ✓——全表进上下文就是淹没目标的
+    开始 ✓。"""
+
+    history: tuple[LearningSession, ...] = ()
+    """历史学习记录（最近几场会话）✓。**跨会话**的痕迹 ✓；会话内的对话走运行时
+    转录（Day 35 的分工 ✓）。"""
+
+    notes: tuple[Memory, ...] = ()
+    """与本轮相关的长期记忆（情节 / 程序）✓。**已经过相关性取舍** ✓——带进来
+    的都该被这一轮用上 ✓。"""
 
     citations: CitationSet = field(default_factory=CitationSet)
     """本次要给的材料。标记必须与工具用的是**同一个登记簿**分配的 ✓。"""
@@ -122,6 +146,24 @@ class TutorContext:
     def contents(self) -> tuple[ContentItem, ...]:
         """送给模型的内容。"""
         return tuple(section.to_item() for section in self.sections)
+
+    def with_transcript(self, transcript: tuple[ContentItem, ...]) -> tuple[ContentItem, ...]:
+        """把对话历史插到**状态之后、问题之前**。
+
+        **为什么问题在最后**：模型先看到背景，再看到这轮的诉求 ✓；历史放在
+        问题之后，模型容易把旧对话当成最新的诉求 ✓✓。
+
+        Args:
+            transcript: 对话历史（进运行时转录 ✓）。
+
+        Returns:
+            送给模型的内容。
+        """
+        if not transcript:
+            return self.contents
+        state = [section.to_item() for section in self.sections if section.name != QUESTION]
+        question = [section.to_item() for section in self.sections if section.name == QUESTION]
+        return (*state, *transcript, *question)
 
     @property
     def dropped_names(self) -> tuple[str, ...]:
@@ -228,6 +270,53 @@ def _render_materials(citations: CitationSet) -> str:
     return "\n".join(lines)
 
 
+def _render_history(history: tuple[LearningSession, ...]) -> str:
+    """渲染历史学习记录。
+
+    **只说「学过什么」**：会话内的对话不进这里（那是运行时转录的事 ✓）✓。
+
+    Args:
+        history: 历史会话。
+
+    Returns:
+        正文。
+    """
+    lines = ["## 历史学习记录"]
+    for session in history:
+        date = _format_date(session.updated_at)
+        turns = len(session.messages) // 2
+        lines.append(f"- {date}：{session.focus_point_id}（{turns} 轮对话）")
+    return "\n".join(lines)
+
+
+def _format_date(timestamp: float) -> str:
+    """把时刻格式化成日期。
+
+    Args:
+        timestamp: epoch 秒。
+
+    Returns:
+        ``YYYY-MM-DD``；时刻为 0 时返回空字符串 ✓。
+    """
+    if timestamp <= 0:
+        return "时间未知"
+    return datetime.fromtimestamp(timestamp, tz=UTC).strftime("%Y-%m-%d")
+
+
+def _render_notes(notes: tuple[Memory, ...]) -> str:
+    """渲染相关记忆。
+
+    Args:
+        notes: 记忆。
+
+    Returns:
+        正文。
+    """
+    lines = ["## 关于这个学习者的相关记忆"]
+    lines.append(format_memories(list(notes)))
+    return "\n".join(lines)
+
+
 @dataclass(frozen=True)
 class TutorContextBuilder:
     """把教学状态装配成受预算约束的模型上下文。
@@ -291,10 +380,16 @@ class TutorContextBuilder:
             drafts.append((MATERIALS, 1, _render_materials(request.citations)))
         if request.goal is not None:
             drafts.append((GOAL, 2, _render_goal(request.goal)))
+        if request.mastery is not None and request.mastery.records:
+            drafts.append((MASTERY, 3, request.mastery.render()))
         if request.progress is not None:
-            drafts.append((PROGRESS, 3, _render_progress(request.progress)))
+            drafts.append((PROGRESS, 4, _render_progress(request.progress)))
         if request.profile is not None:
-            drafts.append((PROFILE, 4, _render_profile(request.profile)))
+            drafts.append((PROFILE, 5, _render_profile(request.profile)))
+        if request.history:
+            drafts.append((HISTORY, 6, _render_history(request.history)))
+        if request.notes:
+            drafts.append((NOTES, 7, _render_notes(request.notes)))
 
         return [
             TutorSection(
@@ -320,7 +415,10 @@ class TutorContextBuilder:
 
 __all__ = [
     "GOAL",
+    "HISTORY",
+    "MASTERY",
     "MATERIALS",
+    "NOTES",
     "PROFILE",
     "PROGRESS",
     "QUESTION",

@@ -1,0 +1,231 @@
+"""掌握度记录——Tutor 需要「这个学习者对哪些知识点掌握到什么程度」。
+
+**为什么是接口而不是模型**：掌握度的量化（概率、等级、连续掌握）属于 Topic 43
+（Mastery Model）与 Topic 44（Confidence）✓。本模块只回答两个问题：
+
+1. **Tutor 需要什么形状**——``MasteryRecord`` 与 ``MasterySource`` ✓；
+2. **今天拿什么来填**——``ProgressMasterySource`` 从学习进度推导 ✓。
+
+接口是「以后换实现」的接缝 ✓：Topic 43 落地时换掉实现即可，Tutor 的调用方不用
+跟着改 ✓。
+
+**掌握度是进度的那一面**：进度说「这个点学到哪一步了」，掌握度说「这个点掌握到
+什么程度、凭什么这么说」✓。今天两者同源（进度推导），但**接口分开**——否则换
+模型时上下文的形状会跟着变 ✓。
+
+**记录的是「相关的那几个点」，不是全表**：Tutor 关心的是「当前这个知识点及其
+前置掌握到什么程度」✓。查全表再让调用方筛，是把筛选责任推给了每个调用方 ✓。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from agent_learning_coach.core.learning.domain import (
+    CourseId,
+    DomainError,
+    KnowledgePointId,
+    LearnerId,
+)
+from agent_learning_coach.core.learning.progress import LearningState, state_label
+from agent_learning_coach.core.storage.protocols import ProgressRepository
+
+
+@dataclass(frozen=True)
+class MasteryRecord:
+    """一个知识点的掌握记录。
+
+    **三样东西**：状态（学到了哪一步）、确信度（凭什么这么说）、依据（哪些证据
+    支撑它）✓。
+
+    ``certainty`` 为 ``None`` 表示**没有量化模型**——不是「确信度为 0」✓。这两者
+    的区别很重要：一个是「不知道」，一个是「确定不会」✓。
+    """
+
+    point_id: KnowledgePointId
+    """知识点标识。"""
+
+    state: LearningState = "not_started"
+    """学习状态。与进度同源，但**不依赖**进度对象存在 ✓。"""
+
+    certainty: float | None = None
+    """确信度（0 到 1）。为 None 表示没有量化模型 ✓。"""
+
+    evidence: tuple[str, ...] = ()
+    """依据——「凭什么这么说」✓。每条是一句话（如「诊断判定会」）。"""
+
+    updated_at: float = 0.0
+    """最近更新时刻（epoch 秒）。"""
+
+    def __post_init__(self) -> None:
+        """校验确信度。
+
+        Raises:
+            DomainError: 确信度不在 0 到 1 之间，或状态不认识。
+        """
+        if self.certainty is not None and not 0.0 <= self.certainty <= 1.0:
+            raise DomainError(f"知识点 {self.point_id} 的确信度必须在 0 到 1 之间")
+        if self.state not in ("not_started", "in_progress", "learned"):
+            raise DomainError(f"知识点 {self.point_id} 的学习状态不认识：{self.state}")
+
+    @property
+    def is_learned(self) -> bool:
+        """是否已学会。"""
+        return self.state == "learned"
+
+    def render(self) -> str:
+        """渲染成一行文本。
+
+        Returns:
+            一行描述。
+        """
+        parts = [state_label(self.state)]
+        if self.certainty is not None:
+            parts.append(f"确信度 {self.certainty:.2f}")
+        if self.evidence:
+            parts.append(f"依据：{'；'.join(self.evidence)}")
+        return f"- {self.point_id}：{'，'.join(parts)}"
+
+
+class MasterySource(Protocol):
+    """掌握度的来源。
+
+    **一个方法**：给定学习者、课程与关心的知识点，返回这些点的掌握记录 ✓。
+    没提到的点不返回——调用方问什么就答什么 ✓。
+    """
+
+    async def mastery(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[MasteryRecord, ...]:
+        """取掌握记录。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+            points: 关心的知识点。
+
+        Returns:
+            掌握记录，按传入顺序。
+        """
+        ...
+
+
+@dataclass(frozen=True)
+class ProgressMasterySource:
+    """从学习进度推导掌握记录——**今天的实现**。
+
+    **它是推导，不是读取**：进度里没有迁移的点就是「未开始」✓。这不是「缺
+    记录」，是「事实如此」✓。
+
+    **依据来自迁移历史**：每条迁移的 ``reason`` 就是一条依据 ✓——「为什么变成
+    现在这样」本来就在进度里 ✓✓。
+    """
+
+    progresses: ProgressRepository
+    """进度仓储。"""
+
+    async def mastery(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[MasteryRecord, ...]:
+        """从进度推导掌握记录。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+            points: 关心的知识点。
+
+        Returns:
+            掌握记录，按传入顺序。没有进度时全部是「未开始」✓。
+        """
+        if not points:
+            return ()
+
+        record = await self.progresses.load(learner_id, course_id)
+        progress = record.value if record is not None else None
+
+        records: list[MasteryRecord] = []
+        for point_id in points:
+            point = progress.point(point_id) if progress is not None else None
+            if point is None:
+                records.append(MasteryRecord(point_id=point_id))
+                continue
+            records.append(
+                MasteryRecord(
+                    point_id=point_id,
+                    state=point.state,
+                    evidence=tuple(transition.reason for transition in point.transitions),
+                    updated_at=point.learned_at or point.started_at or 0.0,
+                ),
+            )
+        return tuple(records)
+
+
+@dataclass(frozen=True)
+class MasteryView:
+    """一次教学用到的掌握情况。
+
+    **只装相关的那几个点** ✓——全表进上下文就是淹没目标的开始 ✓。
+    """
+
+    records: tuple[MasteryRecord, ...] = ()
+    """掌握记录。"""
+
+    focus_point_id: KnowledgePointId | None = None
+    """当前焦点知识点。"""
+
+    def record_of(self, point_id: KnowledgePointId) -> MasteryRecord | None:
+        """取某个点的掌握记录。
+
+        Args:
+            point_id: 知识点标识。
+
+        Returns:
+            记录；没有则返回 ``None``。
+        """
+        for record in self.records:
+            if record.point_id == point_id:
+                return record
+        return None
+
+    @property
+    def learned(self) -> tuple[KnowledgePointId, ...]:
+        """已学会的知识点。"""
+        return tuple(record.point_id for record in self.records if record.is_learned)
+
+    @property
+    def prerequisites_not_learned(self) -> tuple[KnowledgePointId, ...]:
+        """还没学会的前置知识点——**教学该从哪儿补起** ✓。"""
+        return tuple(
+            record.point_id
+            for record in self.records
+            if not record.is_learned and record.point_id != self.focus_point_id
+        )
+
+    def render(self) -> str:
+        """渲染成上下文段落。
+
+        Returns:
+            多行文本。没有记录时返回空字符串。
+        """
+        if not self.records:
+            return ""
+        lines = ["## 知识点掌握情况"]
+        lines.extend(record.render() for record in self.records)
+        return "\n".join(lines)
+
+
+__all__ = [
+    "MasteryRecord",
+    "MasterySource",
+    "MasteryView",
+    "ProgressMasterySource",
+]

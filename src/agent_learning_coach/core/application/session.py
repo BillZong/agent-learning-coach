@@ -29,6 +29,8 @@ from agent_learning_coach.core.application.tutor_context import (
     TutorContextRequest,
 )
 from agent_learning_coach.core.learning.domain import CourseId, KnowledgePointId, LearnerId
+from agent_learning_coach.core.learning.goal import LearningGoal
+from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.session import (
     LearningMessage,
     LearningSession,
@@ -201,8 +203,8 @@ class LearningSessionService:
         *,
         question: str,
         profile: LearnerProfile | None = None,
-        goal: object | None = None,
-        progress: object | None = None,
+        goal: LearningGoal | None = None,
+        progress: LearningProgress | None = None,
         citations: CitationSet | None = None,
     ) -> SessionLoad | None:
         """把会话上下文装回来。
@@ -229,8 +231,8 @@ class LearningSessionService:
         context_request = TutorContextRequest(
             question=question,
             profile=profile,
-            goal=goal,  # type: ignore[arg-type]
-            progress=progress,  # type: ignore[arg-type]
+            goal=goal,
+            progress=progress,
             citations=citations if citations is not None else CitationSet(),
         )
         return SessionLoad(
@@ -238,6 +240,36 @@ class LearningSessionService:
             contents=contents,
             context_request=context_request,
         )
+
+    async def get(self, session_id_value: str) -> LearningSession | None:
+        """取一场会话。
+
+        Args:
+            session_id_value: 会话标识。
+
+        Returns:
+            会话；不存在时返回 ``None`` ✓。
+        """
+        record = await self.repository.load(session_id_value)
+        return record.value if record is not None else None
+
+    async def transcript(self, session_id_value: str) -> tuple[ContentItem, ...]:
+        """取一段会话的对话历史——**进运行时转录** ✓。
+
+        **会话内的对话不进教学上下文**（那是 Day 35 定下的分工 ✓）：对话是对话，
+        状态是状态 ✓✓。
+
+        Args:
+            session_id_value: 会话标识。
+
+        Returns:
+            转录条目；会话不存在时为空 ✓。
+        """
+        record = await self.repository.load(session_id_value)
+        if record is None:
+            return ()
+        history = record.value.history(limit=self.history_limit)
+        return tuple(_to_content(message) for message in history)
 
     async def list_for_learner(
         self,

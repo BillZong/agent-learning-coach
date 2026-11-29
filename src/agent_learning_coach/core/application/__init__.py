@@ -35,6 +35,17 @@ from agent_learning_coach.core.application.ingestion import (
     ingest_course_documents,
     to_rag_document,
 )
+from agent_learning_coach.core.application.mastery import (
+    MasteryRecord,
+    MasterySource,
+    MasteryView,
+    ProgressMasterySource,
+)
+from agent_learning_coach.core.application.memory_retrieval import (
+    MemoryRelevance,
+    MemoryRetriever,
+    MemoryView,
+)
 from agent_learning_coach.core.application.retrieval import (
     MaterialQuery,
     MaterialSearch,
@@ -68,6 +79,11 @@ from agent_learning_coach.core.application.teaching import (
     instructions_for,
     load_teaching_cases,
 )
+from agent_learning_coach.core.application.tutor import (
+    TutorRequest,
+    TutorService,
+    TutorTurn,
+)
 from agent_learning_coach.core.application.tutor_context import (
     TutorContext,
     TutorContextBuilder,
@@ -95,10 +111,17 @@ __all__ = [
     "IngestionReport",
     "LearningSessionService",
     "LearningWorkflow",
+    "MasteryRecord",
+    "MasterySource",
+    "MasteryView",
     "MaterialQuery",
     "MaterialSearch",
+    "MemoryRelevance",
+    "MemoryRetriever",
+    "MemoryView",
     "NotFoundError",
     "ProgressConflict",
+    "ProgressMasterySource",
     "SessionLoad",
     "SessionTurn",
     "SocraticAssessment",
@@ -119,7 +142,10 @@ __all__ = [
     "TutorContext",
     "TutorContextBuilder",
     "TutorContextRequest",
+    "TutorRequest",
     "TutorSection",
+    "TutorService",
+    "TutorTurn",
     "WorkflowError",
     "WorkflowResult",
     "check_grounding",

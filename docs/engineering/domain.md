@@ -865,6 +865,32 @@ loaded = await service.load(session.session_id, question="那作用域呢？")
 
 详见 [ADR-0037](../architecture/decisions/0037-learning-session.md)。
 
+## 4.10 掌握度接口（Day 36）
+
+**掌握度是进度的那一面**：进度说「这个点学到哪一步了」，掌握度说「这个点掌握到
+什么程度、凭什么这么说」✓。
+
+```python
+from agent_learning_coach.core.application import MasteryRecord, ProgressMasterySource
+
+source = ProgressMasterySource(progresses=progress_repository)
+records = await source.mastery(
+    learner_id=learner_id,
+    course_id=course_id,
+    points=(focus_point, *prerequisites),
+)
+```
+
+- **`MasterySource` 是协议** ✓——量化模型（概率、等级、连续掌握）属于 Topic 43 /
+  44 ✓；接口是换实现的接缝 ✓✓。
+- **`certainty` 为 `None` 表示「没有量化模型」**，不是「确信度为 0」 ✓✓。
+- **依据来自迁移历史**：每条迁移的 `reason` 就是一条依据 ✓——「为什么变成现在
+  这样」本来就在进度里 ✓✓。
+- **只问相关的那几个点**（焦点 + 前置闭包） ✓——全表进上下文就是淹没目标的
+  开始 ✓。
+
+详见 [ADR-0038](../architecture/decisions/0038-learner-context-integration.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

@@ -1,8 +1,10 @@
 # 记忆与上下文（Memory & Context）
 
-> 状态：草稿 ｜ 对应 Topic 08（上下文管理）、Day 10（长期记忆）
+> 状态：草稿 ｜ 对应 Topic 08（上下文管理）、Day 10（长期记忆）、Day 36（Tutor 的
+> 学习者上下文）
 
-本文覆盖两件事：**上下文管理**（已实现，Topic 08）与**记忆分层**（尚未实现）。
+本文覆盖三件事：**上下文管理**（已实现，Topic 08）、**长期记忆**（已实现，Day 10）
+与 **Tutor 的学习者上下文接入**（已实现，Day 36）。
 
 ## 1. 上下文管理（已实现）
 
@@ -257,7 +259,42 @@ runtime = AgentRuntime(
 - **遗忘**：**没有**。记忆只增不删。水平变了旧的那条被覆盖，但「曾经是初级」
   这类历史信息无处安放。时效性也没有——三个月前的偏好和今天的权重相同。
 
-## 4. 已知边界
+## 4. Tutor 的学习者上下文（Day 36）
+
+**上下文八段**（`TutorContextBuilder` ✓）：问题 / 材料 / 目标 / 掌握度 / 进度 /
+画像 / 历史学习记录 / 相关记忆 ✓——按优先级取舍，预算不够时**先丢整段** ✓。
+
+### 4.1 记忆召回是取舍，不是检索
+
+四条确定性规则 ✓（不调模型、不猜）：
+
+| # | 规则 | 结果 |
+| - | ---- | ---- |
+| 1 | **先分类，再判相关性** | 语义记忆 → **画像**；情节 / 程序记忆 → **相关笔记** ✓ |
+| 2 | **作用域匹配本轮相关的知识点**（焦点 + 前置闭包） | 命中 → 带；不命中 → 丢 ✓ |
+| 3 | **过期判定**（排在第 2 条之前 ✓） | 对**已学会**知识点的负面判断（`weakness`）→ **过期，丢** ✓✓ |
+| 4 | **有界** | 笔记有上限 ✓✓ |
+
+规则 3 排在规则 2 之前是刻意的 ✓✓：**学会了之后再拿「闭包是弱点」讲一遍，
+就是在教一个已经不成立的解读** ✓✓（RegulaTutor 的提醒：记录的生命周期与解读的
+生命周期要分开管 ✓）。
+
+**取舍留痕**：`MemoryView.report()` 说出**带什么、丢什么、为什么** ✓✓。
+
+### 4.2 掌握度是接口
+
+`MasterySource` 协议 + `MasteryRecord`（状态 / 确信度 / 依据 / 更新时刻）✓；
+今天的实现从学习进度推导 ✓。**量化模型**（概率、等级、连续掌握）属于 Topic 43 /
+44 ✓——接口是换实现的接缝 ✓✓。
+
+**`certainty` 为 `None` 表示「没有量化模型」，不是「确信度为 0」** ✓✓。
+
+### 4.3 对话历史进转录，状态进上下文
+
+会话内的对话**不进教学上下文** ✓✓；**当前会话不进历史段** ✓（历史段说的是跨
+会话的痕迹 ✓）。历史插在**状态之后、问题之前** ✓✓。
+
+## 5. 已知边界
 
 - **没有基于 LLM 的摘要压缩**。当前压缩是规则式的（清工具结果、换占位符），
   不如摘要能保留语义细节。需要时补，但摘要策略要一次模型往返，引入成本、
@@ -274,10 +311,16 @@ runtime = AgentRuntime(
   这类问题答不了。
 - **没有审批过期机制**。一条几天前的待批准调用恢复时仍然有效。
 - **没有多租户隔离**。`user_id` 只是记录，没有据此做访问控制。
-- **没有跨会话记忆**。长期记忆属 Day 10。
+- **记忆召回是规则式的，不是语义匹配**。相关记忆靠**作用域**（知识点 id）命中，
+  靠文本相似度命中的要等记忆向量化之后 ✓。
+- **相关性的判断只到「作用域 + 状态」这一层**。RegulaTutor 的 CAMM 解读（这条
+  证据支持什么教学决策）没有做——那是 Phase 4 的事 ✓。
+- **掌握度没有量化**。`certainty` 恒为 `None`，直到 Topic 43 的掌握度模型 ✓。
+- **记忆的写入时机仍未定**。`MemoryManager` 只提供能力，什么时候抽取记忆由
+  应用层决定 ✓（Day 10 的遗留 ✓）。
 
 ## 相关文档
 
-- 决策依据：[ADR-0008](../architecture/decisions/0008-context-storage-and-presentation.md)、[ADR-0009](../architecture/decisions/0009-session-persistence-and-hitl.md)、[ADR-0010](../architecture/decisions/0010-long-term-memory-admission-and-overwrite.md)
-- 学习笔记：[Topic 08 · Memory 与 Context Engineering](../learning/topics/08-memory-and-context-engineering.md)
+- 决策依据：[ADR-0038](../architecture/decisions/0038-learner-context-integration.md)、[ADR-0008](../architecture/decisions/0008-context-storage-and-presentation.md)、[ADR-0009](../architecture/decisions/0009-session-persistence-and-hitl.md)、[ADR-0010](../architecture/decisions/0010-long-term-memory-admission-and-overwrite.md)
+- 学习笔记：[Topic 08 · Memory 与 Context Engineering](../learning/topics/08-memory-and-context-engineering.md)、[Topic 36 · Memory Integration](../learning/topics/36-memory-integration.md)
 - 技术文章：[记忆与 RAG](../articles/memory-and-rag.md)

@@ -243,7 +243,7 @@ class SocraticTeacher:
         llm_request = LLMRequest(
             model=request.model or self.model,
             instructions=[instructions_for(SOCRATIC), QUESTION_INSTRUCTIONS],
-            contents=list(context.contents),
+            contents=list(context.with_transcript(request.transcript)),
         )
         question = await self.client.generate_structured(llm_request, SocraticQuestion)
         return SocraticTurn(
@@ -276,7 +276,7 @@ class SocraticTeacher:
             model=request.model or self.model,
             instructions=[ASSESS_INSTRUCTIONS],
             contents=[
-                *context.contents,
+                *context.with_transcript(request.transcript),
                 Message(role="user", content=f"我的回答：{learner_answer}"),
             ],
         )

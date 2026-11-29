@@ -42,6 +42,7 @@ from agent_learning_coach.core.application.tutor_context import (
 )
 from agent_learning_coach.core.llm.models import LLMRequest
 from agent_learning_coach.core.llm.protocol import LLMClient
+from agent_learning_coach.core.llm.types import ContentItem
 from agent_learning_coach.core.rag.citation import CitationSet
 
 DIRECT = "direct"
@@ -133,6 +134,13 @@ class TeachingRequest:
 
     model: str | None = None
     """模型名。为 None 时用客户端的默认 ✓。"""
+
+    transcript: tuple[ContentItem, ...] = ()
+    """对话历史——**进运行时转录，不进教学上下文** ✓（Day 35 的分工 ✓）。"""
+
+    policy: GroundingPolicy | None = None
+    """引用支撑的处置策略。为 None 时用教师自己的 ✓——调用方按「这次有没有材料」
+    决定要不要强制引用 ✓✓。"""
 
 
 @dataclass(frozen=True)
@@ -236,14 +244,14 @@ class DirectTeacher:
         llm_request = LLMRequest(
             model=request.model,
             instructions=[instructions],
-            contents=list(context.contents),
+            contents=list(context.with_transcript(request.transcript)),
         )
         output = await self.client.generate_structured(llm_request, TeachingOutput)
         citations = request.context.citations
         grounding = check_grounding(
             _cited_text(output),
             citations,
-            policy=self.policy,
+            policy=request.policy or self.policy,
         )
         return TeachingTurn(
             output=output,
