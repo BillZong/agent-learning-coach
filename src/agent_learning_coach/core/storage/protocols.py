@@ -47,6 +47,7 @@ from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.session import LearningSession
+from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage.errors import ConflictError
 
@@ -413,6 +414,78 @@ class ExerciseRepository(Protocol):
 
         Returns:
             记录元组，按题目标识升序。
+        """
+        ...
+
+
+@runtime_checkable
+class SubmissionRepository(Protocol):
+    """提交的仓储。
+
+    **提交只增不改** ✓✓——每一次尝试都是**独立记录** ✓✓（学习者重做的过程本身
+    是证据 ✓✓）；状态的变化是**整体替换** ✓✓（乐观锁管的就是这件事 ✓✓）。
+
+    **与练习仓储分开** ✓✓：练习是**课程内容** ✓✓，提交是**学习者证据** ✓✓——两者
+    的生命周期与用途都不同 ✓✓。
+    """
+
+    async def load(self, submission_id: str) -> Stored[Submission] | None:
+        """按 id 读取提交。
+
+        Args:
+            submission_id: 提交标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[Submission]) -> Stored[Submission]:
+        """写入提交。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+    async def list_for_learner(
+        self,
+        learner_id: LearnerId,
+    ) -> tuple[Stored[Submission], ...]:
+        """列出某个学习者的全部提交。
+
+        **这是 ADR-0041 §3 的过滤依据** ✓✓：「这个学习者做过哪些题」 ✓✓——复用存量
+        题时不能给他已经做过的题 ✓✓。
+
+        Args:
+            learner_id: 学习者标识。
+
+        Returns:
+            记录元组，按提交标识升序。
+        """
+        ...
+
+    async def list_for_learner_exercise(
+        self,
+        learner_id: LearnerId,
+        exercise_id: str,
+    ) -> tuple[Stored[Submission], ...]:
+        """列出某个学习者对某道题的全部尝试。
+
+        **「重做」的历史** ✓✓——第几次尝试、每次交了什么 ✓✓。
+
+        Args:
+            learner_id: 学习者标识。
+            exercise_id: 题目标识。
+
+        Returns:
+            记录元组，按提交标识升序。
         """
         ...
 

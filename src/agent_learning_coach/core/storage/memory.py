@@ -34,6 +34,7 @@ from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.session import LearningSession
+from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage import codecs
 from agent_learning_coach.core.storage.protocols import Stored, ensure_writable
@@ -491,6 +492,94 @@ class InMemoryDiagnosticExerciseRepository(_InMemoryRepository[DiagnosticExercis
             记录元组，按题目标识升序。
         """
         return self._list_group(str(point_id))
+
+
+class InMemorySubmissionRepository(_InMemoryRepository[Submission]):
+    """提交的内存仓储。"""
+
+    def _key(self, value: Submission) -> str:
+        """主键是提交标识。"""
+        return value.id
+
+    def _encode(self, value: Submission) -> dict[str, Any]:
+        """编码成提交负载。"""
+        return codecs.submission_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> Submission:
+        """解码成提交。"""
+        return codecs.submission_from_dict(payload)
+
+    def _group_keys(self, value: Submission) -> tuple[str, ...]:
+        """按学习者与「学习者 + 题目」分组。
+
+        **分组键带前缀** ✓——学习者标识与题目标识可能撞车 ✓✓，不加前缀就会把两类
+        记录混进同一个索引 ✓✓。
+
+        Args:
+            value: 提交。
+
+        Returns:
+            分组键元组。
+        """
+        return (
+            f"learner:{value.learner_id}",
+            f"learner_exercise:{value.learner_id}:{value.exercise_id}",
+        )
+
+    async def load(self, submission_id: str) -> Stored[Submission] | None:
+        """按 id 读取提交。
+
+        Args:
+            submission_id: 提交标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(submission_id)
+
+    async def save(self, record: Stored[Submission]) -> Stored[Submission]:
+        """写入提交。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(self._key(record.value), record, self._group_keys(record.value))
+
+    async def list_for_learner(
+        self,
+        learner_id: LearnerId,
+    ) -> tuple[Stored[Submission], ...]:
+        """列出某个学习者的全部提交。
+
+        Args:
+            learner_id: 学习者标识。
+
+        Returns:
+            记录元组，按提交标识升序。
+        """
+        return self._list_group(f"learner:{learner_id}")
+
+    async def list_for_learner_exercise(
+        self,
+        learner_id: LearnerId,
+        exercise_id: str,
+    ) -> tuple[Stored[Submission], ...]:
+        """列出某个学习者对某道题的全部尝试。
+
+        Args:
+            learner_id: 学习者标识。
+            exercise_id: 题目标识。
+
+        Returns:
+            记录元组，按提交标识升序。
+        """
+        return self._list_group(f"learner_exercise:{learner_id}:{exercise_id}")
 
 
 class InMemoryExerciseRepository(_InMemoryRepository[Exercise]):

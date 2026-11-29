@@ -146,11 +146,13 @@ ADR-0040 定的「重复生成是覆盖，不是追加」 ✓✓，靠的是**�
 **本 ADR 只定决策，接线未做** ✓✓——`PracticeService` 目前仍无生产调用方 ✓✓，
 `PracticeTask` 与 `PracticeWorkflow` 都还不存在 ✓✓。落地清单：
 
-1. Day 39（Submission Modeling）：`Submission` 模型 + 持久化 ✓✓——**本 ADR 的
-   「尚未做过」过滤依赖它** ✓✓；
-2. 随 Day 39 或之后：`PracticeTask` 模型 + 仓储 ✓✓；
-3. 接线：`PracticeWorkflow`（查存量 → 生成 / 复用 → 建任务）✓✓；
-4. 呈现边界：剥掉答案的练习视图 ✓✓。
+1. ~~Day 39（Submission Modeling）：`Submission` 模型 + 持久化 ✓✓~~ ✓✓——**已交付**
+   ✓✓（ADR-0042 ✓✓）；**本 ADR 的「尚未做过」过滤现在有了依据** ✓✓（`Submission
+   Service.done_exercise_ids` ✓✓）；
+2. `PracticeTask` 模型 + 仓储 ✓✓——**尚未实现** ✓✓（Day 40 或之后 ✓✓）；
+3. 接线：`PracticeWorkflow`（查存量 → 生成 / 复用 → 建任务）✓✓——**尚未实现**
+   ✓✓；
+4. 呈现边界：剥掉答案的练习视图 ✓✓——**尚未实现** ✓✓。
 
 ### 与 ADR-0040 的一处补正
 

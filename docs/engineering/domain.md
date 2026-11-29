@@ -1034,6 +1034,63 @@ result = await service.generate(
 
 详见 [ADR-0041](../architecture/decisions/0041-practice-trigger.md)。
 
+## 4.15 提交（Day 39 · ADR-0042）
+
+**提交是「一次作答」** ✓✓——交了什么 ✓✓、什么时候交的 ✓✓、评到哪一步了 ✓✓。
+**不是评估结果** ✓✓（Day 40+ ✓✓），**不是掌握度** ✓✓（Day 43–44 ✓✓）。
+
+```python
+from agent_learning_coach.core.application import SubmissionService
+from agent_learning_coach.core.learning import SubmittedAnswer
+
+service = SubmissionService(repository=repository, exercises=exercises)
+submission = await service.submit(
+    learner_id=learner_id,
+    exercise_id="ex-closure",
+    answer=SubmittedAnswer(kind="choices", choices=("a",)),
+    process=("先想到了全局变量，发现不对",),
+)
+```
+
+**答案只有两种形态** ✓✓：`choices`（选项）与 `text`（文本 ✓✓——简答、编程、开放
+题交的都是文本 ✓✓）。**判定方式由题型决定** ✓✓（ADR-0039 ✓✓），答案形态只回答
+「交的是什么」 ✓✓。
+
+**每次尝试一条独立记录** ✓✓——`attempt` 从 1 开始 ✓✓，由服务分配 ✓✓；**「当前
+答案」取序号最大的那次** ✓✓（不是「最后交的那次」 ✓✓——时钟会回拨 ✓✓）。
+
+**重复提交按「有没有新信息」处理** ✓✓：
+
+- **同答案 + 同过程 → 幂等** ✓✓：返回已有记录 ✓✓——**没有新信息就没有新记录**
+  ✓✓（ADR-0028 ✓✓）；双击「提交」不会变成两次作答 ✓✓；
+- **答案或过程不同 → 新的一次尝试** ✓✓，旧的留着 ✓✓；
+- **并发提交同一次尝试 → 重读后重算** ✓✓（有界重试 ✓✓）。
+
+**状态四条** ✓✓，合法转移写死在领域层 ✓✓（ADR-0042 §5 ✓✓）：
+
+```
+submitted ──→ evaluating ──→ evaluated
+    │              │
+    │              └──→ evaluation_failed ──→ evaluating
+    └──→ evaluated（同步判定 ✓✓）
+```
+
+**失败必须带原因** ✓✓——只有 `evaluation_failed` 带 `error_message` ✓✓（同一个
+事实只放一处 ✓✓，ADR-0015 ✓✓）。
+
+**答案与题目的匹配在应用层做** ✓✓——规则住在领域层 ✓✓，触发住在应用层 ✓✓（提
+交自己不知道自己是哪种题型的答案 ✓✓）；**校验不过就不落库** ✓✓✓。
+
+**提交暂时不引用练习任务** ✓✓——任务模型还不存在 ✓✓，加一个指向空模型的字段只
+会造出查不到的引用 ✓✗（ADR-0042 §7 ✓✓）。
+
+**存储**：`SubmissionRepository`（协议 / codec / 内存实现 ✓✓）+ `migrations/
+0005_submissions.sql` ✓✓——**已在真实 PostgreSQL 18 上验证** ✓✓（非法状态 ✓✓、
+`attempt < 1` ✓✓、负载与列不一致 ✓✓、失败没原因 ✓✓、外键与唯一键 ✓✓ 全部被
+拒 ✓✓）。
+
+详见 [ADR-0042](../architecture/decisions/0042-submission-modeling.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

@@ -68,6 +68,7 @@ from agent_learning_coach.core.learning.progress import (
     PointTransition,
 )
 from agent_learning_coach.core.learning.session import LearningSession
+from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanBasis, PlanDelta, PlanVersion
 from agent_learning_coach.core.storage.errors import DecodeError
 
@@ -700,6 +701,41 @@ def exercise_from_dict(payload: dict[str, Any]) -> Exercise:
     """
     body = _unwrap(payload, "exercise")
     return Exercise.from_dict(body)
+
+
+def submission_to_dict(submission: Submission) -> dict[str, Any]:
+    """提交 → 负载。
+
+    **形状由领域层给**（``Submission.to_dict`` ✓）——存储层不重新发明一份形状 ✓✓，
+    否则两边会漂移 ✓（ADR-0026 的硬要求 ✓）。
+
+    Args:
+        submission: 提交。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    return _envelope("submission", submission.to_dict())
+
+
+def submission_from_dict(payload: dict[str, Any]) -> Submission:
+    """负载 → 提交。
+
+    **还原时重跑领域层不变量** ✓✓——只守写的一端，数据库就能绕过守门人 ✓
+    （ADR-0026 的硬要求 ✓）。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        提交。
+
+    Raises:
+        DecodeError: 负载结构不对。
+        DomainError: 负载里的事实不合法（构造期校验）。
+    """
+    body = _unwrap(payload, "submission")
+    return Submission.from_dict(body)
 
 
 def _evidence_to_dict(evidence: DiagnosticEvidence) -> dict[str, Any]:
