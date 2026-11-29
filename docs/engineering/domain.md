@@ -941,6 +941,61 @@ exercise = Exercise(
 
 详见 [ADR-0039](../architecture/decisions/0039-exercise-model.md)。
 
+## 4.12 练习生成（Day 38）
+
+**三件事由调用方给，不交给模型** ✓✓：
+
+| 给什么 | 谁给 | 为什么 |
+| ------ | ---- | ------ |
+| **题型** ✓ | 调用方 ✓ | 类型的差别是「谁来判」的差别 ✓✓——产品决策 ✓ |
+| **考点与权重** ✓ | 调用方 ✓ | 考点与权重是**给定的事实** ✓✓ |
+| **难度** ✓ | 调用方 ✓ | 难度是出题时的选择 ✓（ADR-0037 ✓） |
+
+**模型负责**：题面、类型专属内容、**每个考点的出题理由** ✓✓（理由取决于这道
+具体的题，只有出题的人知道 ✓✓）。
+
+**题目标识由内容推导** ✓✓——同样的内容永远是同一道题 ✓✓（重复生成是覆盖，不是
+追加 ✓✓；哈希用 SHA-256 ✓✓——内置 `hash()` 的进程种子不同 ✓✓）。
+
+**三道质量闸** ✓✓（拦住「格式对、业务成立、但这道题废了」的题 ✓✓）：
+
+| 闸 | 拦什么 |
+| -- | ------ |
+| **题面不泄露答案** ✓ | 题面里写出正确选项 / 参考答案 ✓✓ |
+| **选项互不重复** ✓ | 两个选项文字一样——没法判 ✓✓ |
+| **难度与请求一致** ✓ | 模型给了另一档难度 ✓ |
+
+**重试边界**：结构失败与领域失败都**带反馈重试** ✓✓；**调用失败（超时、限流）
+不重试，直接上抛** ✓✓——重试不会让超时变好 ✓✓；重试耗尽即失败，**不合格题目
+绝不外流** ✓✓（ADR-0021 ✓✓）。
+
+```python
+from agent_learning_coach.core.application import PracticeService
+from agent_learning_coach.core.learning import (
+    ExercisePointBrief,
+    PracticeExerciseGenerator,
+    PracticeExerciseRequest,
+)
+
+service = PracticeService(
+    generator=PracticeExerciseGenerator(client=client),
+    repository=repository,
+)
+result = await service.generate(
+    PracticeExerciseRequest(
+        course_id=course_id,
+        exercise_type="choice",
+        points=(ExercisePointBrief(point_id=point_id, title="闭包"),),
+        difficulty="basic",
+    ),
+)
+```
+
+质量测试集是**数据**：`tests/data/practice_exercise_cases.json` ✓✓（三层：结构 /
+领域 / 质量闸 ✓✓）——改一条规则，测试集里立刻看得见 ✓✓。
+
+详见 [ADR-0040](../architecture/decisions/0040-exercise-generation.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

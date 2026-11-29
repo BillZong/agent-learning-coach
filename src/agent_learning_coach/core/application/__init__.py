@@ -46,6 +46,11 @@ from agent_learning_coach.core.application.memory_retrieval import (
     MemoryRetriever,
     MemoryView,
 )
+from agent_learning_coach.core.application.practice import (
+    GeneratedPractice,
+    PracticeService,
+    briefs_for,
+)
 from agent_learning_coach.core.application.retrieval import (
     MaterialQuery,
     MaterialSearch,
@@ -103,6 +108,7 @@ from agent_learning_coach.core.application.workflow import (
 __all__ = [
     "DirectTeacher",
     "DocumentRequest",
+    "GeneratedPractice",
     "GroundingOutcome",
     "GroundingPolicy",
     "GroundingResult",
@@ -120,6 +126,7 @@ __all__ = [
     "MemoryRetriever",
     "MemoryView",
     "NotFoundError",
+    "PracticeService",
     "ProgressConflict",
     "ProgressMasterySource",
     "SessionLoad",
@@ -148,6 +155,7 @@ __all__ = [
     "TutorTurn",
     "WorkflowError",
     "WorkflowResult",
+    "briefs_for",
     "check_grounding",
     "choose_next_mode",
     "collect_citations",

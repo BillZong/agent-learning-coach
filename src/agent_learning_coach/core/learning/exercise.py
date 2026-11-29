@@ -32,6 +32,7 @@ Topic 37 的工程问题是：**练习类型（选择 / 问答 / 编码 / 开放
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -352,10 +353,60 @@ class Exercise:
             raise DomainError(f"练习负载缺少字段：{error}") from error
 
 
+def derive_exercise_id(
+    *,
+    exercise_type: ExerciseType,
+    prompt: str,
+    choices: tuple[ExerciseChoice, ...] = (),
+    correct_choices: tuple[str, ...] = (),
+    expected_answer: str = "",
+    language: str = "",
+    starter_code: str = "",
+    knowledge: tuple[KnowledgeMapping, ...] = (),
+) -> str:
+    """按**内容**推导题目标识 ✓✓。
+
+    **同样的内容永远是同一道题** ✓✓——重复生成是覆盖，不是追加 ✓✓；否则重跑
+    一次生成就多一道题 ✓✗。
+
+    **哈希用 SHA-256 而不是 Python 内置 ``hash()``** ✓✓——后者每个进程的随机种子
+    不同，会让「同样的内容得到同样的 id」这条性质失效 ✓✓。
+
+    **理由不进哈希** ✓✓：理由是「为什么考这个点」的说明，改写理由不该让题目
+    变成另一道题 ✓✓（它与诊断题的 rationale 同理 ✓）。
+
+    Args:
+        exercise_type: 题目类型。
+        prompt: 题面。
+        choices: 选项。
+        correct_choices: 正确选项。
+        expected_answer: 参考答案。
+        language: 编程语言。
+        starter_code: 代码骨架。
+        knowledge: 考点映射。
+
+    Returns:
+        题目标识 ✓。
+    """
+    parts = [
+        exercise_type,
+        prompt.strip(),
+        expected_answer.strip(),
+        language.strip(),
+        starter_code.strip(),
+        *(f"{choice.id}:{choice.text}" for choice in choices),
+        *correct_choices,
+        *(f"{mapping.point_id}:{mapping.weight}" for mapping in knowledge),
+    ]
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    return f"ex-{digest[:12]}"
+
+
 __all__ = [
     "Difficulty",
     "Exercise",
     "ExerciseChoice",
     "ExerciseType",
     "KnowledgeMapping",
+    "derive_exercise_id",
 ]

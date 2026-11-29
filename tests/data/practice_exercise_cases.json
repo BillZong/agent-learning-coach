@@ -1,0 +1,189 @@
+{
+  "description": "练习生成的质量测试集。每条用例给出一次模型输出与期望结果——期望结果只有两种：通过（题目合格）或拒绝（题目不合格，附拒绝理由里应当出现的关键词）。这个数据集测的是「拦截规则」，不是「模型质量」：它用固定的模型输出验证每一道闸确实拦得住。",
+  "layers": {
+    "structure": "结构层：字段缺失、类型错、长度不足。模型没按格式回答。",
+    "domain": "领域层：难度不符、理由条数对不上、类型与字段矛盾。模型按格式回答了，但业务上不成立。",
+    "quality": "质量闸：题面泄露答案、选项重复、理由太短。题目能判，但**这道题废了**。"
+  },
+  "cases": [
+    {
+      "name": "合格的选择题",
+      "layer": "pass",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "difficulty": "basic",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "只能访问全局变量的函数" }
+        ],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["要求辨认闭包的定义，暴露是否理解「函数 + 创建时的环境」。"]
+      },
+      "expect": "accepted"
+    },
+    {
+      "name": "合格的简答题",
+      "layer": "pass",
+      "exercise_type": "short_answer",
+      "output": {
+        "prompt": "用自己的话说清楚闭包捕获的是变量还是值。",
+        "difficulty": "basic",
+        "choices": [],
+        "correct_choices": [],
+        "expected_answer": "闭包捕获的是变量与其绑定，而不是当时的值。",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["要求区分变量与值，暴露是否理解捕获语义。"]
+      },
+      "expect": "accepted"
+    },
+    {
+      "name": "题面太短——测不出程度",
+      "layer": "structure",
+      "output": {
+        "prompt": "闭包？",
+        "difficulty": "basic",
+        "choices": [{ "id": "a", "text": "x" }],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["考定义。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "结构"
+    },
+    {
+      "name": "缺字段——模型没按格式回答",
+      "layer": "structure",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "choices": [{ "id": "a", "text": "x" }],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["考定义。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "结构"
+    },
+    {
+      "name": "难度与要求不符",
+      "layer": "domain",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "difficulty": "advanced",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "只能访问全局变量的函数" }
+        ],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["要求辨认闭包的定义，暴露是否理解「函数 + 创建时的环境」。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "难度"
+    },
+    {
+      "name": "出题理由条数与考点对不上",
+      "layer": "domain",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "difficulty": "basic",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "只能访问全局变量的函数" }
+        ],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": []
+      },
+      "expect": "rejected",
+      "reason_contains": "出题理由"
+    },
+    {
+      "name": "选择题没给正确选项",
+      "layer": "domain",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "difficulty": "basic",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "只能访问全局变量的函数" }
+        ],
+        "correct_choices": [],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["要求辨认闭包的定义，暴露是否理解「函数 + 创建时的环境」。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "正确选项"
+    },
+    {
+      "name": "题面泄露了正确选项",
+      "layer": "quality",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？注意：函数加上它定义时所处的环境",
+        "difficulty": "basic",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "只能访问全局变量的函数" }
+        ],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["要求辨认闭包的定义，暴露是否理解「函数 + 创建时的环境」。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "泄露"
+    },
+    {
+      "name": "选项重复——这道题没法判",
+      "layer": "quality",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "difficulty": "basic",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "函数加上它定义时所处的环境" }
+        ],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["要求辨认闭包的定义，暴露是否理解「函数 + 创建时的环境」。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "重复"
+    },
+    {
+      "name": "出题理由太短",
+      "layer": "quality",
+      "output": {
+        "prompt": "下面哪个说法准确地描述了闭包？",
+        "difficulty": "basic",
+        "choices": [
+          { "id": "a", "text": "函数加上它定义时所处的环境" },
+          { "id": "b", "text": "只能访问全局变量的函数" }
+        ],
+        "correct_choices": ["a"],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": ["考。"]
+      },
+      "expect": "rejected",
+      "reason_contains": "理由太短"
+    }
+  ]
+}
