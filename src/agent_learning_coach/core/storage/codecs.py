@@ -66,6 +66,7 @@ from agent_learning_coach.core.learning.progress import (
     PointProgress,
     PointTransition,
 )
+from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.versions import PlanBasis, PlanDelta, PlanVersion
 from agent_learning_coach.core.storage.errors import DecodeError
 
@@ -959,6 +960,46 @@ def plan_version_from_dict(payload: dict[str, Any]) -> PlanVersion:
         at=_float(body, "at"),
         delta=_delta_from_dict(_optional_object(body, "delta")),
     )
+
+
+def learning_session_to_dict(session: LearningSession) -> dict[str, Any]:
+    """学习会话 → 负载。
+
+    **消息逐条存**——不是会话摘要。摘要会让「学习者怎么想错的」这条证据消失
+    （DeepTutor 对现有系统的批评正是这一点）。
+
+    Args:
+        session: 学习会话。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    return _envelope(
+        "learning_session",
+        {
+            "session_id": session.session_id,
+            "learner_id": str(session.learner_id),
+            "course_id": str(session.course_id),
+            "focus_point_id": session.focus_point_id,
+            "mode": session.mode,
+            "messages": [message.to_dict() for message in session.messages],
+            "created_at": session.created_at,
+            "updated_at": session.updated_at,
+        },
+    )
+
+
+def learning_session_from_dict(payload: dict[str, Any]) -> LearningSession:
+    """负载 → 学习会话。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        学习会话。
+    """
+    body = _unwrap(payload, "learning_session")
+    return LearningSession.from_dict(body)
 
 
 def course_document_to_dict(document: CourseDocument) -> dict[str, Any]:

@@ -39,6 +39,11 @@ from agent_learning_coach.core.application.retrieval import (
     MaterialQuery,
     MaterialSearch,
 )
+from agent_learning_coach.core.application.session import (
+    LearningSessionService,
+    SessionLoad,
+    SessionTurn,
+)
 from agent_learning_coach.core.application.socratic import (
     SocraticAssessment,
     SocraticCase,
@@ -88,11 +93,14 @@ __all__ = [
     "IngestionFailure",
     "IngestionIssue",
     "IngestionReport",
+    "LearningSessionService",
     "LearningWorkflow",
     "MaterialQuery",
     "MaterialSearch",
     "NotFoundError",
     "ProgressConflict",
+    "SessionLoad",
+    "SessionTurn",
     "SocraticAssessment",
     "SocraticCase",
     "SocraticCaseResult",

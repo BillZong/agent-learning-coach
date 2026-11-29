@@ -32,6 +32,7 @@ from agent_learning_coach.core.learning.domain import (
 )
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage import codecs
 from agent_learning_coach.core.storage.protocols import Stored, ensure_writable
@@ -489,6 +490,66 @@ class InMemoryExerciseRepository(_InMemoryRepository[DiagnosticExercise]):
             记录元组，按题目标识升序。
         """
         return self._list_group(str(point_id))
+
+
+class InMemoryLearningSessionRepository(_InMemoryRepository[LearningSession]):
+    """学习会话的内存仓储。"""
+
+    def _key(self, value: LearningSession) -> str:
+        """主键是会话标识。"""
+        return value.session_id
+
+    def _encode(self, value: LearningSession) -> dict[str, Any]:
+        """编码成会话负载。"""
+        return codecs.learning_session_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> LearningSession:
+        """解码成会话。"""
+        return codecs.learning_session_from_dict(payload)
+
+    def _group_keys(self, value: LearningSession) -> tuple[str, ...]:
+        """按学习者分组。"""
+        return (str(value.learner_id),)
+
+    async def load(self, session_id: str) -> Stored[LearningSession] | None:
+        """按 id 读取会话。
+
+        Args:
+            session_id: 会话标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(session_id)
+
+    async def save(self, record: Stored[LearningSession]) -> Stored[LearningSession]:
+        """写入会话。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(self._key(record.value), record, self._group_keys(record.value))
+
+    async def list_for_learner(
+        self,
+        learner_id: LearnerId,
+    ) -> tuple[Stored[LearningSession], ...]:
+        """列出某个学习者的全部会话，按最近更新排序。
+
+        Args:
+            learner_id: 学习者标识。
+
+        Returns:
+            记录元组。
+        """
+        records = self._list_group(str(learner_id))
+        return tuple(sorted(records, key=lambda item: item.value.updated_at, reverse=True))
 
 
 class InMemoryCourseDocumentRepository(_InMemoryRepository[CourseDocument]):

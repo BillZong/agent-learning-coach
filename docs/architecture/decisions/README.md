@@ -55,3 +55,4 @@
 | [0034](0034-tutor-context-priority.md) | Tutor 上下文——分段、优先级与「先丢整段」的取舍 | 已接受 |
 | [0035](0035-direct-teaching.md) | 直接教学模式——结构化输出、worked example 与渐进式支持 | 已接受 |
 | [0036](0036-socratic-guidance.md) | 苏格拉底式教学——引导的三阶段与模式切换 | 已接受 |
+| [0037](0037-learning-session.md) | 学习会话——与运行会话分开，逐条记录，分开装载 | 已接受 |

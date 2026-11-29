@@ -822,6 +822,49 @@ decision = choose_next_mode(assessment)
 
 详见 [ADR-0036](../architecture/decisions/0036-socratic-guidance.md)。
 
+## 4.9 学习会话（Day 35）
+
+**两种「会话」不是一回事**：
+
+| | 运行会话（`core.agent.session`） | 学习会话（`core.learning.session`） |
+| -- | ------------------------------ | ---------------------------------- |
+| 是什么 | 一次 Agent 运行的状态快照 | 学习者与教练跨多回合的对话 |
+| 目的 | **恢复那个运行** | **让下一轮知道上一轮聊了什么** |
+| 存哪 | 运行时会话 | 学习会话（独立实体） |
+
+**逐条记录，不做会话摘要**——摘要会让「学习者怎么想错的」这条证据消失 ✓✓。
+
+**会话是有界的**：`focus_point_id` 必填，换主题就开新会话 ✓（这样「这次学了什么」
+才是有意义的单位 ✓）。
+
+**上下文装载时历史与状态分开**：
+
+| 装到哪里 | 装什么 |
+| -------- | ------ |
+| 运行时转录 | 会话历史（最近 N 条） |
+| 教学上下文 | 画像 / 目标 / 进度 / 材料 |
+
+混在一起的后果是「教学上下文里塞了十轮闲聊」，预算被聊天吃光、知识点反而被裁掉 ✓。
+
+```python
+from agent_learning_coach.core.application import LearningSessionService, SessionTurn
+
+service = LearningSessionService(repository=repository)
+session = await service.start(learner_id=..., course_id=..., focus_point_id=...)
+session = await service.append_turn(
+    session,
+    SessionTurn(learner_message="闭包是什么？"),
+    coach_message="闭包是函数加上它定义时的环境[1]。",
+    coach_citations=("1",),
+)
+loaded = await service.load(session.session_id, question="那作用域呢？")
+```
+
+持久化沿用 Day 25 的形状（`Stored[T]` + 乐观锁 ✓）；PostgreSQL schema 见
+`migrations/0003_learning_sessions.sql`（已在真实 PostgreSQL 18 上验证 ✓）。
+
+详见 [ADR-0037](../architecture/decisions/0037-learning-session.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

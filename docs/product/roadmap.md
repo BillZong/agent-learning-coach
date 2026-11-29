@@ -299,7 +299,9 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
   （结构化输出 + worked example 指令 + 引用门禁 + 教学评估），ADR-0035；Day 34 已交付
   **苏格拉底式教学**（引导三阶段 + 模式切换 + 评估），ADR-0036；**教学 Session 与
   记忆集成待 Day 35–36**。）
-- [ ] 教学 Session 管理。
+- [x] 教学 Session 管理。（Day 35 已交付学习会话：独立实体 + 逐条消息 + 持久化（仓储 /
+  codec / 内存实现 / PostgreSQL schema，**已在真实库验证**）+ 会话上下文加载，
+  ADR-0037；**跨会话的记忆接入**待 Day 36。）
 - [ ] 基础教学质量评估用例。
 - [ ] RAG 与 Context Engineering 设计文档。
 

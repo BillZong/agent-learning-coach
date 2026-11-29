@@ -112,6 +112,13 @@ from agent_learning_coach.core.learning.progress import (
     goal_completion,
     ready_points,
 )
+from agent_learning_coach.core.learning.session import (
+    LearningMessage,
+    LearningSession,
+    MessageRole,
+    SessionMode,
+    session_id,
+)
 from agent_learning_coach.core.learning.versions import (
     PlanBasis,
     PlanDelta,
@@ -165,10 +172,13 @@ __all__ = [
     "Learner",
     "LearnerId",
     "LearningGoal",
+    "LearningMessage",
     "LearningPlan",
     "LearningProgress",
+    "LearningSession",
     "LearningState",
     "LearningUnit",
+    "MessageRole",
     "PlanBasis",
     "PlanDelta",
     "PlanId",
@@ -181,6 +191,7 @@ __all__ = [
     "ProgressIssue",
     "ProgressIssueCode",
     "RelationKind",
+    "SessionMode",
     "TimeWindow",
     "UniformEffort",
     "Verdict",
@@ -198,6 +209,7 @@ __all__ = [
     "plan_versions",
     "ready_points",
     "revise_plan",
+    "session_id",
     "start_plan",
     "to_goal_spec",
     "to_unit_goal_spec",

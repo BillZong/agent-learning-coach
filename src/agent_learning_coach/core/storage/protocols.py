@@ -45,6 +45,7 @@ from agent_learning_coach.core.learning.domain import (
 )
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage.errors import ConflictError
 
@@ -355,6 +356,55 @@ class ExerciseRepository(Protocol):
 
 
 @runtime_checkable
+class LearningSessionRepository(Protocol):
+    """学习会话的仓储。
+
+    **会话是**独立实体（不是 ``Course`` 或 ``Learner`` 聚合的一部分）——一次会话
+    的生命周期（开始、追加消息、结束）与课程、习者都不同 ✓。
+    """
+
+    async def load(self, session_id: str) -> Stored[LearningSession] | None:
+        """按 id 读取会话。
+
+        Args:
+            session_id: 会话标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[LearningSession]) -> Stored[LearningSession]:
+        """写入会话。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+    async def list_for_learner(
+        self,
+        learner_id: LearnerId,
+    ) -> tuple[Stored[LearningSession], ...]:
+        """列出某个学习者的全部会话。
+
+        **按最近更新排序**——「上次学到哪儿」是最常问的问题 ✓。
+
+        Args:
+            learner_id: 学习者标识。
+
+        Returns:
+            记录元组。
+        """
+        ...
+
+
 class CourseDocumentRepository(Protocol):
     """课程文档的仓储。
 
