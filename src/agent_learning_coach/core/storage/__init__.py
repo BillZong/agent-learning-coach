@@ -37,6 +37,8 @@ from agent_learning_coach.core.storage.codecs import (
     plan_version_to_dict,
     progress_from_dict,
     progress_to_dict,
+    rubric_from_dict,
+    rubric_to_dict,
     submission_from_dict,
     submission_to_dict,
 )
@@ -55,6 +57,7 @@ from agent_learning_coach.core.storage.memory import (
     InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryRubricRepository,
     InMemorySubmissionRepository,
 )
 from agent_learning_coach.core.storage.protocols import (
@@ -67,6 +70,7 @@ from agent_learning_coach.core.storage.protocols import (
     LearningSessionRepository,
     PlanVersionRepository,
     ProgressRepository,
+    RubricRepository,
     Stored,
     SubmissionRepository,
     ensure_writable,
@@ -91,10 +95,12 @@ __all__ = [
     "InMemoryLearningSessionRepository",
     "InMemoryPlanVersionRepository",
     "InMemoryProgressRepository",
+    "InMemoryRubricRepository",
     "InMemorySubmissionRepository",
     "LearningSessionRepository",
     "PlanVersionRepository",
     "ProgressRepository",
+    "RubricRepository",
     "StorageError",
     "Stored",
     "SubmissionRepository",
@@ -117,6 +123,8 @@ __all__ = [
     "plan_version_to_dict",
     "progress_from_dict",
     "progress_to_dict",
+    "rubric_from_dict",
+    "rubric_to_dict",
     "submission_from_dict",
     "submission_to_dict",
 ]

@@ -1091,6 +1091,76 @@ submitted ──→ evaluating ──→ evaluated
 
 详见 [ADR-0042](../architecture/decisions/0042-submission-modeling.md)。
 
+## 4.16 评分标准与规则评估（Day 40 · ADR-0043）
+
+**Rubric = 维度 + 档位 + 权重 + 知识点指向** ✓✓：
+
+```python
+from agent_learning_coach.core.learning import (
+    PerformanceLevel,
+    Rubric,
+    RubricCriterion,
+    derive_rubric_id,
+)
+
+rubric = Rubric(
+    id=derive_rubric_id(course_id, exercise_id),
+    course_id=course_id,
+    exercise_id=exercise_id,
+    structure="analytic",
+    level="output",
+    criteria=(
+        RubricCriterion(
+            id="c1",
+            name="定义说清",
+            description="有没有说清闭包是什么。",
+            weight=0.4,
+            levels=(
+                PerformanceLevel(
+                    id="none", score=0.0, descriptor="提到了，但没说清", required=("闭包",)
+                ),
+                PerformanceLevel(
+                    id="full",
+                    score=1.0,
+                    descriptor="说清了闭包是什么",
+                    required=("闭包", "定义", "作用域"),
+                ),
+            ),
+            point_ids=(point_id,),
+        ),
+    ),
+)
+```
+
+**三条硬约束落在构造期** ✓✓：**权重和为 1** ✓✓（**这就是聚合规则** ✓✓——没有它
+两个评分者即使每维度都一样也可能给出不同总分 ✓✓✓）；**每个维度至少指向一个知识
+点** ✓✓（**构造性对齐** ✓✓——没有知识点的维度对掌握度没有贡献 ✓✓）；**档位分数
+严格递增、最低档 0 分、最高档 1 分** ✓✓。
+
+**结构三选一** ✓✓：`analytic`（3–6 维度 × 3–5 档 ✓✓，逐维度诊断 ✓✓）、
+`holistic`（恰好 1 个维度 ✓✓）、`atomic`（每维度恰好 2 档 ✓✓）✓✓。
+
+**规则评分靠标记** ✓✓——每档带 `required`（要求出现 ✓✓）与 `forbidden`（不能出现
+✓✓）；**从高档往低档找第一个「要求全在、禁用全不在」的档位** ✓✓；一档都没匹配
+上就落最低档并**报缺了什么** ✓✓。
+
+**完全确定性** ✓✓——同样的标准与同样的作答，**每次同一个结果** ✓✓✓。
+
+**错误三类** ✓✓：`missing`（该有的没有 ✓✓）/ `incorrect`（有了不该有的 ✓✓）/
+`incomplete`（部分达到 ✓✓）✓✓——**能照着改** ✓✓。
+
+**二元判定与打分制是两种结果** ✓✓：`judge_answer`（对 / 错 / **判不了** ✓✓，
+`undecided` 的分数是 `None` 而不是 0 ✓✓）/ `evaluate_rubric`（逐维度 ✓✓）✓✓。
+**选择题不走 rubric** ✓✓。
+
+**与题目的双向一致性** ✓✓：维度指向的知识点 ⊆ 题目考点 ✓✓；题目考点 ⊆ 维度覆盖
+✓✓（**漏了就没有诊断** ✓✓）。
+
+**存储**：`RubricRepository`（协议 / codec / 内存实现 ✓✓）+ `migrations/
+0006_rubrics.sql` ✓✓——**已在真实 PostgreSQL 18 上验证** ✓✓。
+
+详见 [ADR-0043](../architecture/decisions/0043-rubric-design.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

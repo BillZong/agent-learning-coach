@@ -33,6 +33,7 @@ from agent_learning_coach.core.learning.domain import (
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanVersion
@@ -492,6 +493,69 @@ class InMemoryDiagnosticExerciseRepository(_InMemoryRepository[DiagnosticExercis
             记录元组，按题目标识升序。
         """
         return self._list_group(str(point_id))
+
+
+class InMemoryRubricRepository(_InMemoryRepository[Rubric]):
+    """评分标准的内存仓储。"""
+
+    def _key(self, value: Rubric) -> str:
+        """主键是评分标准标识。"""
+        return value.id
+
+    def _encode(self, value: Rubric) -> dict[str, Any]:
+        """编码成评分标准负载。"""
+        return codecs.rubric_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> Rubric:
+        """解码成评分标准。"""
+        return codecs.rubric_from_dict(payload)
+
+    def _group_keys(self, value: Rubric) -> tuple[str, ...]:
+        """按题目分组。
+
+        Args:
+            value: 评分标准。
+
+        Returns:
+            分组键元组。
+        """
+        return (f"exercise:{value.exercise_id}",)
+
+    async def load(self, rubric_id: str) -> Stored[Rubric] | None:
+        """按 id 读取评分标准。
+
+        Args:
+            rubric_id: 评分标准标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(rubric_id)
+
+    async def save(self, record: Stored[Rubric]) -> Stored[Rubric]:
+        """写入评分标准。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(self._key(record.value), record, self._group_keys(record.value))
+
+    async def list_for_exercise(self, exercise_id: str) -> tuple[Stored[Rubric], ...]:
+        """列出某道题的评分标准。
+
+        Args:
+            exercise_id: 题目标识。
+
+        Returns:
+            记录元组，按评分标准标识升序。
+        """
+        return self._list_group(f"exercise:{exercise_id}")
 
 
 class InMemorySubmissionRepository(_InMemoryRepository[Submission]):

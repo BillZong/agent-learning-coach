@@ -394,9 +394,15 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
   应用层服务 ✓✓，ADR-0042。**未交付**：评估结果模型 ✓✓（Day 40+）、**练习任务
   模型与任务管理** ✓✓（ADR-0041 §1 ✓✓）、提交 → 证据 → 掌握度的回写 ✓✓
   （Day 43–44 ✓✓）。）
-- [ ] Assessment Rubric。（Day 40 ✓✓）
-- [ ] 自动评估能力。
-- [ ] 结构化评估结果。
+- [x] Assessment Rubric。（Day 40 已交付**评分标准模型**（维度 + 档位 + 权重 + **知识点
+  指向** ✓✓ + 三条构造期硬约束 ✓✓ + 三种结构 ✓✓）+ **规则评分** ✓✓（完全确定性
+  ✓✓）+ **错误分类** ✓✓（missing / incorrect / incomplete ✓✓）+ **二元判定** ✓✓
+  （含「判不了」 ✓✓）+ 持久化（协议 / codec / 内存实现 / PostgreSQL schema，
+  **已在真实库验证** ✓✓），ADR-0043。）
+- [ ] 自动评估能力。（**部分交付**：Day 40 已交付**规则评分** ✓✓（完全确定性 ✓✓）；
+  **LLM 辅助评估**待 Day 41 ✓✓。）
+- [x] 结构化评估结果。（Day 40 已交付：逐维度的判定 / 分数 / 错误 / 反馈 ✓✓ +
+  总分 ✓✓ + 二元判定 ✓✓，ADR-0043。）
 - [ ] Mastery Estimation 基础实现。
 - [ ] Learning Evidence 数据模型。
 - [ ] Assessment Evaluation Dataset。

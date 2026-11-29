@@ -46,6 +46,7 @@ from agent_learning_coach.core.learning.domain import (
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanVersion
@@ -414,6 +415,51 @@ class ExerciseRepository(Protocol):
 
         Returns:
             记录元组，按题目标识升序。
+        """
+        ...
+
+
+@runtime_checkable
+class RubricRepository(Protocol):
+    """评分标准的仓储。
+
+    **一份题只有一份评分标准** ✓✓——标识由（课程 + 题目）推导 ✓✓；改了内容就是
+    **替换**同一条记录 ✓✓（更新是整体替换，ADR-0025 ✓✓），不是多出一条 ✓✓。
+    """
+
+    async def load(self, rubric_id: str) -> Stored[Rubric] | None:
+        """按 id 读取评分标准。
+
+        Args:
+            rubric_id: 评分标准标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[Rubric]) -> Stored[Rubric]:
+        """写入评分标准。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+    async def list_for_exercise(self, exercise_id: str) -> tuple[Stored[Rubric], ...]:
+        """列出某道题的评分标准。
+
+        Args:
+            exercise_id: 题目标识。
+
+        Returns:
+            记录元组，按评分标准标识升序。
         """
         ...
 
