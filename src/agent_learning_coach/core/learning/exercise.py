@@ -355,6 +355,7 @@ class Exercise:
 
 def derive_exercise_id(
     *,
+    course_id: CourseId,
     exercise_type: ExerciseType,
     prompt: str,
     choices: tuple[ExerciseChoice, ...] = (),
@@ -375,7 +376,13 @@ def derive_exercise_id(
     **理由不进哈希** ✓✓：理由是「为什么考这个点」的说明，改写理由不该让题目
     变成另一道题 ✓✓（它与诊断题的 rationale 同理 ✓）。
 
+    **课程必须在哈希里** ✓✓——**内容相同不等于同一道题** ✓：两门课可以有字面
+    相同的一道题 ✓✓（同一个知识点编号、同一段题干 ✓），但它们是**两道题** ✓✓
+    ——标识混了，一道课会拿到另一道课的题 ✓✗（课程归属是实体的身份的一部分
+    ✓✓，ADR-0039 ✓）。
+
     Args:
+        course_id: 课程标识 ✓✓——标识按课程作用域推导 ✓✓。
         exercise_type: 题目类型。
         prompt: 题面。
         choices: 选项。
@@ -389,6 +396,7 @@ def derive_exercise_id(
         题目标识 ✓。
     """
     parts = [
+        str(course_id),
         exercise_type,
         prompt.strip(),
         expected_answer.strip(),

@@ -279,11 +279,13 @@ def test_different_content_gives_a_different_id() -> None:
 def test_the_derived_id_is_stable_across_calls() -> None:
     """**同一份内容推导出的 id 永远一样** ✓✓（哈希不用进程随机的 ``hash()`` ✓）。"""
     first = derive_exercise_id(
+        course_id=COURSE,
         exercise_type="choice",
         prompt="题面",
         choices=(),
     )
     second = derive_exercise_id(
+        course_id=COURSE,
         exercise_type="choice",
         prompt="题面",
         choices=(),
@@ -291,6 +293,40 @@ def test_the_derived_id_is_stable_across_calls() -> None:
 
     assert first == second
     assert first.startswith("ex-")
+
+
+def test_the_derived_id_is_scoped_by_course() -> None:
+    """**内容相同不等于同一道题** ✓✓——两门课可以有字面相同的一道题 ✓✓。
+
+    标识混了会怎样：一道课会拿到**另一道课的题** ✓✗（课程归属是实体的身份
+    的一部分 ✓✓，ADR-0039 ✓）。
+    """
+    first = derive_exercise_id(
+        course_id=CourseId("course-a"),
+        exercise_type="choice",
+        prompt="题面",
+        choices=(),
+    )
+    second = derive_exercise_id(
+        course_id=CourseId("course-b"),
+        exercise_type="choice",
+        prompt="题面",
+        choices=(),
+    )
+
+    assert first != second
+
+
+def test_two_courses_keep_their_own_exercise() -> None:
+    """**两门课生成同一道题，各拿各的** ✓✓（不是一门课抢走另一门的 ✓✗）。"""
+    generator = PracticeExerciseGenerator(client=_client(GOOD_CHOICE))
+
+    first = asyncio.run(generator.generate(_request()))
+    second = asyncio.run(generator.generate(_request(course_id=CourseId("course-b"))))
+
+    assert first.id != second.id
+    assert first.course_id == COURSE
+    assert second.course_id == CourseId("course-b")
 
 
 def _raise_error(_request: object) -> LLMResponse:

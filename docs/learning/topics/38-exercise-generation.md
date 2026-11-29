@@ -96,7 +96,7 @@
   - `tests/test_practice_service.py`：6 个用例（落库 / 不重复入库 / 按点取 / 新旧标记
     / 简述构造 ×2）。
   - `tests/test_practice_exercise_dataset.py`：10 条数据用例 + 2 条结构断言。
-  - 全量：**1177 passed**（+34）；`ruff` / `mypy` 全绿；三十六个示例跑通。
+  - 全量：**1180 passed**（+37）；`ruff` / `mypy` 全绿；三十六个示例跑通。
 - **实践结果是否支持阅读材料中的观点？**
   支持：**「能修的才重试」** ✓✓——实现时最花心思的正是「哪一类失败值得再问一次
   模型」 ✓✓：**题目不合格值得问，模型不可用不值得问** ✓✓✓。
@@ -130,8 +130,10 @@
   `core/application/practice.py`（新增）
 - Tests: `tests/test_practice_exercise_generation.py`（15）、
   `tests/test_practice_service.py`（6）、
-  `tests/test_practice_exercise_dataset.py`（12）；全量 1177 passed
-- ADR: [ADR-0040](../../architecture/decisions/0040-exercise-generation.md)
+  `tests/test_practice_exercise_dataset.py`（12）；全量 1180 passed
+- ADR: [ADR-0040](../../architecture/decisions/0040-exercise-generation.md)、
+  [ADR-0041](../../architecture/decisions/0041-practice-trigger.md)（收尾修正：
+  标识按课程作用域推导 ✓✓ + 触发关系定案 ✓✓）
 - Article Notes: [evaluation.md](../../engineering/evaluation.md) §6、
   [domain.md](../../engineering/domain.md) §4.12
 - Unresolved Questions:
@@ -141,3 +143,5 @@
   - 批量生成的事务语义（失败时已生成的那些怎么办 ✓）
   - 要不要人工审阅入口（题目质量的最后一关 ✓）
   - 「正确答案总是最长的」怎么在语料级上管（要评估集 ✓）
+  - **练习的接线**（`PracticeTask` + `PracticeWorkflow` ✓）——决策已在 ADR-0041
+    ✓✓，实现留到 Day 39 及之后 ✓✓

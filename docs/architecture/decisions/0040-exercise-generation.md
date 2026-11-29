@@ -102,6 +102,13 @@ Day 21 已经有一套**诊断题生成**（`core/learning/generation.py` ✓✓
 3. **「同内容不重复入库」用 `ConflictError` 兜住** ✓✓——仓储按标识 upsert ✓✓，
    冲突说明**同标识已存在** ✓✓，而同标识 = 同内容 ✓✓，因此直接返回已有记录
    ✓✓。
+4. **§2 的标识推导漏了 `course_id`，已修** ✓✓——**内容相同不等于同一道题** ✓✓：
+   两门课可以有字面相同的一道题 ✓✓，标识混了会怎样？**一道课会拿到另一道课的
+   题** ✓✗（同内容命中已有记录 → 直接返回那条记录 ✓✗）。哈希输入已加入
+   `course_id` ✓✓，并补了跨课程回归用例 ✓✓（ADR-0041 补充说明 ✓✓）。
+5. **「同内容覆盖」的用途是幂等，不是省题** ✓✓——它解决的是「重试一次生成不会
+   多出一道题」 ✓✓，**不是**「少生成几道」 ✓✓。别把这两件事混起来 ✓✓（复用存
+   量题的规则在 ADR-0041 ✓✓）。
 
 接入说明见 [`docs/engineering/evaluation.md`](../../engineering/evaluation.md) §7。
 学习笔记见 [`docs/learning/topics/38-exercise-generation.md`](../../learning/topics/38-exercise-generation.md)。

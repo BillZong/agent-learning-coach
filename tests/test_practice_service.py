@@ -79,14 +79,17 @@ def _service() -> tuple[PracticeService, InMemoryExerciseRepository]:
     return service, repository
 
 
-def _request() -> PracticeExerciseRequest:
+def _request(course_id: CourseId = COURSE) -> PracticeExerciseRequest:
     """构造出题请求。
+
+    Args:
+        course_id: 课程标识。
 
     Returns:
         请求。
     """
     return PracticeExerciseRequest(
-        course_id=COURSE,
+        course_id=course_id,
         exercise_type="choice",
         points=(ExercisePointBrief(point_id=CLOSURE, title="闭包"),),
         difficulty="basic",
@@ -162,3 +165,23 @@ def test_briefs_of_no_points_are_empty() -> None:
     structure = KnowledgeStructure(points=())
 
     assert briefs_for(structure, ()) == ()
+
+
+def test_two_courses_do_not_share_one_exercise() -> None:
+    """**两门课生成同一道题，各存各的** ✓✓。
+
+    这是一条回归用例 ✓✓：标识按**课程作用域**推导 ✓✓——两门课可以有字面相同
+    的一道题 ✓✓，但它们是**两道题** ✓✓；标识混了会怎样？一道课会拿到**另一道
+    课的题** ✓✗（同内容命中已有记录 → 直接返回那条记录 ✓✗）。
+    """
+    service, repository = _service()
+    other = CourseId("course-python-core")
+
+    first = asyncio.run(service.generate(_request()))
+    second = asyncio.run(service.generate(_request(course_id=other)))
+
+    assert first.exercise.id != second.exercise.id
+    assert first.exercise.course_id == COURSE
+    assert second.exercise.course_id == other
+    assert second.created
+    assert len(asyncio.run(repository.list_for_point(CLOSURE))) == 2

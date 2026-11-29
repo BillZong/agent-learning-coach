@@ -375,6 +375,7 @@ class PracticeExerciseGenerator:
 
         return Exercise(
             id=derive_exercise_id(
+                course_id=request.course_id,
                 exercise_type=request.exercise_type,
                 prompt=result.prompt.strip(),
                 choices=choices,
