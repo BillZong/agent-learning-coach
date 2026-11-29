@@ -24,7 +24,7 @@ ADR-0018），因此负载里**只有历史，没有状态**。存派生值就�
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 from agent_learning_coach.core.learning.diagnosis import (
     Diagnosis,
@@ -48,6 +48,7 @@ from agent_learning_coach.core.learning.domain import (
     PlanId,
     PlanVersionId,
 )
+from agent_learning_coach.core.learning.exercise import Difficulty, Exercise
 from agent_learning_coach.core.learning.goal import (
     CapabilityRequirement,
     DailyEffort,
@@ -612,7 +613,7 @@ def progress_from_dict(payload: dict[str, Any]) -> LearningProgress:
 # --- 诊断 ---------------------------------------------------------------
 
 
-def _exercise_to_dict(exercise: DiagnosticExercise) -> dict[str, Any]:
+def _diagnostic_exercise_to_dict(exercise: DiagnosticExercise) -> dict[str, Any]:
     """诊断题 → 负载片段。"""
     return {
         "id": exercise.id,
@@ -624,7 +625,7 @@ def _exercise_to_dict(exercise: DiagnosticExercise) -> dict[str, Any]:
     }
 
 
-def _exercise_from_dict(payload: dict[str, Any]) -> DiagnosticExercise:
+def _diagnostic_exercise_from_dict(payload: dict[str, Any]) -> DiagnosticExercise:
     """负载片段 → 诊断题。"""
     point_id = payload.get("point_id")
     return DiagnosticExercise(
@@ -632,12 +633,12 @@ def _exercise_from_dict(payload: dict[str, Any]) -> DiagnosticExercise:
         prompt=_text(payload, "prompt"),
         point_id=KnowledgePointId(point_id) if point_id is not None else None,
         expected_answer=str(payload.get("expected_answer", "")),
-        difficulty=str(payload.get("difficulty", "intermediate")),
+        difficulty=cast("Difficulty", str(payload.get("difficulty", "intermediate"))),
         rationale=str(payload.get("rationale", "")),
     )
 
 
-def exercise_to_dict(exercise: DiagnosticExercise) -> dict[str, Any]:
+def diagnostic_exercise_to_dict(exercise: DiagnosticExercise) -> dict[str, Any]:
     """诊断题 → 负载。
 
     Args:
@@ -646,10 +647,10 @@ def exercise_to_dict(exercise: DiagnosticExercise) -> dict[str, Any]:
     Returns:
         JSON 兼容的负载。
     """
-    return _envelope("exercise", _exercise_to_dict(exercise))
+    return _envelope("diagnostic_exercise", _diagnostic_exercise_to_dict(exercise))
 
 
-def exercise_from_dict(payload: dict[str, Any]) -> DiagnosticExercise:
+def diagnostic_exercise_from_dict(payload: dict[str, Any]) -> DiagnosticExercise:
     """负载 → 诊断题。
 
     Args:
@@ -662,14 +663,49 @@ def exercise_from_dict(payload: dict[str, Any]) -> DiagnosticExercise:
         DecodeError: 负载结构不对。
         DomainError: 负载里的事实不合法（构造期校验）。
     """
+    body = _unwrap(payload, "diagnostic_exercise")
+    return _diagnostic_exercise_from_dict(body)
+
+
+def exercise_to_dict(exercise: Exercise) -> dict[str, Any]:
+    """练习 → 负载。
+
+    **形状由领域层给**（``Exercise.to_dict`` ✓）——存储层不重新发明一份形状 ✓✓，
+    否则两边会漂移 ✓（ADR-0026 的硬要求 ✓）。
+
+    Args:
+        exercise: 练习。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    return _envelope("exercise", exercise.to_dict())
+
+
+def exercise_from_dict(payload: dict[str, Any]) -> Exercise:
+    """负载 → 练习。
+
+    **还原时重跑领域层不变量** ✓✓——只守写的一端，数据库就能绕过守门人 ✓
+    （ADR-0026 的硬要求 ✓）。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        练习。
+
+    Raises:
+        DecodeError: 负载结构不对。
+        DomainError: 负载里的事实不合法（构造期校验）。
+    """
     body = _unwrap(payload, "exercise")
-    return _exercise_from_dict(body)
+    return Exercise.from_dict(body)
 
 
 def _evidence_to_dict(evidence: DiagnosticEvidence) -> dict[str, Any]:
     """诊断证据 → 负载片段。"""
     return {
-        "exercise": _exercise_to_dict(evidence.exercise),
+        "exercise": _diagnostic_exercise_to_dict(evidence.exercise),
         "submission": {
             "exercise_id": evidence.submission.exercise_id,
             "answer": evidence.submission.answer,
@@ -683,7 +719,7 @@ def _evidence_from_dict(payload: dict[str, Any]) -> DiagnosticEvidence:
     """负载片段 → 诊断证据。"""
     point_id = payload.get("point_id")
     return DiagnosticEvidence(
-        exercise=_exercise_from_dict(_object(payload, "exercise")),
+        exercise=_diagnostic_exercise_from_dict(_object(payload, "exercise")),
         submission=DiagnosticSubmission(
             exercise_id=_text(_object(payload, "submission"), "exercise_id"),
             answer=_text(_object(payload, "submission"), "answer"),
@@ -1059,8 +1095,8 @@ __all__ = [
     "course_to_dict",
     "diagnosis_from_dict",
     "diagnosis_to_dict",
-    "exercise_from_dict",
-    "exercise_to_dict",
+    "diagnostic_exercise_from_dict",
+    "diagnostic_exercise_to_dict",
     "goal_from_dict",
     "goal_to_dict",
     "learner_from_dict",

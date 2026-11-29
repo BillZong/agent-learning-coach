@@ -38,26 +38,18 @@ Topic 21 的工程问题是：**生成的诊断题如何做结构化校验？无
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from agent_learning_coach.core.learning.diagnosis import DiagnosticExercise
 from agent_learning_coach.core.learning.domain import DomainError, KnowledgePointId
+from agent_learning_coach.core.learning.exercise import Difficulty
 from agent_learning_coach.core.llm.errors import LLMError, LLMParseError
 from agent_learning_coach.core.llm.models import LLMRequest
 from agent_learning_coach.core.llm.protocol import LLMClient
 from agent_learning_coach.core.llm.types import Message
 
-ExerciseDifficulty = Literal["basic", "intermediate", "advanced"]
-"""题目难度。
-
-难度是**题目**的属性，不是知识点的属性——同一个知识点可以出不同难度的题。
-「知识点有多难」属于课程侧（ADR-0017 已决定难度不建模为目标约束）；「这道题
-有多难」是出题时的选择，因此放在题目上。
-"""
-
-_DIFFICULTY_LABELS: dict[ExerciseDifficulty, str] = {
+_DIFFICULTY_LABELS: dict[Difficulty, str] = {
     "basic": "基础",
     "intermediate": "进阶",
     "advanced": "高级",
@@ -89,7 +81,7 @@ class ExerciseSchema(BaseModel):
         min_length=_MIN_ANSWER_LENGTH,
         description="参考答案：判定作答对错的标准",
     )
-    difficulty: ExerciseDifficulty = Field(
+    difficulty: Difficulty = Field(
         description="题目难度：basic / intermediate / advanced",
     )
     rationale: str = Field(
@@ -115,7 +107,7 @@ class ExerciseRequest:
     point_summary: str
     """知识点摘要，作为出题依据。"""
 
-    difficulty: ExerciseDifficulty = "intermediate"
+    difficulty: Difficulty = "intermediate"
     """要求的题目难度。"""
 
     target_outcome: str = ""
@@ -371,7 +363,7 @@ _INSTRUCTION = """\
 
 
 __all__ = [
-    "ExerciseDifficulty",
+    "Difficulty",
     "ExerciseGenerationError",
     "ExerciseGenerator",
     "ExerciseRequest",

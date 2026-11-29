@@ -891,6 +891,56 @@ records = await source.mastery(
 
 详见 [ADR-0038](../architecture/decisions/0038-learner-context-integration.md)。
 
+## 4.11 练习（Day 37）
+
+**练习与诊断题不是一回事** ✓：
+
+| | 诊断题 | 练习 |
+| -- | ------ | ---- |
+| 目的 | 判定「会不会」 | 练习 + 评估 + 计入掌握度 |
+| 判定 | 二元（对 / 错 / 无法判定） | rubric 分项评分（Day 39–40） |
+| 考点 | **可空**（映射缺失是一等状态，ADR-0023） | **必填** |
+| 身份 | 值对象 | 实体（有 id、有课程归属） |
+
+**四种类型** ✓——**类型的差别是「谁来判」的差别** ✓：
+
+| 类型 | 判定方式 | 专属字段 |
+| ---- | -------- | -------- |
+| `choice` 选择题 | 完全自动 | 选项 + 正确选项 |
+| `short_answer` 简答题 | 文本匹配，匹配不了要判官 | 参考答案 |
+| `code` 编程题 | 跑测试 | 语言 + 代码骨架 |
+| `open` 开放题 | 判官 + rubric | 无 |
+
+**考点映射带权重** ✓——权重是「这道题的分有多少归这个点」 ✓，**权重之和为 1** ✓。
+
+**类型专属字段不能越界** ✓——选择题不能带参考答案、开放题不能有标准答案 ✓✓
+（**同一个事实只放一处**，ADR-0015 的同一条理由 ✓）。矛盾在**构造期**被拒绝 ✓。
+
+```python
+from agent_learning_coach.core.learning import (
+    Exercise,
+    ExerciseChoice,
+    KnowledgeMapping,
+)
+
+exercise = Exercise(
+    id="ex-1",
+    course_id=CourseId("course-js-core"),
+    type="choice",
+    prompt="闭包是什么？",
+    difficulty="basic",
+    knowledge=(KnowledgeMapping(point_id=KnowledgePointId("k-closure"), weight=1.0),),
+    choices=(ExerciseChoice(id="a", text="函数加上它定义时所处的环境"),),
+    correct_choices=("a",),
+)
+```
+
+持久化沿用 Day 25 的形状（`Stored[T]` + 乐观锁 ✓）；`ExerciseRepository` 与
+诊断题的 `DiagnosticExerciseRepository` **分开** ✓；PostgreSQL schema 见
+`migrations/0004_exercises.sql`（已在真实 PostgreSQL 18 上验证 ✓）。
+
+详见 [ADR-0039](../architecture/decisions/0039-exercise-model.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

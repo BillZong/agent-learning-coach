@@ -43,6 +43,7 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     LearnerId,
 )
+from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.session import LearningSession
@@ -309,7 +310,7 @@ class CourseRepository(Protocol):
 
 
 @runtime_checkable
-class ExerciseRepository(Protocol):
+class DiagnosticExerciseRepository(Protocol):
     """诊断题的仓储。
 
     题目是**只增不改**的：生成一次就固定下来（ADR-0021「不合格题目不外流」）。
@@ -351,6 +352,67 @@ class ExerciseRepository(Protocol):
 
         Returns:
             记录元组，按 id 升序。
+        """
+        ...
+
+
+@runtime_checkable
+class ExerciseRepository(Protocol):
+    """练习的仓储。
+
+    **与诊断题仓储分开** ✓：诊断题是「判定会不会」的值对象，练习是「练 + 评 +
+    计入掌握度」的实体 ✓✓——两者的生命周期与用途都不同 ✓。
+
+    练习**只增不改** ✓：生成一次就固定下来（ADR-0021「不合格题目不外流」✓✓）。
+    """
+
+    async def load(self, exercise_id: str) -> Stored[Exercise] | None:
+        """按 id 读取练习。
+
+        Args:
+            exercise_id: 题目标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[Exercise]) -> Stored[Exercise]:
+        """写入练习。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 同标识的练习已存在。
+        """
+        ...
+
+    async def list_for_point(
+        self,
+        point_id: KnowledgePointId,
+    ) -> tuple[Stored[Exercise], ...]:
+        """列出考某个知识点的全部练习。
+
+        Args:
+            point_id: 知识点标识。
+
+        Returns:
+            记录元组，按题目标识升序。
+        """
+        ...
+
+    async def list_for_course(self, course_id: CourseId) -> tuple[Stored[Exercise], ...]:
+        """列出某门课的全部练习。
+
+        Args:
+            course_id: 课程标识。
+
+        Returns:
+            记录元组，按题目标识升序。
         """
         ...
 
@@ -455,6 +517,7 @@ __all__ = [
     "CourseDocumentRepository",
     "CourseRepository",
     "DiagnosisRepository",
+    "DiagnosticExerciseRepository",
     "ExerciseRepository",
     "GoalRepository",
     "PlanVersionRepository",

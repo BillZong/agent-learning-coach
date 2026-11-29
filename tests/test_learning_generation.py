@@ -274,7 +274,7 @@ def test_exercise_rejects_invalid_difficulty() -> None:
             id="ex-k2",
             point_id=KnowledgePointId("k2"),
             prompt="闭包与普通函数有什么不同？",
-            difficulty="trivial",
+            difficulty="trivial",  # type: ignore[arg-type]
         )
 
 

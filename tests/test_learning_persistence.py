@@ -54,11 +54,11 @@ from agent_learning_coach.core.storage import (
     CourseRepository,
     DecodeError,
     DiagnosisRepository,
-    ExerciseRepository,
+    DiagnosticExerciseRepository,
     GoalRepository,
     InMemoryCourseRepository,
     InMemoryDiagnosisRepository,
-    InMemoryExerciseRepository,
+    InMemoryDiagnosticExerciseRepository,
     InMemoryGoalRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
@@ -69,9 +69,9 @@ from agent_learning_coach.core.storage import (
     course_to_dict,
     diagnosis_from_dict,
     diagnosis_to_dict,
+    diagnostic_exercise_from_dict,
+    diagnostic_exercise_to_dict,
     ensure_writable,
-    exercise_from_dict,
-    exercise_to_dict,
     goal_from_dict,
     goal_to_dict,
     learner_from_dict,
@@ -215,8 +215,8 @@ def test_diagnosis_round_trip() -> None:
     assert diagnosis_from_dict(diagnosis_to_dict(diagnosis)) == diagnosis
 
 
-def test_exercise_round_trip() -> None:
-    """题目编码再解码后完全相等。"""
+def test_diagnostic_exercise_round_trip() -> None:
+    """诊断题编码再解码后完全相等。"""
     exercise = DiagnosticExercise(
         id="e1",
         prompt="闭包是什么？",
@@ -224,7 +224,7 @@ def test_exercise_round_trip() -> None:
         expected_answer="记住了创建时的作用域",
     )
 
-    assert exercise_from_dict(exercise_to_dict(exercise)) == exercise
+    assert diagnostic_exercise_from_dict(diagnostic_exercise_to_dict(exercise)) == exercise
 
 
 def test_derived_state_is_not_stored() -> None:
@@ -402,7 +402,7 @@ def test_in_memory_repositories_satisfy_the_protocols() -> None:
     assert isinstance(InMemoryDiagnosisRepository(), DiagnosisRepository)
     assert isinstance(InMemoryPlanVersionRepository(), PlanVersionRepository)
     assert isinstance(InMemoryCourseRepository(), CourseRepository)
-    assert isinstance(InMemoryExerciseRepository(), ExerciseRepository)
+    assert isinstance(InMemoryDiagnosticExerciseRepository(), DiagnosticExerciseRepository)
 
 
 def test_list_for_learner_filters_by_learner() -> None:
@@ -436,7 +436,7 @@ def test_list_for_goal_filters_diagnoses() -> None:
 
 def test_list_for_point_filters_exercises() -> None:
     """按知识点过滤题目。"""
-    repository = InMemoryExerciseRepository()
+    repository = InMemoryDiagnosticExerciseRepository()
     mapped = DiagnosticExercise(id="e1", prompt="闭包？", point_id=KnowledgePointId("k2"))
     unmapped = DiagnosticExercise(id="e2", prompt="跑题？")
     asyncio.run(repository.save(Stored(value=mapped, revision=0)))

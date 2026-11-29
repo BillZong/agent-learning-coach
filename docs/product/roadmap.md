@@ -378,7 +378,9 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 
 #### 阶段交付物
 
-- [ ] Practice 数据模型。
+- [x] Practice 数据模型。（Day 37 已交付练习实体：四种类型 + 难度 + 带权重的考点
+  映射 + 类型一致性校验 + 持久化（协议 / codec / 内存实现 / PostgreSQL schema，
+  **已在真实库验证**），ADR-0039；**题目生成待 Day 38**。）
 - [ ] 练习生成能力。
 - [ ] 练习提交与记录能力。
 - [ ] Assessment Rubric。

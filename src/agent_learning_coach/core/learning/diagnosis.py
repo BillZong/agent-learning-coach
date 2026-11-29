@@ -43,6 +43,7 @@ from agent_learning_coach.core.learning.domain import (
     LearnerId,
     require_text,
 )
+from agent_learning_coach.core.learning.exercise import Difficulty
 from agent_learning_coach.core.learning.goal import LearningGoal
 
 Verdict = Literal["known", "unknown", "gap"]
@@ -121,8 +122,9 @@ class DiagnosticExercise:
     空表示「这道题没有标准答案」（如开放题），此时判定需要判官介入。
     """
 
-    difficulty: str = "intermediate"
-    """题目难度：``basic`` / ``intermediate`` / ``advanced``。"""
+    difficulty: Difficulty = "intermediate"
+    """题目难度：``basic`` / ``intermediate`` / ``advanced`` ✓（与练习共用同一套
+    词表——难度的档位是同一件事，不该有两份 ✓）。"""
 
     rationale: str = ""
     """出题理由——这道题如何检验目标知识点。

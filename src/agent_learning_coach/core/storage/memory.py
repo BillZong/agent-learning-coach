@@ -30,6 +30,7 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     LearnerId,
 )
+from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.session import LearningSession
@@ -431,7 +432,7 @@ class InMemoryCourseRepository(_InMemoryRepository[Course]):
         return self._put(self._key(record.value), record, ())
 
 
-class InMemoryExerciseRepository(_InMemoryRepository[DiagnosticExercise]):
+class InMemoryDiagnosticExerciseRepository(_InMemoryRepository[DiagnosticExercise]):
     """诊断题的内存仓储。"""
 
     def _key(self, value: DiagnosticExercise) -> str:
@@ -440,11 +441,11 @@ class InMemoryExerciseRepository(_InMemoryRepository[DiagnosticExercise]):
 
     def _encode(self, value: DiagnosticExercise) -> dict[str, Any]:
         """编码成题目负载。"""
-        return codecs.exercise_to_dict(value)
+        return codecs.diagnostic_exercise_to_dict(value)
 
     def _decode(self, payload: dict[str, Any]) -> DiagnosticExercise:
         """解码成题目。"""
-        return codecs.exercise_from_dict(payload)
+        return codecs.diagnostic_exercise_from_dict(payload)
 
     def _group_keys(self, value: DiagnosticExercise) -> tuple[str, ...]:
         """按知识点分组；映射缺失的题目不参与索引。"""
@@ -490,6 +491,83 @@ class InMemoryExerciseRepository(_InMemoryRepository[DiagnosticExercise]):
             记录元组，按题目标识升序。
         """
         return self._list_group(str(point_id))
+
+
+class InMemoryExerciseRepository(_InMemoryRepository[Exercise]):
+    """练习的内存仓储。"""
+
+    def _key(self, value: Exercise) -> str:
+        """主键是题目标识。"""
+        return value.id
+
+    def _encode(self, value: Exercise) -> dict[str, Any]:
+        """编码成练习负载。"""
+        return codecs.exercise_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> Exercise:
+        """解码成练习。"""
+        return codecs.exercise_from_dict(payload)
+
+    def _group_keys(self, value: Exercise) -> tuple[str, ...]:
+        """按课程与知识点分组。
+
+        **分组键带前缀** ✓——课程标识与知识点标识可能撞车，不加前缀就会把两类
+        记录混进同一个索引 ✓✓。
+        """
+        return (
+            f"course:{value.course_id}",
+            *(f"point:{point_id}" for point_id in value.point_ids),
+        )
+
+    async def load(self, exercise_id: str) -> Stored[Exercise] | None:
+        """按 id 读取练习。
+
+        Args:
+            exercise_id: 题目标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(exercise_id)
+
+    async def save(self, record: Stored[Exercise]) -> Stored[Exercise]:
+        """写入练习。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 同标识的练习已存在。
+        """
+        return self._put(self._key(record.value), record, self._group_keys(record.value))
+
+    async def list_for_point(
+        self,
+        point_id: KnowledgePointId,
+    ) -> tuple[Stored[Exercise], ...]:
+        """列出考某个知识点的全部练习。
+
+        Args:
+            point_id: 知识点标识。
+
+        Returns:
+            记录元组，按题目标识升序。
+        """
+        return self._list_group(f"point:{point_id}")
+
+    async def list_for_course(self, course_id: CourseId) -> tuple[Stored[Exercise], ...]:
+        """列出某门课的全部练习。
+
+        Args:
+            course_id: 课程标识。
+
+        Returns:
+            记录元组，按题目标识升序。
+        """
+        return self._list_group(f"course:{course_id}")
 
 
 class InMemoryLearningSessionRepository(_InMemoryRepository[LearningSession]):
@@ -612,6 +690,7 @@ __all__ = [
     "InMemoryCourseDocumentRepository",
     "InMemoryCourseRepository",
     "InMemoryDiagnosisRepository",
+    "InMemoryDiagnosticExerciseRepository",
     "InMemoryExerciseRepository",
     "InMemoryGoalRepository",
     "InMemoryPlanVersionRepository",
