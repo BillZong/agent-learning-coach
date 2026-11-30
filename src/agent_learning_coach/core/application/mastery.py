@@ -30,6 +30,7 @@ from agent_learning_coach.core.learning.domain import (
 )
 from agent_learning_coach.core.learning.evidence import AssessmentEvidence
 from agent_learning_coach.core.learning.mastery import (
+    EstimatedMastery,
     difficulty_reliability,
     estimate_mastery,
 )
@@ -137,6 +138,39 @@ class MasterySource(Protocol):
         ...
 
 
+class MasteryEstimateSource(Protocol):
+    """掌握度**估计**的来源 ✓✓。
+
+    **与 ``MasterySource`` 分开** ✓✓：``MasterySource`` 回答「这个点学到哪一步
+    了」 ✓✓，返回的是**应用层的记录** ✓✓；``MasteryEstimateSource`` 回答「掌握到
+    什么程度、有多确信」 ✓✓，返回的是**领域层的估计** ✓✓。
+
+    **为什么分开** ✓✓：**领域层不能依赖应用层的类型** ✓✓——薄弱点识别（Day 45 ✓✓）
+    是领域规则 ✓✓，它的输入必须是领域类型 ✓✓ ✓✓。
+
+    **没有量化模型的实现返回空** ✓✓（``ProgressMasterySource`` ✓✓）✓✓。
+    """
+
+    async def estimates(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[EstimatedMastery, ...]:
+        """取掌握度估计。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+            points: 关心的知识点。
+
+        Returns:
+            估计元组，按传入顺序 ✓✓；**没有证据的点不返回** ✓✓。
+        """
+        ...
+
+
 @dataclass(frozen=True)
 class ProgressMasterySource:
     """从学习进度推导掌握记录——**今天的实现**。
@@ -190,6 +224,25 @@ class ProgressMasterySource:
             )
         return tuple(records)
 
+    async def estimates(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[EstimatedMastery, ...]:
+        """**没有量化模型** ✓✓——进度推不出掌握度与置信度 ✓✓。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+            points: 关心的知识点。
+
+        Returns:
+            空元组 ✓✓（**不知道就不是不知道** ✓✓，ADR-0023 ✓✓）。
+        """
+        return ()
+
 
 @dataclass
 class EvidenceMasterySource:
@@ -238,29 +291,61 @@ class EvidenceMasterySource:
 
         record = await self.progresses.load(learner_id, course_id)
         progress = record.value if record is not None else None
+        estimates = {
+            item.point_id: item
+            for item in await self.estimates(
+                learner_id=learner_id,
+                course_id=course_id,
+                points=points,
+            )
+        }
 
         records: list[MasteryRecord] = []
         for point_id in points:
             point = progress.point(point_id) if progress is not None else None
-            stored = await self.evidence.list_for_point(learner_id, course_id, point_id)
-            evidences = tuple(item.value for item in stored)
-            reliability = await self._reliability(evidences)
-            estimate = (
-                estimate_mastery(evidences, reliability_by_exercise=reliability)
-                if evidences
-                else None
-            )
+            estimate = estimates.get(point_id)
             records.append(
                 MasteryRecord(
                     point_id=point_id,
                     state=point.state if point is not None else "not_started",
                     mastery=None if estimate is None else estimate.mastery,
                     certainty=None if estimate is None else estimate.certainty,
-                    evidence=tuple(item.id for item in evidences),
+                    evidence=() if estimate is None else estimate.evidence_ids,
                     updated_at=0.0 if estimate is None else estimate.updated_at,
                 ),
             )
         return tuple(records)
+
+    async def estimates(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[EstimatedMastery, ...]:
+        """取掌握度估计 ✓✓——**从证据现算** ✓✓。
+
+        **没有证据的点不返回** ✓✓——**「不知道」不是「弱」** ✓✓（ADR-0023 ✓✓）。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+            points: 关心的知识点。
+
+        Returns:
+            估计元组，按传入顺序 ✓✓。
+        """
+        estimates: list[EstimatedMastery] = []
+        for point_id in points:
+            stored = await self.evidence.list_for_point(learner_id, course_id, point_id)
+            evidences = tuple(item.value for item in stored)
+            if not evidences:
+                continue
+            reliability = await self._reliability(evidences)
+            estimates.append(
+                estimate_mastery(evidences, reliability_by_exercise=reliability),
+            )
+        return tuple(estimates)
 
     async def _reliability(
         self,

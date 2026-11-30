@@ -40,6 +40,7 @@ from agent_learning_coach.core.application.ingestion import (
 )
 from agent_learning_coach.core.application.mastery import (
     EvidenceMasterySource,
+    MasteryEstimateSource,
     MasteryRecord,
     MasterySource,
     MasteryView,
@@ -99,6 +100,9 @@ from agent_learning_coach.core.application.tutor_context import (
     TutorContextRequest,
     TutorSection,
 )
+from agent_learning_coach.core.application.weakness import (
+    WeaknessService,
+)
 from agent_learning_coach.core.application.workflow import (
     LearningWorkflow,
     NotFoundError,
@@ -123,6 +127,7 @@ __all__ = [
     "IngestionReport",
     "LearningSessionService",
     "LearningWorkflow",
+    "MasteryEstimateSource",
     "MasteryRecord",
     "MasterySource",
     "MasteryView",
@@ -159,6 +164,7 @@ __all__ = [
     "TutorSection",
     "TutorService",
     "TutorTurn",
+    "WeaknessService",
     "WorkflowError",
     "WorkflowResult",
     "briefs_for",

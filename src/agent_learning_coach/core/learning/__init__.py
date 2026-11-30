@@ -196,6 +196,10 @@ from agent_learning_coach.core.learning.versions import (
     revise_plan,
     start_plan,
 )
+from agent_learning_coach.core.learning.weakness import (
+    Weakness,
+    detect_weaknesses,
+)
 
 __all__ = [
     "DEFAULT_UNIT_MINUTES",
@@ -296,6 +300,7 @@ __all__ = [
     "TimeWindow",
     "UniformEffort",
     "Verdict",
+    "Weakness",
     "advance_status",
     "assess_diagnosis",
     "blocked_points",
@@ -310,6 +315,7 @@ __all__ = [
     "derive_exercise_id",
     "derive_rubric_id",
     "derive_submission_id",
+    "detect_weaknesses",
     "diagnosis_plan",
     "difficulty_reliability",
     "document_id",
