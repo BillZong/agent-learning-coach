@@ -31,6 +31,14 @@ Topic 23 的 ``LearningPlan`` 是**派生的值对象**——给定目标、知�
 
 领域层仍然不认识存储与框架：版本集合由调用方持有，查询是纯函数。仓储层按
 ADR-0019 留待后续。
+
+**Day 51 补的三样** ✓✓：
+
+1. **版本号不能跳号** ✓✓——**Day 25 把它记成了欠账** ✓✓（**「序号连续」靠调用方
+   保证** ✗✗），**今天由领域层自己拦** ✓✓。
+2. **任意两版都能比** ✓✓——**差异不再只限于「相邻两版」** ✓✓ ✓✓。
+3. **变更历史是一个视图** ✓✓——**「这个目标的计划改过什么、每次为什么」** ✓✓，
+   **而且每一行都能用一句话说清** ✓✓（**决策可解释性** ✓✓）✓✓ ✓✓。
 """
 
 from __future__ import annotations
@@ -283,6 +291,9 @@ def revise_plan(
     previous = max(versions, key=lambda version: version.number)
     if len({version.number for version in versions}) != len(versions):
         raise DomainError("同一计划线内的版本号不能重复")
+    numbers = sorted(version.number for version in versions)
+    if numbers != list(range(1, len(numbers) + 1)):
+        raise DomainError(f"计划线的版本号必须从 1 开始连续：{numbers}")
 
     current = (
         plan
@@ -299,6 +310,129 @@ def revise_plan(
         at=at,
         delta=_delta(previous.plan, current),
     )
+
+
+def compare_versions(previous: PlanVersion, current: PlanVersion) -> PlanDelta:
+    """比较**任意两个版本** ✓✓——**不只相邻两版** ✓✓。
+
+    **「这份计划从第 1 版到现在改了什么」** ✓✓——**逐版比很啰嗦** ✓✓，**直接比首尾
+    两版就够** ✓✓ ✓✓。
+
+    **跨计划线也能比** ✓✓——**答案是「两条线差在哪」** ✓✓（**版本内容是快照** ✓✓，
+    **比的是内容** ✓✓）✓✓。
+
+    Args:
+        previous: 较早的版本 ✓✓。
+        current: 较晚的版本 ✓✓。
+
+    Returns:
+        差异 ✓✓——**只比排程** ✓✓（**新增 / 移除 / 排期与估时** ✓✓）✓✓。
+    """
+    return _delta(previous.plan, current.plan)
+
+
+@dataclass(frozen=True)
+class PlanChange:
+    """计划变更的一条记录 ✓✓——**值对象**。
+
+    **它是历史的「一行」** ✓✓：**这一版是什么** ✓✓、**上一版是什么** ✓✓、
+    **为什么这么改** ✓✓ ✓✓。
+    """
+
+    version: PlanVersion
+    """这一版 ✓✓。"""
+
+    previous: PlanVersion | None = None
+    """上一版 ✓✓——**首版没有上一版** ✓✓（**差异在首版上是自相矛盾的** ✓✓，ADR-0025
+    §7 ✓✓）✓✓。"""
+
+    def summary(self) -> str:
+        """一句话说清这次变更 ✓✓——**决策可解释性** ✓✓。
+
+        Returns:
+            描述 ✓✓。
+        """
+        parts = [f"第 {self.version.number} 版"]
+        if self.previous is None:
+            parts.append("这是这一条计划线的第一版")
+        elif self.version.delta is not None and not self.version.delta.is_empty:
+            delta = self.version.delta
+            if delta.added:
+                added = "、".join(str(item) for item in delta.added)
+                parts.append(f"新增 {len(delta.added)} 个知识点（{added}）")
+            if delta.removed:
+                removed = "、".join(str(item) for item in delta.removed)
+                parts.append(f"移除 {len(delta.removed)} 个知识点（{removed}）")
+            if delta.changed:
+                parts.append(f"{len(delta.changed)} 个知识点改了排期或估时")
+        else:
+            parts.append("内容没变")
+        parts.append(f"因为：{self.version.reason}")
+        return "；".join(parts)
+
+
+def plan_change_history(versions: Sequence[PlanVersion]) -> tuple[PlanChange, ...]:
+    """计划的**变更历史** ✓✓——**跨计划线的统一视图** ✓✓。
+
+    **顺序** ✓✓：**按计划线的开始时间** ✓✓（**跨线只能比时间** ✓✓，ADR-0025 §3
+    ✓✓），**同一条线内按版本号** ✓✓ ✓✓。
+
+    **为什么要有这个视图** ✓✓：**「这个目标的计划改过什么、每次为什么」** ✓✓——
+    **版本集合在数据里是散的** ✓✓，**产品要的是一条能读的历史** ✓✓ ✓✓。
+
+    Args:
+        versions: 版本集合 ✓✓（**可以包含多条计划线** ✓✓）。
+
+    Returns:
+        变更记录，按历史顺序 ✓✓。
+    """
+    ordered = _history_order(versions)
+    return tuple(
+        PlanChange(version=version, previous=_previous_of(version, versions)) for version in ordered
+    )
+
+
+def _history_order(versions: Sequence[PlanVersion]) -> list[PlanVersion]:
+    """历史顺序：先按计划线的开始时间，再按版本号 ✓✓。
+
+    Args:
+        versions: 版本集合。
+
+    Returns:
+        排好序的版本列表。
+    """
+    lines: dict[PlanId, list[PlanVersion]] = {}
+    for version in versions:
+        lines.setdefault(version.plan_id, []).append(version)
+
+    def line_start(line: Sequence[PlanVersion]) -> tuple[float, int]:
+        first = min(line, key=lambda version: (version.at, version.number))
+        return (first.at, first.number)
+
+    ordered: list[PlanVersion] = []
+    for line in sorted(lines.values(), key=line_start):
+        ordered.extend(sorted(line, key=lambda version: version.number))
+    return ordered
+
+
+def _previous_of(
+    version: PlanVersion,
+    versions: Sequence[PlanVersion],
+) -> PlanVersion | None:
+    """某个版本的上一版 ✓✓——**同一条线内的前一个** ✓✓。
+
+    Args:
+        version: 版本。
+        versions: 版本集合。
+
+    Returns:
+        上一版；没有则返回 ``None`` ✓✓。
+    """
+    line = [item for item in versions if item.plan_id == version.plan_id]
+    earlier = [item for item in line if item.number < version.number]
+    if not earlier:
+        return None
+    return max(earlier, key=lambda item: item.number)
 
 
 def plan_versions(
@@ -464,10 +598,13 @@ def _placement(unit: LearningUnit) -> tuple[int | None, int]:
 
 __all__ = [
     "PlanBasis",
+    "PlanChange",
     "PlanDelta",
     "PlanVersion",
+    "compare_versions",
     "current_plan_version",
     "fingerprint_structure",
+    "plan_change_history",
     "plan_versions",
     "revise_plan",
     "start_plan",

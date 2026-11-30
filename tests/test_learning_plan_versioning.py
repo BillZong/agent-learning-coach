@@ -43,8 +43,10 @@ from agent_learning_coach.core.learning import (
     PlanVersionId,
     TimeWindow,
     UniformEffort,
+    compare_versions,
     current_plan_version,
     fingerprint_structure,
+    plan_change_history,
     plan_versions,
     revise_plan,
     start_plan,
@@ -542,3 +544,166 @@ def test_plan_version_rejects_progress_of_another_learner() -> None:
             reason="初次规划",
             at=1000.0,
         )
+
+
+# --- Day 51 补的三样 ------------------------------------------------------
+
+
+def _broken_version(number: int, plan_id: str = "plan-1") -> PlanVersion:
+    """构造一个版本号不对的版本 ✓✓。
+
+    Args:
+        number: 版本号。
+        plan_id: 计划线。
+
+    Returns:
+        版本 ✓✓。
+    """
+    first = _start(plan_id)
+    return PlanVersion(
+        id=PlanVersionId(f"{plan_id}-broken"),
+        plan_id=PlanId(plan_id),
+        number=number,
+        plan=first.plan,
+        basis=first.basis,
+        reason="版本号不对",
+        at=3000.0,
+        delta=None,
+    )
+
+
+def test_a_gap_in_the_version_numbers_is_rejected() -> None:
+    """**版本号不能跳号** ✓✓——**Day 25 记成了欠账** ✓✓，**今天由领域层自己拦**
+    ✓✓ ✓✓。"""
+    first = _start()
+    jumped = _broken_version(3)
+
+    with pytest.raises(DomainError):
+        revise_plan(
+            (first, jumped),
+            _goal(),
+            _structure(),
+            _progress(),
+            version_id=PlanVersionId("plan-1-v4"),
+            reason="再来一次",
+            at=4000.0,
+        )
+
+
+def test_the_version_numbers_must_start_at_one() -> None:
+    """**版本号必须从 1 开始** ✓✓——**没有第 1 版就谈不上修订** ✓✓ ✓✓。"""
+    second = _broken_version(2)
+    third = _broken_version(3)
+
+    with pytest.raises(DomainError):
+        revise_plan(
+            (second, third),
+            _goal(),
+            _structure(),
+            _progress(),
+            version_id=PlanVersionId("plan-1-v4"),
+            reason="再来一次",
+            at=4000.0,
+        )
+
+
+def test_any_two_versions_can_be_compared() -> None:
+    """**任意两版都能比** ✓✓——**「从第 1 版到现在改了什么」** ✓✓ ✓✓。"""
+    first = _start()
+    second = revise_plan(
+        (first,),
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        version_id=PlanVersionId("plan-1-v2"),
+        reason="k1 学会了",
+        at=2000.0,
+    )
+
+    delta = compare_versions(first, second)
+
+    assert delta.removed == (KnowledgePointId("k1"),)
+
+
+def test_two_plan_lines_can_be_compared() -> None:
+    """**跨计划线也能比** ✓✓——**答案��「两条线差在哪」** ✓✓ ✓✓。"""
+    first = _start("plan-1")
+    other = _start("plan-2", reason="换了一条路", at=1500.0)
+
+    delta = compare_versions(first, other)
+
+    assert delta.is_empty
+
+
+def test_the_change_history_orders_the_lines_by_their_start() -> None:
+    """**历史先按计划线的开始时间** ✓✓——**跨线只能比时间** ✓✓ ✓✓。"""
+    first = _start("plan-1", at=1000.0)
+    second = _start("plan-2", reason="换了一条路", at=2000.0)
+
+    history = plan_change_history((second, first))
+
+    assert [item.version.plan_id for item in history] == [PlanId("plan-1"), PlanId("plan-2")]
+
+
+def test_the_change_history_links_each_version_to_its_predecessor() -> None:
+    """**每一行都带着上一版** ✓✓——**「相对什么改的」要能回答** ✓✓ ✓✓。"""
+    first = _start()
+    second = revise_plan(
+        (first,),
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        version_id=PlanVersionId("plan-1-v2"),
+        reason="k1 学会了",
+        at=2000.0,
+    )
+
+    history = plan_change_history((first, second))
+
+    assert history[0].previous is None
+    assert history[1].previous is not None
+    assert history[1].previous.id == first.id
+
+
+def test_a_change_says_itself_in_one_sentence() -> None:
+    """**每一行都能用一句话说清** ✓✓——**决策可解释性** ✓✓ ✓✓。"""
+    first = _start()
+    second = revise_plan(
+        (first,),
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        version_id=PlanVersionId("plan-1-v2"),
+        reason="k1 学会了",
+        at=2000.0,
+    )
+
+    history = plan_change_history((first, second))
+
+    assert "第 1 版" in history[0].summary()
+    assert "第一版" in history[0].summary()
+    assert "移除" in history[1].summary()
+    assert "k1 学会了" in history[1].summary()
+
+
+def test_the_history_of_one_line_is_the_line_in_order() -> None:
+    """**一条线的历史就是它自己** ✓✓。"""
+    first = _start()
+    second = revise_plan(
+        (first,),
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        version_id=PlanVersionId("plan-1-v2"),
+        reason="k1 学会了",
+        at=2000.0,
+    )
+
+    history = plan_change_history((second, first))
+
+    assert [item.version.number for item in history] == [1, 2]
+
+
+def test_an_empty_history_is_empty() -> None:
+    """**没有版本就没有历史** ✓✓。"""
+    assert plan_change_history(()) == ()

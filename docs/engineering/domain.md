@@ -1503,6 +1503,32 @@ adaptation.changed  # **没变化就不算调整** ✓✓（ADR-0025 ✓✓）
 
 详见 [ADR-0053](../architecture/decisions/0053-plan-adaptation.md)。
 
+## 4.27 计划版本化核对（Day 51 · ADR-0054）
+
+**把 ADR-0025 的每一条决策与每一条「后果」逐条对代码** ✓✓——**文档说有的，代码就要
+有** ✓✓；**文档自己承认的欠账，今天要么补，要么写明谁接** ✓✓ ✓✓。
+
+**今天补的三样** ✓✓：
+
+```python
+from agent_learning_coach.core.learning import (
+    compare_versions,
+    plan_change_history,
+)
+
+compare_versions(first, last)  # **任意两版都能比** ✓✓（跨线也能 ✓✓）
+history = plan_change_history(versions)
+history[0].summary()  # **每一行一句话说清** ✓✓
+```
+
+**版本号连续由领域层拦** ✓✓——**ADR-0025 自己记下的欠账** ✓✓（「不能跳号」没人检查
+✓✓）——**序号连续是领域规则，不是调用方的自觉** ✓✓ ✓✓。
+
+**仍然缺的** ✓✓：**清理 / 归档策略** ✗✗（**Phase 4 收口** ✓✓）、**结构性调整（改目标
+范围）** ✗✗（**范围规则仍是 ADR-0024 的** ✓✓）✓✓。
+
+详见 [ADR-0054](../architecture/decisions/0054-plan-versioning-review.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
