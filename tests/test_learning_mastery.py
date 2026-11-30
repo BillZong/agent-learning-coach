@@ -218,7 +218,7 @@ def test_the_estimate_needs_evidence() -> None:
 
 def test_evidence_of_different_points_cannot_be_mixed() -> None:
     """**不同知识点的证据不能混着估** ✓✓。"""
-    with pytest.raises(ValueError):
+    with pytest.raises(DomainError):
         estimate_mastery((_evidence(1.0), _evidence(1.0, point_id=KnowledgePointId("k-other"))))
 
 

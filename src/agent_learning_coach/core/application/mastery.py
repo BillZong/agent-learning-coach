@@ -28,9 +28,17 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     LearnerId,
 )
-from agent_learning_coach.core.learning.mastery import estimate_mastery
+from agent_learning_coach.core.learning.evidence import AssessmentEvidence
+from agent_learning_coach.core.learning.mastery import (
+    difficulty_reliability,
+    estimate_mastery,
+)
 from agent_learning_coach.core.learning.progress import LearningState, state_label
-from agent_learning_coach.core.storage.protocols import EvidenceRepository, ProgressRepository
+from agent_learning_coach.core.storage.protocols import (
+    EvidenceRepository,
+    ExerciseRepository,
+    ProgressRepository,
+)
 
 
 @dataclass(frozen=True)
@@ -202,6 +210,12 @@ class EvidenceMasterySource:
     progresses: ProgressRepository
     """进度仓储 ✓✓——**状态从进度来** ✓✓。"""
 
+    exercises: ExerciseRepository | None = None
+    """题目仓储 ✓✓——**难度从题目来** ✓✓（可选 ✓✓）。
+
+    **没有它就当所有题都是普通难度** ✓✓（**不打折** ✓✓）——**别把数据丢了** ✓✓。
+    """
+
     async def mastery(
         self,
         *,
@@ -230,17 +244,52 @@ class EvidenceMasterySource:
             point = progress.point(point_id) if progress is not None else None
             stored = await self.evidence.list_for_point(learner_id, course_id, point_id)
             evidences = tuple(item.value for item in stored)
-            estimate = estimate_mastery(evidences) if evidences else None
+            reliability = await self._reliability(evidences)
+            estimate = (
+                estimate_mastery(evidences, reliability_by_exercise=reliability)
+                if evidences
+                else None
+            )
             records.append(
                 MasteryRecord(
                     point_id=point_id,
                     state=point.state if point is not None else "not_started",
                     mastery=None if estimate is None else estimate.mastery,
+                    certainty=None if estimate is None else estimate.certainty,
                     evidence=tuple(item.id for item in evidences),
                     updated_at=0.0 if estimate is None else estimate.updated_at,
                 ),
             )
         return tuple(records)
+
+    async def _reliability(
+        self,
+        evidences: tuple[AssessmentEvidence, ...],
+    ) -> dict[str, float]:
+        """每道题的证据可靠度 ✓✓——**难度换算出来的** ✓✓。
+
+        **题目不在了就当普通题** ✓✓——**别把数据丢了** ✓✓（**证据比题目活得久**
+        ✓✓，题目被删不该让证据失效 ✓✓）。
+
+        Args:
+            evidences: 这个知识点上的证据 ✓✓。
+
+        Returns:
+            题目标识 → 可靠度 ✓✓。
+        """
+        if self.exercises is None:
+            return {}
+
+        reliability: dict[str, float] = {}
+        for item in evidences:
+            if item.exercise_id in reliability:
+                continue
+            record = await self.exercises.load(item.exercise_id)
+            if record is None:
+                reliability[item.exercise_id] = 1.0
+                continue
+            reliability[item.exercise_id] = difficulty_reliability(record.value.difficulty)
+        return reliability
 
 
 @dataclass(frozen=True)

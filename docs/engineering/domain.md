@@ -1285,6 +1285,48 @@ estimate.evidence_ids  # 依据 ✓✓——「凭什么这么说」能查 ✓�
 
 详见 [ADR-0046](../architecture/decisions/0046-mastery-model.md)。
 
+## 4.20 置信度估计（Day 44 · ADR-0047）
+
+**掌握度与置信度是同一个后验的两个数** ✓✓——**均值是掌握度 ✓✓，散布是置信度**
+✓✓：
+
+```
+α = 1 + Σ(分数 × 分量 × 可靠度)
+β = 1 + Σ((1 − 分数) × 分量 × 可靠度)
+
+掌握度 = α / (α + β)
+置信度 = 1 − 后验标准差 / 先验标准差
+```
+
+**基准是先验本身** ✓✓——**置信度 0 = 「跟没证据一样不确定」** ✓✓，**1 = 「几乎不
+可能更确定」** ✓✓；**没有另设刻度** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning import difficulty_reliability, estimate_mastery
+
+estimate = estimate_mastery(
+    evidences,
+    reliability_by_exercise={"ex-hard": difficulty_reliability("advanced")},
+)
+estimate.mastery  # 掌握度（没有证据时是 None ✓✓）
+estimate.certainty  # 置信度（没有证据时是 None ✓✓，不是 0 ✓✓）
+```
+
+**难度只影响可靠度** ✓✓（`basic` 1.0 / `intermediate` 0.7 / `advanced` 0.5 ✓✓）——
+**这三个数字没有实证** ✓✓，**形状是「越难越不信」** ✓✓，**值等校准** ✓✓（Day 46
+✓✓）；**IRT 的方向性没做** ✓✓。
+
+**证据过期是策略** ✓✓——**领域层只对给它的证据负责** ✓✓，**用哪一段时间由调用方
+决定** ✓✓（**半衰期参数没有实证** ✓✓）。
+
+**重复评估** ✓✓：**存储层覆盖** ✓✓（Day 42 ✓✓）+ **领域层再挡一道** ✓✓（重复标识
+直接报错 ✓✓）。
+
+**没有「证据不足」的阈值** ✓✓——**置信度自己会说** ✓✓；**要不要据此行动是策略**
+✓✓（Phase 4 ✓✓）。
+
+详见 [ADR-0047](../architecture/decisions/0047-confidence-estimation.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

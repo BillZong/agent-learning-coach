@@ -138,6 +138,7 @@ from agent_learning_coach.core.learning.judge import (
 )
 from agent_learning_coach.core.learning.mastery import (
     EstimatedMastery,
+    difficulty_reliability,
     estimate_mastery,
 )
 from agent_learning_coach.core.learning.planning import (
@@ -310,6 +311,7 @@ __all__ = [
     "derive_rubric_id",
     "derive_submission_id",
     "diagnosis_plan",
+    "difficulty_reliability",
     "document_id",
     "estimate_mastery",
     "evaluate_rubric",
