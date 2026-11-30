@@ -1446,6 +1446,31 @@ generate_plan(goal, structure, progress, priority=priority)
 
 详见 [ADR-0051](../architecture/decisions/0051-learning-path.md)。
 
+## 4.25 弱点分析（Day 49 · ADR-0052）
+
+**「没学会」用学习状态判断，不用掌握度阈值** ✓✓——**状态是记录下来的判断** ✓✓
+（ADR-0018 ✓✓），**掌握度是连续估计** ✓✓（Day 43 ✓✓），**压成判定要发明阈值** ✓✓
+（**阈值没有实证** ✓✓，P1-F ✓✓）✓✓。
+
+```python
+from agent_learning_coach.core.learning.remediation import (
+    analyze_prerequisites,
+    remedial_tasks,
+)
+
+gaps = analyze_prerequisites(states, structure, estimates=estimates)
+gaps[0].blocks  # **它直接卡住谁** ✓✓
+gaps[0].impact  # **传递影响多少个点** ✓✓——**修地基比修末端值** ✓✓
+tasks = remedial_tasks(gaps, structure)  # **补习任务就是学习单元** ✓✓
+```
+
+**排序** ✓✓：**影响面降序** ✓✓（**先补地基** ✓✓——**跟真实 ITS 的做法一致** ✓✓），
+并列按声明顺序 ✓✓ ✓✓。
+
+**掌握度与置信度只作为依据** ✓✓——**写进理由里** ✓✓，**不参与判断** ✓✓ ✓✓。
+
+详见 [ADR-0052](../architecture/decisions/0052-weakness-analysis.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
