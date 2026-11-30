@@ -1,0 +1,171 @@
+{
+ "description": "判官与规则评分的分歧测试集。每条用例给出同一份作答、规则评分与判官各自的结论，以及两者的分歧点。这个数据集测的是「两种评估器在哪些地方不同、为什么不同」——不是「谁对」：规则评分看标记，判官看语义，分歧本身就是信息。",
+ "layers": {
+  "agreement": "两者一致：标记在、语义也在。",
+  "rule_false_negative": "规则评分偏严：作答用同义的说法答对了，但没用标准里的标记，规则没命中，判官读懂了。",
+  "rule_false_positive": "规则评分偏松：作答把标准里的词都堆上了，但说的不是那件事，规则判满分，判官读出了不对。",
+  "judge_stricter": "判官偏严：作答确实达到了标记的要求，但表述不严谨，判官降到下一档。"
+ },
+ "rubric": {
+  "id": "rb-judge-cases",
+  "course_id": "course-js-core",
+  "exercise_id": "ex-closure",
+  "structure": "analytic",
+  "level": "output",
+  "criteria": [
+   {
+    "id": "c1",
+    "name": "定义说清",
+    "description": "有没有说清闭包是什么。",
+    "weight": 0.5,
+    "point_ids": ["k-closure"],
+    "levels": [
+     {
+      "id": "none",
+      "score": 0.0,
+      "descriptor": "只提到了最低限度，没有达到任何一档的要求",
+      "required": ["闭包"]
+     },
+     {
+      "id": "basic",
+      "score": 0.5,
+      "descriptor": "说出了定义，但没说清作用域",
+      "required": ["闭包", "定义"]
+     },
+     {
+      "id": "full",
+      "score": 1.0,
+      "descriptor": "说清了闭包是函数加上创建时的作用域",
+      "required": ["闭包", "定义", "作用域"]
+     }
+    ]
+   },
+   {
+    "id": "c2",
+    "name": "给了例子",
+    "description": "有没有用一个具体例子说明。",
+    "weight": 0.3,
+    "point_ids": ["k-closure"],
+    "levels": [
+     {
+      "id": "none",
+      "score": 0.0,
+      "descriptor": "只提到了例子，没有达到任何一档的要求",
+      "required": ["例子"]
+     },
+     {
+      "id": "basic",
+      "score": 0.5,
+      "descriptor": "有例子，但例子不典型",
+      "required": ["例子", "计数器"]
+     },
+     {
+      "id": "full",
+      "score": 1.0,
+      "descriptor": "用计数器这个典型例子说明",
+      "required": ["例子", "计数器", "作用域"]
+     }
+    ]
+   },
+   {
+    "id": "c3",
+    "name": "表述准确",
+    "description": "说得清楚，不含糊。",
+    "weight": 0.2,
+    "point_ids": ["k-closure"],
+    "levels": [
+     {
+      "id": "none",
+      "score": 0.0,
+      "descriptor": "只提到了解释，没有达到任何一档的要求",
+      "required": ["解释"]
+     },
+     {
+      "id": "basic",
+      "score": 0.5,
+      "descriptor": "解释了，但不够准确",
+      "required": ["解释", "准确"]
+     },
+     {
+      "id": "full",
+      "score": 1.0,
+      "descriptor": "解释准确而且清晰",
+      "required": ["解释", "准确", "清晰"]
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "两者一致",
+   "layer": "agreement",
+   "answer": "闭包是函数加上定义时的作用域，举个计数器的例子，解释得准确清晰。",
+   "rule_levels": {"c1": "full", "c2": "full", "c3": "full"},
+   "judge_levels": {"c1": "full", "c2": "full", "c3": "full"},
+   "judge_evidence": {
+    "c1": ["闭包是函数加上定义时的作用域"],
+    "c2": ["举个计数器的例子"],
+    "c3": ["解释得准确清晰"]
+   },
+   "diverging_criteria": [],
+   "note": "标记齐、语义也齐——这是两者唯一会一致到底的情形。"
+  },
+  {
+   "name": "规则偏严：同义说法没命中标记",
+   "layer": "rule_false_negative",
+   "answer": "闭包就是函数记住了它被创建时的那一圈变量，也就是词法环境。",
+   "rule_levels": {"c1": "none", "c2": "none", "c3": "none"},
+   "judge_levels": {"c1": "basic", "c2": "none", "c3": "none"},
+   "judge_evidence": {
+    "c1": ["闭包就是函数记住了它被创建时的那一圈变量"],
+    "c2": [],
+    "c3": []
+   },
+   "diverging_criteria": ["c1"],
+   "note": "作答说清了闭包是什么，但没用「定义」「作用域」这两个词，规则没命中 → 规则偏严；判官读懂了 → 给 basic。**这是规则评分的假阴性**——也是引入判官的主要理由。"
+  },
+  {
+   "name": "规则偏松：标记堆砌但答的不是那件事",
+   "layer": "rule_false_positive",
+   "answer": "闭包、定义、作用域、例子、计数器、解释、准确、清晰，这些词我都用上了。",
+   "rule_levels": {"c1": "full", "c2": "full", "c3": "full"},
+   "judge_levels": {"c1": "none", "c2": "none", "c3": "none"},
+   "judge_evidence": {
+    "c1": ["这些词我都用上了"],
+    "c2": [],
+    "c3": []
+   },
+   "diverging_criteria": ["c1", "c2", "c3"],
+   "note": "**这是最危险的情形**——规则评分给满分，判官一分不给。关键词堆砌骗得过标记匹配，骗不过读懂语义。**规则评分的假阳性比假阴性严重得多**：假阳性会直接写进掌握度 ✓。"
+  },
+  {
+   "name": "判官偏严：定义时与创建时不是一回事",
+   "layer": "judge_stricter",
+   "answer": "闭包是函数加上定义时的作用域，例子是计数器，解释准确。",
+   "rule_levels": {"c1": "full", "c2": "full", "c3": "basic"},
+   "judge_levels": {"c1": "basic", "c2": "full", "c3": "basic"},
+   "judge_evidence": {
+    "c1": ["闭包是函数加上定义时的作用域"],
+    "c2": ["例子是计数器"],
+    "c3": ["解释准确"]
+   },
+   "diverging_criteria": ["c1"],
+   "note": "标记齐了 → 规则给 c1 满分；但作答说的是「**定义时**的作用域」，标准要的是「**创建时**的作用域」——判官读出了这个差别 → 降一档。**规则评分看不出这个差别**——它只看词在不在 ✓。"
+  },
+  {
+   "name": "空作答：两者都判没达到",
+   "layer": "agreement",
+   "answer": "不知道。",
+   "rule_levels": {"c1": "none", "c2": "none", "c3": "none"},
+   "judge_levels": {"c1": "none", "c2": "none", "c3": "none"},
+   "judge_evidence": {
+    "c1": [],
+    "c2": [],
+    "c3": []
+   },
+   "diverging_criteria": [],
+   "note": "「判不了」在两边都落到最低档 ✓——这一档的一致性最可靠 ✓。"
+  }
+ ]
+}

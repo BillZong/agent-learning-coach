@@ -190,7 +190,7 @@ class RubricCriterion:
         if any(later <= earlier for earlier, later in pairwise(scores)):
             raise DomainError(f"维度「{self.id}」的档位分数必须严格递增")
         if scores[0] != 0.0:
-            raise DomainError(f"维度「{self.id}」的最低档必须是 0 分——「什么都没做到」")
+            raise DomainError(f"维度「{self.id}」的最低档必须是 0 分——「只做到最低限度」")
         if scores[-1] != 1.0:
             raise DomainError(f"维度「{self.id}」的最高档必须是 1 分——满分")
         if not self.point_ids:

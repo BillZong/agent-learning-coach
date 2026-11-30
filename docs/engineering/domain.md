@@ -1161,6 +1161,42 @@ rubric = Rubric(
 
 详见 [ADR-0043](../architecture/decisions/0043-rubric-design.md)。
 
+## 4.17 LLM 判官（Day 41 · ADR-0044）
+
+**判官补的是规则评分补不了的洞** ✓✓：规则只认标记 ✓✓，遇到「说得对但没用那些
+词」的作答就判不准 ✓✓；判官读得懂 ✓✓——**代价是不可复现** ✓✓。
+
+```python
+from agent_learning_coach.core.learning import LLMRubricJudge, compare_evaluations
+
+judge = LLMRubricJudge(client=client)
+evaluation = await judge.judge(rubric, submission)  # 与规则评分同一种结果 ✓✓
+divergence = compare_evaluations(rule_evaluation, evaluation)  # 分歧 ✓✓
+```
+
+**判官不可信，所以给它上枷锁** ✓✓：
+
+| 枷锁 | 挡什么 |
+| ---- | ------ |
+| **档位只能从标准里选** ✓✓ | 模型自己发明分数 ✓✓（分数只有一个来源：rubric ✓✓） |
+| **依据必须逐字来自作答** ✓✓ | 编造依据 ✓✓（**说「他写了原型链」，得指出哪句写了** ✓✓） |
+| **有分就要有据** ✓✓ | 无依据的高分 ✓✓ |
+| **不给自由文本分数** ✓✓ | 打分漂移 ✓✓ |
+| **不做两两比较** ✓✓ | **位置偏差** ✓✓（没有「第一个 / 第二个」可偏 ✓✓） |
+| **判官不是答题者** ✓✓ | **自我偏好** ✓✓ |
+
+**判官与规则评分产出同一种结果** ✓✓（`RubricEvaluation` ✓✓ + `evaluator` 字段
+✓✓ + `evidence` 字段 ✓✓）——这样才能比较 ✓✓。
+
+**分歧要记下来** ✓✓：`compare_evaluations` ✓✓——**比较档位，不比较分数** ✓✓（分
+数是从档位算出来的 ✓✓）。**方向很重要** ✓✓：规则偏严（假阴性 ✓✓）只是低估 ✓✓；
+**规则偏松（假阳性 ✓✓）更危险** ✓✓——它会直接写进掌握度 ✓✓✓。
+
+**判官是补充不是替代** ✓✓——**能规则判的就别用判官** ✓✓（选择题 ✓✓、精确匹配
+✓✓）；判官留给开放作答 ✓✓。
+
+详见 [ADR-0044](../architecture/decisions/0044-llm-as-a-judge.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

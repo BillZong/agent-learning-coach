@@ -99,6 +99,13 @@ class CriterionEvaluation:
     feedback: str = ""
     """给学习者的反馈 ✓✓——**用 rubric 自己的话** ✓✓。"""
 
+    evidence: tuple[str, ...] = ()
+    """依据 ✓✓——**逐字来自作答的片段** ✓✓。
+
+    **规则评分没有依据** ✓✓——它靠的是「缺了哪个标记」 ✓✓；**判官有依据** ✓✓——
+    它读懂了作答，因此能指出**是哪一句** ✓✓✓。**有依据才能复核** ✓✓。
+    """
+
 
 @dataclass(frozen=True)
 class RubricEvaluation:
@@ -118,6 +125,13 @@ class RubricEvaluation:
 
     feedback: tuple[str, ...] = ()
     """给学习者的反馈 ✓✓（逐维度 ✓✓）。"""
+
+    evaluator: str = "rule"
+    """谁评的 ✓✓——``rule``（规则评分 ✓✓）或 ``llm``（判官 ✓✓）。
+
+    **要记下来** ✓✓：两种评估器的结论**可以不一样** ✓✓，而**谁给的**是解释分歧
+    的前提 ✓✓（ADR-0044 ✓✓）。
+    """
 
 
 @dataclass(frozen=True)
@@ -336,11 +350,107 @@ def judge_answer(exercise: Exercise, submission: Submission) -> Judgement:
     )
 
 
+@dataclass(frozen=True)
+class CriterionDivergence:
+    """一个维度上的分歧 ✓✓。"""
+
+    criterion_id: str
+    """维度标识 ✓✓。"""
+
+    rule_level_id: str
+    """规则评分给的档位 ✓✓。"""
+
+    judge_level_id: str
+    """判官给的档位 ✓✓。"""
+
+    rule_score: float
+    """规则评分给的分数 ✓✓。"""
+
+    judge_score: float
+    """判官给的分数 ✓✓。"""
+
+
+@dataclass(frozen=True)
+class EvaluationDivergence:
+    """两次评估的分歧 ✓✓。
+
+    **分歧不是 bug** ✓✓——**两种评估器看的是不同的东西** ✓✓：规则看**标记** ✓✓，
+    判官看**语义** ✓✓。分歧的大小与方向本身**就是信息** ✓✓：它告诉我们规则评分
+    在哪些地方偏了 ✓✓✓。
+    """
+
+    submission_id: str
+    """被评估的提交 ✓✓。"""
+
+    rubric_id: str
+    """用的哪份标准 ✓✓。"""
+
+    rule_total: float
+    """规则评分的总分 ✓✓。"""
+
+    judge_total: float
+    """判官的总分 ✓✓。"""
+
+    criteria: tuple[CriterionDivergence, ...] = ()
+    """逐维度的分歧 ✓✓。"""
+
+    @property
+    def agrees(self) -> bool:
+        """两次评估是否**逐维度一致** ✓✓。
+
+        Returns:
+            一致时为 ``True`` ✓✓。
+        """
+        return not self.criteria
+
+
+def compare_evaluations(
+    rule_evaluation: RubricEvaluation,
+    judge_evaluation: RubricEvaluation,
+) -> EvaluationDivergence:
+    """比较两次评估 ✓✓。
+
+    **比较的是档位，不是分数** ✓✓——**分数是档位算出来的** ✓✓（同一个 rubric 下
+    两者同源 ✓✓）；比较档位才知道「判官是不是判得更宽 / 更严」 ✓✓。
+
+    Args:
+        rule_evaluation: 规则评分的結果 ✓✓。
+        judge_evaluation: 判官的結果 ✓✓。
+
+    Returns:
+        分歧 ✓✓。
+    """
+    judge_levels = {item.criterion_id: item for item in judge_evaluation.criteria}
+    divergences: list[CriterionDivergence] = []
+    for item in rule_evaluation.criteria:
+        other = judge_levels.get(item.criterion_id)
+        if other is None or other.level_id == item.level_id:
+            continue
+        divergences.append(
+            CriterionDivergence(
+                criterion_id=item.criterion_id,
+                rule_level_id=item.level_id,
+                judge_level_id=other.level_id,
+                rule_score=item.score,
+                judge_score=other.score,
+            ),
+        )
+    return EvaluationDivergence(
+        submission_id=rule_evaluation.submission_id,
+        rubric_id=rule_evaluation.rubric_id,
+        rule_total=rule_evaluation.total_score,
+        judge_total=judge_evaluation.total_score,
+        criteria=tuple(divergences),
+    )
+
+
 __all__ = [
+    "CriterionDivergence",
     "CriterionEvaluation",
     "CriterionVerdict",
     "ErrorFinding",
     "ErrorKind",
+    "EvaluationDivergence",
     "Judgement",
     "RubricEvaluation",
     "evaluate_rubric",
