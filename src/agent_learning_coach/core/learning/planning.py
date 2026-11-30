@@ -426,8 +426,8 @@ def generate_plan(
             ),
         )
 
-    days, scheduled = _schedule(units, goal)
-    overload = _overload(
+    days, scheduled = schedule_units(units, goal)
+    overload = overload_report(
         days,
         goal,
         critical_days=critical_path_days(structure, tuple(planned_ids)),
@@ -444,7 +444,7 @@ def generate_plan(
     )
 
 
-def _schedule(
+def schedule_units(
     units: Sequence[LearningUnit],
     goal: LearningGoal,
 ) -> tuple[tuple[DailyLoad, ...], tuple[LearningUnit, ...]]:
@@ -527,7 +527,7 @@ def _available_days(goal: LearningGoal) -> int | None:
     return (goal.time_window.end - goal.time_window.start).days + 1
 
 
-def _overload(
+def overload_report(
     days: Sequence[DailyLoad],
     goal: LearningGoal,
     *,

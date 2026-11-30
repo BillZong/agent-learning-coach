@@ -247,10 +247,14 @@ def revise_plan(
     at: float,
     diagnosis: Diagnosis | None = None,
     estimator: EffortEstimator | None = None,
+    plan: LearningPlan | None = None,
 ) -> PlanVersion:
     """在**同一份计划**上产生下一个版本（修订）。
 
     版本号 = 该计划线现有最大版本号 + 1；差异 = 与上一版相比的变化。
+
+    **给了 ``plan`` 就用它，不给就重新生成** ✓✓——**自适应算出来的计划要能直接成为
+    一个版本** ✓✓（**不用再重新生成一遍** ✓✓，**免得把调整冲掉** ✓✓）✓✓。
 
     Args:
         versions: 该计划线的**全部**版本（含历史）。
@@ -262,6 +266,7 @@ def revise_plan(
         at: 生成时刻（epoch 秒），由调用方提供。
         diagnosis: 参考的诊断。
         estimator: 估时器。
+        plan: **已经调整好的计划** ✓✓（可选 ✓✓）；**不给就按目标与进度重新生成** ✓✓。
 
     Returns:
         新版本。
@@ -279,16 +284,20 @@ def revise_plan(
     if len({version.number for version in versions}) != len(versions):
         raise DomainError("同一计划线内的版本号不能重复")
 
-    plan = generate_plan(goal, structure, progress, diagnosis=diagnosis, estimator=estimator)
+    current = (
+        plan
+        if plan is not None
+        else generate_plan(goal, structure, progress, diagnosis=diagnosis, estimator=estimator)
+    )
     return PlanVersion(
         id=version_id,
         plan_id=previous.plan_id,
         number=previous.number + 1,
-        plan=plan,
+        plan=current,
         basis=_basis(goal, structure, progress, diagnosis),
         reason=reason,
         at=at,
-        delta=_delta(previous.plan, plan),
+        delta=_delta(previous.plan, current),
     )
 
 

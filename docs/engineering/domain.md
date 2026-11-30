@@ -1471,6 +1471,38 @@ tasks = remedial_tasks(gaps, structure)  # **补习任务就是学习单元** �
 
 详见 [ADR-0052](../architecture/decisions/0052-weakness-analysis.md)。
 
+## 4.26 计划自适应（Day 50 · ADR-0053）
+
+**「什么时候调、调什么、为什么」写进一个可查的规则** ✓✓——**不是散在调用方的 if
+里** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning.adaptation import AdaptationPolicy
+
+adaptation = AdaptationPolicy().decide(
+    plan,
+    structure,
+    goal,
+    gaps=gaps,  # **Day 49 的缺口** ✓✓
+    priority=priority,  # **Day 48 的优先级** ✓✓
+)
+adaptation.inserted  # 插入了哪些补习单元 ✓✓
+adaptation.updated  # 哪些单元的理由改了 ✓✓
+adaptation.reordered  # 哪些单元换了位置 ✓✓
+adaptation.reason  # **为什么这么调** ✓✓
+adaptation.changed  # **没变化就不算调整** ✓✓（ADR-0025 ✓✓）
+```
+
+**只加不减** ✓✓——**「排不下要报告，不能少排」** ✓✓（ADR-0024 ✓✓）✓✓。
+
+**理由写进单元** ✓✓——**理由变了就是内容变了** ✓✓；**差异仍然只比新增 / 移除 / 排期
+与估时** ✓✓（**解释与排程分开** ✓✓，ADR-0025 ✓✓）✓✓。
+
+**调整后的计划直接成为一个版本** ✓✓——`revise_plan(..., plan=adaptation.plan)` ✓✓
+——**免得重新生成把调整冲掉** ✓✓ ✓✓。
+
+详见 [ADR-0053](../architecture/decisions/0053-plan-adaptation.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
