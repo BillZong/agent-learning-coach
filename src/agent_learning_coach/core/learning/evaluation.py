@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from agent_learning_coach.core.learning.diagnosis import Grading
-from agent_learning_coach.core.learning.domain import DomainError
+from agent_learning_coach.core.learning.domain import CourseId, DomainError, LearnerId
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.rubric import PerformanceLevel, Rubric
 from agent_learning_coach.core.learning.submission import Submission
@@ -109,7 +109,28 @@ class CriterionEvaluation:
 
 @dataclass(frozen=True)
 class RubricEvaluation:
-    """按 rubric 打分的结果 ✓✓。"""
+    """一次评估的结果 ✓✓——**事实** ✓✓。
+
+    **它就是「评估结果」这个概念的唯一载体** ✓✓（ADR-0045 ✓✓）：规则评分与判官
+    产出**同一种**结果 ✓✓，只是 ``evaluator`` 不同 ✓✓——这样两者才能被放在一起比
+    ✓✓（同一个事实两处就会不一致 ✓✓，ADR-0015 ✓✓）。
+
+    **上下文（学习者 / 课程 / 题目 / 时刻）在这里** ✓✓——**评估结果必须能说清
+    「谁、什么时候、对哪道题」** ✓✓，否则它只是一堆分数 ✓✓。
+    """
+
+    learner_id: LearnerId
+    """学习者 ✓✓。"""
+
+    course_id: CourseId
+    """课程 ✓✓。"""
+
+    exercise_id: str
+    """题目标识 ✓✓。"""
+
+    at: float
+    """时刻（epoch 秒） ✓✓——**取自提交时刻** ✓✓（评估紧跟在提交之后 ✓✓；规则评分
+    不带时钟 ✓✓，因此时间必须是**给定的** ✓✓）。"""
 
     submission_id: str
     """被评估的提交 ✓✓。"""
@@ -276,6 +297,10 @@ def evaluate_rubric(rubric: Rubric, submission: Submission) -> RubricEvaluation:
 
     total = sum(item.weight * item.score for item in evaluations)
     return RubricEvaluation(
+        learner_id=submission.learner_id,
+        course_id=rubric.course_id,
+        exercise_id=submission.exercise_id,
+        at=submission.submitted_at,
         submission_id=submission.id,
         rubric_id=rubric.id,
         total_score=total,

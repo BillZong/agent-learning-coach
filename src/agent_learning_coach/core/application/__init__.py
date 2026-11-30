@@ -19,6 +19,9 @@ Phase 1 的领域层全是纯函数——判定、排计划、留版本，谁先
 导入约定：调用方统一从 ``agent_learning_coach.core.application`` 导入公开符号。
 """
 
+from agent_learning_coach.core.application.assessment import (
+    AssessmentService,
+)
 from agent_learning_coach.core.application.grounding import (
     GroundingOutcome,
     GroundingPolicy,
@@ -106,6 +109,7 @@ from agent_learning_coach.core.application.workflow import (
 )
 
 __all__ = [
+    "AssessmentService",
     "DirectTeacher",
     "DocumentRequest",
     "GeneratedPractice",

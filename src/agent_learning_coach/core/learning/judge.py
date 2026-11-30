@@ -269,6 +269,10 @@ class LLMRubricJudge:
 
         total = sum(item.weight * item.score for item in evaluations)
         return RubricEvaluation(
+            learner_id=submission.learner_id,
+            course_id=rubric.course_id,
+            exercise_id=submission.exercise_id,
+            at=submission.submitted_at,
             submission_id=submission.id,
             rubric_id=rubric.id,
             total_score=total,

@@ -406,8 +406,11 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
   总分 ✓✓ + 二元判定 ✓✓，ADR-0043；Day 41 补上**评分依据** ✓✓（逐字来自作答
   ✓✓）与**分歧记录** ✓✓，ADR-0044。）
 - [ ] Mastery Estimation 基础实现。
-- [ ] Learning Evidence 数据模型。
-- [ ] Assessment Evaluation Dataset。
+- [x] Learning Evidence 数据模型。（Day 42 已交付：**证据是某个知识点上的事实**
+  ✓✓——分数（表现 ✓✓）× 分量（占比 ✓✓），来源分**诊断 / 练习** ✓✓；**判不了就没有
+  证据** ✓✓；持久化（协议 / codec / 内存实现 / PostgreSQL schema，**已在真实库验证**
+  ✓✓），ADR-0045。）
+- [ ] Assessment Evaluation Dataset。（Day 46 ✓✓）
 
 #### 阶段验收标准
 

@@ -43,6 +43,7 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     LearnerId,
 )
+from agent_learning_coach.core.learning.evidence import AssessmentEvidence
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
@@ -460,6 +461,73 @@ class RubricRepository(Protocol):
 
         Returns:
             记录元组，按评分标准标识升序。
+        """
+        ...
+
+
+@runtime_checkable
+class EvidenceRepository(Protocol):
+    """学习证据的仓储。
+
+    **证据只增不改** ✓✓——同一份证据重复记录是**覆盖** ✓✓（标识由内容推导 ✓✓）。
+    """
+
+    async def load(self, evidence_id: str) -> Stored[AssessmentEvidence] | None:
+        """按 id 读取证据。
+
+        Args:
+            evidence_id: 证据标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[AssessmentEvidence]) -> Stored[AssessmentEvidence]:
+        """写入证据。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+    async def list_for_learner_course(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+    ) -> tuple[Stored[AssessmentEvidence], ...]:
+        """列出某个学习者在某门课上的全部证据。
+
+        **这是掌握度模型的输入** ✓✓——「这个人在这门课上留下过什么」 ✓✓。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+
+        Returns:
+            记录元组，按证据标识升序。
+        """
+        ...
+
+    async def list_for_point(
+        self,
+        learner_id: LearnerId,
+        point_id: KnowledgePointId,
+    ) -> tuple[Stored[AssessmentEvidence], ...]:
+        """列出某个学习者在某个知识点上的全部证据。
+
+        Args:
+            learner_id: 学习者标识。
+            point_id: 知识点标识。
+
+        Returns:
+            记录元组，按证据标识升序。
         """
         ...
 

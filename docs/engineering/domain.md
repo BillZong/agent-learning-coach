@@ -1197,6 +1197,53 @@ divergence = compare_evaluations(rule_evaluation, evaluation)  # 分歧 ✓✓
 
 详见 [ADR-0044](../architecture/decisions/0044-llm-as-a-judge.md)。
 
+## 4.18 学习证据（Day 42 · ADR-0045）
+
+**证据是事实，掌握度是解读** ✓✓——证据只回答四件事 ✓✓：**这次得了多少分** ✓✓、
+**占多大分量** ✓✓、**什么时候** ✓✓、**来源是什么** ✓✓。
+
+```python
+from agent_learning_coach.core.application import AssessmentService
+from agent_learning_coach.core.learning import evidence_from_evaluation
+
+evidences = evidence_from_evaluation(
+    evaluation,
+    rubric,
+    learner_id=learner_id,
+    course_id=course_id,
+    source="practice",  # 诊断 / 练习 ✓✓
+)
+```
+
+**知识点必填** ✓✓——**没有知识点的证据对掌握度没有贡献** ✓✓（ADR-0039 ✓✓）；练习
+侧的映射缺失在**出题时就被挡住** ✓✓（ADR-0040 ✓✓）。
+
+**两类来源** ✓✓：`diagnosis`（题目**为区分「会 / 不会」设计** ✓✓）/ `practice`
+（题目**为练习设计** ✓✓，可能太简单 ✓✓）——**区分度不同** ✓✓，解读时要区别对待
+✓✓。
+
+**拆分规则** ✓✓：
+
+- **按 rubric 的评估** ✓✓：**维度分数按维度权重分给该维度指向的知识点** ✓✓——一个
+  维度指向多个知识点时**均分** ✓✓；多个维度指向同一个点则**分数相加** ✓✓；
+- **二元判定** ✓✓：**按题目的考点权重分** ✓✓（ADR-0039 ✓✓）；
+- **判不了就不产生证据** ✓✓——**没有事实就没有证据** ✓✓。
+
+**分数是「表现」，分量是「占比」** ✓✓——**`Σ（分数 × 分量）= 总分`** ✓✓✓，两条拆
+分路径共用这一条规则 ✓✓。
+
+**评估结果只有一个类型** ✓✓——`RubricEvaluation` 补齐了上下文（学习者 ✓✓、课程 ✓✓、
+题目 ✓✓、时刻 ✓✓）✓✓，**不新建 `AssessmentResult`** ✓✓（ADR-0015 ✓✓）。
+
+**标识由（学习者 + 提交 + 知识点）推导** ✓✓ → 重复记录是**覆盖** ✓✓；落库走**读-改
+-写** ✓✓（直接带 `revision=0` 写会撞乐观锁 ✓✓）。
+
+**存储**：`EvidenceRepository`（协议 / codec / 内存实现 ✓✓）+ `migrations/
+0007_evidence.sql` ✓✓——**已在真实 PostgreSQL 18 上验证** ✓✓（知识点外键是**复合
+外键** ✓✓——知识点是课程内的身份 ✓✓，ADR-0016 ✓✓）。
+
+详见 [ADR-0045](../architecture/decisions/0045-learning-evidence.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

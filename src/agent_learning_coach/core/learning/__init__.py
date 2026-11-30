@@ -89,6 +89,13 @@ from agent_learning_coach.core.learning.evaluation import (
     evaluate_rubric,
     judge_answer,
 )
+from agent_learning_coach.core.learning.evidence import (
+    AssessmentEvidence,
+    EvidenceSource,
+    derive_evidence_id,
+    evidence_from_evaluation,
+    evidence_from_judgement,
+)
 from agent_learning_coach.core.learning.exercise import (
     Difficulty,
     Exercise,
@@ -183,6 +190,7 @@ from agent_learning_coach.core.learning.versions import (
 
 __all__ = [
     "DEFAULT_UNIT_MINUTES",
+    "AssessmentEvidence",
     "AssessmentLevel",
     "AssessmentResult",
     "CapabilityRequirement",
@@ -210,6 +218,7 @@ __all__ = [
     "ErrorKind",
     "EvaluationDivergence",
     "EvidenceKind",
+    "EvidenceSource",
     "ExactMatchGrader",
     "Exercise",
     "ExerciseChoice",
@@ -285,12 +294,15 @@ __all__ = [
     "check_rubric_matches_exercise",
     "compare_evaluations",
     "current_plan_version",
+    "derive_evidence_id",
     "derive_exercise_id",
     "derive_rubric_id",
     "derive_submission_id",
     "diagnosis_plan",
     "document_id",
     "evaluate_rubric",
+    "evidence_from_evaluation",
+    "evidence_from_judgement",
     "fingerprint_structure",
     "generate_plan",
     "goal_completion",
