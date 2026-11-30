@@ -997,6 +997,7 @@ def _overload_to_dict(overload: PlanOverload | None) -> dict[str, Any] | None:
         "required_days": overload.required_days,
         "available_days": overload.available_days,
         "daily_capacity": overload.daily_capacity,
+        "critical_days": overload.critical_days,
     }
 
 
@@ -1009,6 +1010,8 @@ def _overload_from_dict(payload: dict[str, Any] | None) -> PlanOverload | None:
         required_days=_int(payload, "required_days"),
         available_days=_int(payload, "available_days"),
         daily_capacity=_int(payload, "daily_capacity"),
+        # **旧负载没有这个字段** ✓✓——**缺了就是 0** ✓✓（**老计划照样能读** ✓✓）
+        critical_days=int(payload.get("critical_days", 0)),
     )
 
 

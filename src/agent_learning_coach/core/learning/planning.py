@@ -27,7 +27,7 @@ Topic 17～22 建好了「学什么」（目标、知识点、诊断判定），
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -42,6 +42,7 @@ from agent_learning_coach.core.learning.domain import (
     require_text,
 )
 from agent_learning_coach.core.learning.goal import LearningGoal
+from agent_learning_coach.core.learning.path import critical_path_days, order_by_priority
 from agent_learning_coach.core.learning.progress import LearningProgress
 
 DEFAULT_UNIT_MINUTES = 30
@@ -215,10 +216,27 @@ class PlanOverload:
     daily_capacity: int
     """每天的投入上限。"""
 
+    critical_days: int = 0
+    """**依赖链决定的最少天数** ✓✓——**并行也得这么多天** ✓✓。
+
+    **它把「超载」说清楚了** ✓✓：**超出的天数里，有多少是容量不够、多少是依赖太
+    深** ✓✓——**两者的处置完全不同** ✓✓（**加时间是加容量** ✓✓，**依赖深只能改路
+    线** ✓✓）✓✓。
+    """
+
     @property
     def shortfall_days(self) -> int:
         """超出期限的天数。"""
         return self.required_days - self.available_days
+
+    @property
+    def capacity_days(self) -> int:
+        """**纯粹因为容量不够而多出来的天数** ✓✓。
+
+        **超出期限但短于关键路径的那部分** ✓✓——**那是「每天学得不够」** ✓✓；
+        **超过关键路径的部分** ✓✓——**那是「依赖太深，并行也没用」** ✓✓ ✓✓。
+        """
+        return max(0, self.required_days - self.critical_days)
 
 
 @dataclass(frozen=True)
@@ -322,6 +340,7 @@ def generate_plan(
     *,
     diagnosis: Diagnosis | None = None,
     estimator: EffortEstimator | None = None,
+    priority: Mapping[KnowledgePointId, float] | None = None,
 ) -> LearningPlan:
     """生成学习计划。
 
@@ -338,12 +357,17 @@ def generate_plan(
     **依赖是硬约束**，拓扑序是唯一能保证「前置在前」的确定性顺序，并列时保持
     声明顺序。
 
+    **给了 ``priority`` 就按需要程度排** ✓✓——**依赖仍然是硬约束** ✓✓，**只是
+    「能学的」里面先学最该学的** ✓✓（**Phase 4 的自适应路径** ✓✓，KR2.7 ✓✓）。
+    **不给就退回声明顺序** ✓✓——**跟 Day 22 的行为一致** ✓✓ ✓✓。
+
     Args:
         goal: 学习目标。
         structure: 知识结构，提供依赖关系与学习顺序。
         progress: 学习进度，提供「已经会哪些」。
         diagnosis: 诊断，只用于写清每个单元「为什么在计划里」。
         estimator: 估时器；不给则用统一时长。
+        priority: 优先级（**大的先学** ✓✓）✓✓；**不给就按声明顺序** ✓✓。
 
     Returns:
         学习计划。
@@ -373,9 +397,12 @@ def generate_plan(
         scope.update(prerequisite.id for prerequisite in structure.prerequisite_closure(point_id))
 
     learned = set(progress.learned_points())
-    planned_points = [
-        point for point in structure.order() if point.id in scope and point.id not in learned
-    ]
+    scope_ids = [point_id for point_id in scope if point_id not in learned]
+    planned_points = (
+        order_by_priority(structure, scope_ids, priority=priority)
+        if priority
+        else [point for point in structure.order() if point.id in scope_ids]
+    )
     planned_ids = {point.id for point in planned_points}
 
     dependents = _direct_dependents(structure, planned_ids)
@@ -400,7 +427,11 @@ def generate_plan(
         )
 
     days, scheduled = _schedule(units, goal)
-    overload = _overload(days, goal)
+    overload = _overload(
+        days,
+        goal,
+        critical_days=critical_path_days(structure, tuple(planned_ids)),
+    )
     unmet = tuple(point_id for point_id in goal.prerequisites if point_id not in learned)
 
     return LearningPlan(
@@ -499,12 +530,15 @@ def _available_days(goal: LearningGoal) -> int | None:
 def _overload(
     days: Sequence[DailyLoad],
     goal: LearningGoal,
+    *,
+    critical_days: int = 0,
 ) -> PlanOverload | None:
     """判断计划是否超出时间范围。
 
     Args:
         days: 每天的负载。
         goal: 学习目标。
+        critical_days: 依赖链决定的最少天数 ✓✓。
 
     Returns:
         超载报告；装得下时为空。
@@ -520,6 +554,7 @@ def _overload(
         required_days=required,
         available_days=available,
         daily_capacity=goal.daily_effort.minutes_per_day,
+        critical_days=critical_days,
     )
 
 

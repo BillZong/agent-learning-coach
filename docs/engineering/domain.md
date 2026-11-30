@@ -1420,6 +1420,32 @@ structure.check_relation(relation)  # 这条关系能不能加 ✓✓——**不
 
 详见 [ADR-0050](../architecture/decisions/0050-knowledge-dependency.md)。
 
+## 4.24 学习路径（Day 48 · ADR-0051）
+
+**依赖是硬约束，需要程度是软目标** ✓✓——**在「前置都已排好」的候选里挑最急的**
+✓✓，**不为了需要破坏依赖** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning.path import critical_path_days, order_by_priority
+
+ordered = order_by_priority(structure, points, priority=priority)  # **大的先学** ✓✓
+critical_path_days(structure, points)  # **并行也得这么多天** ✓✓
+```
+
+**计划集成** ✓✓——**不给优先级就还是老样子** ✓✓（**默认行为不变** ✓✓）：
+
+```python
+generate_plan(goal, structure, progress, priority=priority)
+```
+
+**超载报告分开说「容量」与「依赖」** ✓✓——`PlanOverload.critical_days` ✓✓ 与
+`capacity_days` ✓✓：**容量不够 → 加时间** ✓✓；**依赖太深 → 并行也没用** ✓✓ ✓✓。
+
+**不做全局最优搜索** ✓✓——**带前置约束的最优选择是 NP-hard 的** ✓✓（文献 ✓✓）——
+**贪心是确定、可解释、不假装最优的答案** ✓✓ ✓✓。
+
+详见 [ADR-0051](../architecture/decisions/0051-learning-path.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
