@@ -1396,6 +1396,30 @@ progress, report = sync_assessment(evaluation, rubric, progress, at=at)
 
 详见 [ADR-0049](../architecture/decisions/0049-assessment-evaluation.md)。
 
+## 4.23 知识依赖分析（Day 47 · ADR-0050）
+
+**关系模型不动** ✓✓——**Day 16 已经做完了** ✓✓（ADR-0016 ✓✓）✓✓。今天补**三个查询**
+✓✓ ✓✓：
+
+```python
+from agent_learning_coach.core.learning import KnowledgeStructure
+
+structure.direct_dependents(point_id)  # 谁**直接**依赖它 ✓✓——**出度** ✓✓
+structure.dependency_depth(point_id)  # 最长前置链的长度 ✓✓——**拓扑分层** ✓✓
+structure.check_relation(relation)  # 这条关系能不能加 ✓✓——**不能加给原因** ✓✓
+```
+
+**`check_relation` 与构造走同一条路** ✓✓——**真的去构造一次** ✓✓，**让构造器自己报
+错** ✓✓，**原样返回错误信息** ✓✓——**规则只写一处** ✓✓，**不会出现「检查说行、构造说
+不行」** ✓✗ ✓✓。
+
+**方向钉在测试里** ✓✓——**`source` 必须先掌握 `target`** ✓✓；**写反了前置闭包会静默
+空掉** ✓✓（**不报错，只是结果错** ✓✗）✓✓——**只能靠测试挡** ✓✓ ✓✓。
+
+**前置知识约束已经在计划层** ✓✓（ADR-0024 ✓✓）✓✓——**不在依赖层再做一遍** ✓✓ ✓✓。
+
+详见 [ADR-0050](../architecture/decisions/0050-knowledge-dependency.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

@@ -421,6 +421,83 @@ class KnowledgeStructure:
         edges = self._requires_edges()
         return tuple(point for point in self.points if not edges[point.id])
 
+    def direct_dependents(self, point_id: KnowledgePointId) -> tuple[KnowledgePoint, ...]:
+        """**直接依赖这个点**的知识点，按声明顺序。
+
+        **与 ``dependent_closure`` 的区别** ✓✓：那个是**传递**的 ✓✓，这个只
+        一步 ✓✓——**「谁直接依赖我」** ✓✓。
+
+        **为什么单独要它** ✓✓：**出度是「这个点有多基础」的度量** ✓✓——**被越多
+        点直接依赖，它越是绕不开的地基** ✓✓（Stavrinides & Zuev 2023 ✓✓：**出度
+        比入度更适合度量重要性** ✓✓，因为**入度是自己能定的，出度是别人定的**
+        ✓✓）✓✓。
+
+        Args:
+            point_id: 知识点标识。
+
+        Returns:
+            直接依赖它的知识点，按声明顺序 ✓✓。
+
+        Raises:
+            DomainError: 结构中不存在该知识点 ✓✓。
+        """
+        self.point(point_id)
+        edges = self._requires_edges()
+        return tuple(point for point in self.points if point_id in edges[point.id])
+
+    def dependency_depth(self, point_id: KnowledgePointId) -> int:
+        """这个点的**依赖深度** ✓✓——**最长前置链的长度** ✓✓。
+
+        **没有前置是 0** ✓✓；**「作用域 → 闭包 → 异步」是 2** ✓✓。
+
+        **这就是拓扑分层** ✓✓（Stavrinides & Zuev 2023 的 topological
+        stratification ✓✓）：**一个点的层 = 它的最长前置链 + 1** ✓✓ ✓✓。
+
+        **为什么有用** ✓✓：**深度大的点不能早学** ✓✓——**它的前置还没到位** ✓✓；
+        **反过来看，深度 0 的点是学习的起点** ✓✓（``entry_points`` ✓✓）✓✓。
+
+        Args:
+            point_id: 知识点标识。
+
+        Returns:
+            深度 ✓✓（没有前置是 0 ✓✓）。
+
+        Raises:
+            DomainError: 结构中不存在该知识点 ✓✓。
+        """
+        self.point(point_id)
+        edges = self._requires_edges()
+        depth: dict[KnowledgePointId, int] = {}
+        for point in self.order():
+            required = edges[point.id]
+            depth[point.id] = 0 if not required else 1 + max(depth[item] for item in required)
+        return depth[point_id]
+
+    def check_relation(self, relation: KnowledgeRelation) -> str | None:
+        """**这条关系能不能加** ✓✓——**不能加就说清为什么** ✓✓。
+
+        **校验只写一处** ✓✓：这个方法**真的去构造一次新结构** ✓✓，**让构造器自己
+        报错** ✓✓——**检查与构造走同一条路** ✓✓，**就不会出现「检查说行、构造说
+        不行」** ✓✗ ✓✓。
+
+        **给谁用** ✓✓：**给内容作者** ✓✓（**「我加这条依赖会不会成环」** ✓✓）✓✓。
+
+        Args:
+            relation: 想加的关系 ✓✓。
+
+        Returns:
+            **能加时返回 ``None``** ✓✓；**不能加时返回原因** ✓✓（**与构造器抛的
+            错误信息一致** ✓✓）✓✓。
+        """
+        try:
+            KnowledgeStructure(
+                points=self.points,
+                relations=(*self.relations, relation),
+            )
+        except DomainError as error:
+            return str(error)
+        return None
+
     def _requires_edges(self) -> dict[KnowledgePointId, tuple[KnowledgePointId, ...]]:
         """``requires`` 邻接表：知识点 → 它的直接前置，按声明顺序。"""
         index = {point.id: position for position, point in enumerate(self.points)}
