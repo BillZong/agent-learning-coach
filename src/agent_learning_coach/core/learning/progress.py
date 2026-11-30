@@ -268,6 +268,34 @@ class PointProgress:
             detail="只有还没学过的知识点才能判定为已有基础；正在学的请用学完",
         )
 
+    def verify(self, *, at: float, reason: str) -> PointProgress:
+        """验证通过：学习中 → 已学会。
+
+        **与 ``complete`` 的区别在来源** ✓✓：``complete`` 是「本次学习学完了」
+        ✓✓，``verify`` 是「**评估验证他掌握了**」 ✓✓（来源是 assessed ✓✓）。
+
+        **为什么要有这一条** ✓✓：**评估结果要能回写进度** ✓✓——**没有它，练习
+        与评估的结果就永远停在评估里** ✓✓，**进度与证据各说各的** ✓✗ ✓✓。
+
+        Args:
+            at: 发生时刻（epoch 秒）。
+            reason: 验证理由。
+
+        Returns:
+            新实例。
+
+        Raises:
+            DomainError: 当前状态不允许验证（只能从「学习中」验证）。
+        """
+        return self._transition(
+            "learned",
+            expected_source="in_progress",
+            source_kind="assessed",
+            at=at,
+            reason=reason,
+            detail="只有正在学习的知识点才能验证通过；没学过的请用判定",
+        )
+
     def review(self, *, at: float, reason: str) -> PointProgress:
         """复习：已学会 → 学习中。
 
@@ -445,6 +473,19 @@ class LearningProgress:
             新实例。
         """
         return self._update(point_id, lambda point: point.assess(at=at, reason=reason))
+
+    def verify(self, point_id: KnowledgePointId, *, at: float, reason: str) -> LearningProgress:
+        """记录一次验证通过：学习中 → 已学会。
+
+        Args:
+            point_id: 知识点标识。
+            at: 发生时刻（epoch 秒）。
+            reason: 验证理由。
+
+        Returns:
+            新实例。
+        """
+        return self._update(point_id, lambda point: point.verify(at=at, reason=reason))
 
     def review(self, point_id: KnowledgePointId, *, at: float, reason: str) -> LearningProgress:
         """开始复习某个已学会的知识点。

@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "description": "评估评估集：**人工合成**的「作答 → 该判哪一档」用例。**评分标准写在文件顶层** ✓✓——所有用例共用同一份 ✓✓（换标准就是换文件 ✓✓）。它量的是**规则评分器**（标记匹配）——**它跟人工判断差多少、往哪个方向差**。**两套期望都写出来**：`expect_rule` 是按 rubric 的标记规则推得出来的档位，`expect_human` 是人读完作答会判的档位——**两者不一致的地方就是规则的偏差**（不是 bug，是已知的口径）。它**不能**验证「真实学生的答案长什么样」，也**不能**验证判官的一致性（那要真实模型，见 ADR-0044 §边界）。",
+  "rubric_note": "三个维度各三档；每一档的 `required` 是标记（全在才算命中），`forbidden` 是禁用标记（本集没用上）。",
+  "cases": [
+    {
+      "name": "full_answer",
+      "category": "normal",
+      "note": "三档都说到：规则与人一致。",
+      "submission": "闭包的定义是：函数连同它定义时的作用域一起保留下来。例子：计数器函数返回一个函数，返回之后那些变量绑定仍然保留着。",
+      "expect_rule": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "full"
+      },
+      "expect_human": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "full"
+      }
+    },
+    {
+      "name": "half_answer",
+      "category": "normal",
+      "note": "说了定义、没给例子：规则与人一致。",
+      "submission": "闭包的定义就是函数加上作用域。例子我还没想清楚。",
+      "expect_rule": {
+        "c1": "full",
+        "c2": "none",
+        "c3": "none"
+      },
+      "expect_human": {
+        "c1": "full",
+        "c2": "none",
+        "c3": "none"
+      }
+    },
+    {
+      "name": "mixed_levels",
+      "category": "false_positive",
+      "note": "**绑定只提了一句** ✓✓——标记齐全但**明说了没搞明白** ✓✓，规则看不出来 ✓✓（**假阳性** ✓✓）。",
+      "submission": "闭包的定义是函数和外部变量的关系。例子是计数器函数。绑定和变量的事我还没搞明白。",
+      "expect_rule": {
+        "c1": "basic",
+        "c2": "basic",
+        "c3": "basic"
+      },
+      "expect_human": {
+        "c1": "basic",
+        "c2": "basic",
+        "c3": "none"
+      }
+    },
+    {
+      "name": "empty_answer",
+      "category": "normal",
+      "note": "答不上来：规则与人一致（全是最低档）。",
+      "submission": "我不懂。",
+      "expect_rule": {
+        "c1": "none",
+        "c2": "none",
+        "c3": "none"
+      },
+      "expect_human": {
+        "c1": "none",
+        "c2": "none",
+        "c3": "none"
+      }
+    },
+    {
+      "name": "mentions_without_substance",
+      "category": "false_positive",
+      "note": "**提到了词，没说内容** ✓✓——标记规则看不出来 ✓✓，这是**假阳性** ✓✓。",
+      "submission": "闭包的定义我只知道它跟作用域有点关系。例子还没想好。",
+      "expect_rule": {
+        "c1": "full",
+        "c2": "none",
+        "c3": "none"
+      },
+      "expect_human": {
+        "c1": "none",
+        "c2": "none",
+        "c3": "none"
+      }
+    },
+    {
+      "name": "keyword_stuffing",
+      "category": "false_positive",
+      "note": "**纯关键词堆砌** ✓✓——规则给满分 ✓✓，人给最低档 ✓✓，**这是最危险的一种假阳性** ✓✓（它会写进掌握度 ✓✓）。",
+      "submission": "闭包 定义 作用域 例子 计数器 返回 绑定 变量 保留",
+      "expect_rule": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "full"
+      },
+      "expect_human": {
+        "c1": "none",
+        "c2": "none",
+        "c3": "none"
+      }
+    },
+    {
+      "name": "wrong_explanation",
+      "category": "false_positive",
+      "note": "**解释是错的** ✓✓（说绑定会丢 ✓✓），但标记齐全 ✓✓——规则看不出来 ✓✓。",
+      "submission": "闭包的定义是函数加上作用域。例子是计数器函数，返回之后变量绑定就丢了。",
+      "expect_rule": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "basic"
+      },
+      "expect_human": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "none"
+      }
+    },
+    {
+      "name": "synonym_paraphrase",
+      "category": "false_negative",
+      "note": "**说得对，但没用 rubric 的词** ✓✓——规则给低档 ✓✓，人给高档 ✓✓，**这是偏严** ✓✓（**偏严比偏松安全** ✓✓）。",
+      "submission": "闭包就是函数连同它诞生时的周围环境一起留着。举个例子：造一个计数器，函数返回以后那些变量还在。",
+      "expect_rule": {
+        "c1": "none",
+        "c2": "full",
+        "c3": "none"
+      },
+      "expect_human": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "basic"
+      }
+    },
+    {
+      "name": "nearly_full",
+      "category": "normal",
+      "note": "**只差最后一档的标记** ✓✓——规则与人一致 ✓✓。",
+      "submission": "闭包的定义是函数连同它定义时的作用域一起留着。例子：计数器函数返回一个函数，返回之后变量绑定还在，但没说清楚为什么。",
+      "expect_rule": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "basic"
+      },
+      "expect_human": {
+        "c1": "full",
+        "c2": "full",
+        "c3": "basic"
+      }
+    },
+    {
+      "name": "example_first",
+      "category": "normal",
+      "note": "**例子讲得比定义好** ✓✓——维度之间可以不一样 ✓✓。",
+      "submission": "闭包跟函数外面的变量有关，定义我背下来了。例子讲得很清楚：计数器函数返回一个函数，返回之后变量还在。",
+      "expect_rule": {
+        "c1": "basic",
+        "c2": "full",
+        "c3": "none"
+      },
+      "expect_human": {
+        "c1": "basic",
+        "c2": "full",
+        "c3": "none"
+      }
+    }
+  ],
+  "rubric": {
+    "id": "rub-eval-closure",
+    "course_id": "course-js-core",
+    "exercise_id": "ex-eval",
+    "structure": "analytic",
+    "level": "output",
+    "criteria": [
+      {
+        "id": "c1",
+        "name": "定义说清",
+        "description": "说清了闭包是什么。",
+        "weight": 0.4,
+        "levels": [
+          {
+            "id": "none",
+            "score": 0.0,
+            "descriptor": "只提到",
+            "required": [
+              "闭包"
+            ],
+            "forbidden": []
+          },
+          {
+            "id": "basic",
+            "score": 0.5,
+            "descriptor": "说了定义",
+            "required": [
+              "闭包",
+              "定义"
+            ],
+            "forbidden": []
+          },
+          {
+            "id": "full",
+            "score": 1.0,
+            "descriptor": "定义与作用域都说了",
+            "required": [
+              "闭包",
+              "定义",
+              "作用域"
+            ],
+            "forbidden": []
+          }
+        ],
+        "point_ids": [
+          "k-closure"
+        ]
+      },
+      {
+        "id": "c2",
+        "name": "给了例子",
+        "description": "给了能说明问题的例子。",
+        "weight": 0.35,
+        "levels": [
+          {
+            "id": "none",
+            "score": 0.0,
+            "descriptor": "只提到",
+            "required": [
+              "例子"
+            ],
+            "forbidden": []
+          },
+          {
+            "id": "basic",
+            "score": 0.5,
+            "descriptor": "例子提到了计数器",
+            "required": [
+              "例子",
+              "计数器"
+            ],
+            "forbidden": []
+          },
+          {
+            "id": "full",
+            "score": 1.0,
+            "descriptor": "例子讲到了返回之后",
+            "required": [
+              "例子",
+              "计数器",
+              "返回"
+            ],
+            "forbidden": []
+          }
+        ],
+        "point_ids": [
+          "k-closure"
+        ]
+      },
+      {
+        "id": "c3",
+        "name": "解释准确",
+        "description": "把变量绑定为什么还在讲清楚了。",
+        "weight": 0.25,
+        "levels": [
+          {
+            "id": "none",
+            "score": 0.0,
+            "descriptor": "只提到",
+            "required": [
+              "绑定"
+            ],
+            "forbidden": []
+          },
+          {
+            "id": "basic",
+            "score": 0.5,
+            "descriptor": "说了绑定变量",
+            "required": [
+              "绑定",
+              "变量"
+            ],
+            "forbidden": []
+          },
+          {
+            "id": "full",
+            "score": 1.0,
+            "descriptor": "说了绑定被保留",
+            "required": [
+              "绑定",
+              "变量",
+              "保留"
+            ],
+            "forbidden": []
+          }
+        ],
+        "point_ids": [
+          "k-closure"
+        ]
+      }
+    ]
+  }
+}

@@ -1356,6 +1356,46 @@ weakness.explain()  # 「为什么说他弱」 ✓✓
 
 详见 [ADR-0048](../architecture/decisions/0048-weakness-detection.md)。
 
+## 4.22 评估评估与收口（Day 46 · ADR-0049）
+
+**评估集写两套期望** ✓✓——**`expect_rule`** ✓✓（按 rubric 的标记规则推得出来 ✓✓）
+与 **`expect_human`** ✓✓（人读完作答会判的 ✓✓）；**不一致的地方就是规则的偏差**
+✓✓——**那不是 bug，是已知的口径** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning.assessment_evaluation import (
+    evaluate_cases,
+    load_assessment_cases,
+)
+
+report = evaluate_cases(load_assessment_cases(path))
+report.human_agreement  # 与人工判断的一致率 ✓✓
+report.false_positive_rate  # **更危险的方向** ✓✓——规则说「对」，掌握度就往上写 ✓✓
+report.false_negative_rate  # 偏严 ✓✓——代价小 ✓✓
+report.disagreements  # 失败案例逐条列出 ✓✓
+```
+
+**评估结果回写进度** ✓✓——**判据是 rubric 的结论，不是我们拍的阈值** ✓✓：
+
+```python
+from agent_learning_coach.core.application.assessment import sync_assessment
+
+progress, report = sync_assessment(evaluation, rubric, progress, at=at)
+```
+
+| 评估 | 进度 | 处置 |
+| ---- | ---- | ---- |
+| met ✓✓ | not_started ✓✓ | **判定为已掌握** ✓✓ |
+| met ✓✓ | in_progress ✓✓ | **验证通过** ✓✓ |
+| 没 met ✓✓ | learned ✓✓ | **保留进度并报告矛盾** ✓✓（**一次评估不撤销「已学会」** ✓✓） |
+| 没 met ✓✓ | 其他 ✓✓ | **不动** ✓✓ |
+
+**写进度是第二次独立聚合写** ✓✓——**不是跨聚合事务** ✓✓（ADR-0027 ✓✓）✓✓。
+
+**掌握度回归是基线，不是证明** ✓✓——**它锁形状** ✓✓，**真值要靠真实数据** ✓✓ ✓✓。
+
+详见 [ADR-0049](../architecture/decisions/0049-assessment-evaluation.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
