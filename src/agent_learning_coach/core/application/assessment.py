@@ -19,6 +19,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from agent_learning_coach.core.learning.assessment_record import (
+    AssessmentRecord,
+    derive_assessment_id,
+)
 from agent_learning_coach.core.learning.evaluation import Judgement, RubricEvaluation
 from agent_learning_coach.core.learning.evidence import (
     AssessmentEvidence,
@@ -29,7 +33,11 @@ from agent_learning_coach.core.learning.evidence import (
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.submission import Submission
-from agent_learning_coach.core.storage import EvidenceRepository, Stored
+from agent_learning_coach.core.storage import (
+    AssessmentRepository,
+    EvidenceRepository,
+    Stored,
+)
 from agent_learning_coach.core.storage.errors import ConflictError
 
 _MAX_SAVE_ATTEMPTS = 3
@@ -42,6 +50,10 @@ class AssessmentService:
 
     repository: EvidenceRepository
     """证据仓储 ✓✓。"""
+
+    assessments: AssessmentRepository | None = None
+    """评估记录仓储 ✓✓——**可空** ✓✓：不留档也能记证据 ✓✓（证据才是掌握度的输入
+    ✓✓；留档是为了**能解释** ✓✓）。"""
 
     async def record_evaluation(
         self,
@@ -67,6 +79,18 @@ class AssessmentService:
         Raises:
             DomainError: 评估与标准对不上 ✓。
         """
+        if self.assessments is not None:
+            await self._save_assessment(
+                AssessmentRecord(
+                    id=derive_assessment_id(
+                        evaluation.learner_id,
+                        evaluation.submission_id,
+                        evaluation.rubric_id,
+                    ),
+                    evaluation=evaluation,
+                    source=source,
+                ),
+            )
         evidences = evidence_from_evaluation(
             evaluation,
             rubric,
@@ -111,6 +135,30 @@ class AssessmentService:
         for evidence in evidences:
             await self._save(evidence)
         return evidences
+
+    async def _save_assessment(self, record: AssessmentRecord) -> AssessmentRecord:
+        """留档一次评估 ✓✓——**读-改-写** ✓✓（重新评估改写同一条 ✓✓）。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录 ✓✓。
+
+        Raises:
+            ConflictError: 连续撞版本仍写不进去 ✓✓。
+        """
+        if self.assessments is None:
+            raise ValueError("没有配置评估记录仓储")
+        for _ in range(_MAX_SAVE_ATTEMPTS):
+            existing = await self.assessments.load(record.id)
+            revision = 0 if existing is None else existing.revision
+            try:
+                stored = await self.assessments.save(Stored(value=record, revision=revision))
+            except ConflictError:
+                continue
+            return stored.value
+        raise ConflictError(f"评估记录连续 {_MAX_SAVE_ATTEMPTS} 次撞版本：{record.id}")
 
     async def _save(self, evidence: AssessmentEvidence) -> AssessmentEvidence:
         """落库 ✓✓——**读-改-写** ✓✓（更新是整体替换，ADR-0025 ✓✓）。

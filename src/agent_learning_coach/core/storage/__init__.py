@@ -19,6 +19,8 @@ PostgreSQL 的 schema 在 ``migrations/0001_learning_domain.sql``；适配器尚
 
 from agent_learning_coach.core.storage.codecs import (
     SCHEMA_VERSION,
+    assessment_from_dict,
+    assessment_to_dict,
     course_document_from_dict,
     course_document_to_dict,
     course_from_dict,
@@ -50,6 +52,7 @@ from agent_learning_coach.core.storage.errors import (
     StorageError,
 )
 from agent_learning_coach.core.storage.memory import (
+    InMemoryAssessmentRepository,
     InMemoryCourseDocumentRepository,
     InMemoryCourseRepository,
     InMemoryDiagnosisRepository,
@@ -64,6 +67,7 @@ from agent_learning_coach.core.storage.memory import (
     InMemorySubmissionRepository,
 )
 from agent_learning_coach.core.storage.protocols import (
+    AssessmentRepository,
     CourseDocumentRepository,
     CourseRepository,
     DiagnosisRepository,
@@ -82,6 +86,7 @@ from agent_learning_coach.core.storage.protocols import (
 
 __all__ = [
     "SCHEMA_VERSION",
+    "AssessmentRepository",
     "ConflictError",
     "CourseDocumentRepository",
     "CourseRepository",
@@ -91,6 +96,7 @@ __all__ = [
     "EvidenceRepository",
     "ExerciseRepository",
     "GoalRepository",
+    "InMemoryAssessmentRepository",
     "InMemoryCourseDocumentRepository",
     "InMemoryCourseRepository",
     "InMemoryDiagnosisRepository",
@@ -110,6 +116,8 @@ __all__ = [
     "StorageError",
     "Stored",
     "SubmissionRepository",
+    "assessment_from_dict",
+    "assessment_to_dict",
     "course_document_from_dict",
     "course_document_to_dict",
     "course_from_dict",

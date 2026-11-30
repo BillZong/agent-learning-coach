@@ -28,8 +28,9 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     LearnerId,
 )
+from agent_learning_coach.core.learning.mastery import estimate_mastery
 from agent_learning_coach.core.learning.progress import LearningState, state_label
-from agent_learning_coach.core.storage.protocols import ProgressRepository
+from agent_learning_coach.core.storage.protocols import EvidenceRepository, ProgressRepository
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,18 @@ class MasteryRecord:
     """学习状态。与进度同源，但**不依赖**进度对象存在 ✓。"""
 
     certainty: float | None = None
-    """确信度（0 到 1）。为 None 表示没有量化模型 ✓。"""
+    """确信度（0 到 1）。为 None 表示没有量化模型 ✓。
+
+    **与 ``mastery`` 是两件事** ✓✓：``mastery`` 是「掌握到什么程度」 ✓✓，
+    ``certainty`` 是「这个结论有多可信」 ✓✓（Day 44 ✓✓）。
+    """
+
+    mastery: float | None = None
+    """掌握度估计（0 到 1） ✓✓——**由证据算出** ✓✓（Topic 43 ✓✓）。
+
+    **没有证据时是 ``None``** ✓✓——「不知道」不是「确定不会」 ✓✓（ADR-0023 ✓✓）：
+    给一个先验值等于**假装知道** ✓✗。
+    """
 
     evidence: tuple[str, ...] = ()
     """依据——「凭什么这么说」✓。每条是一句话（如「诊断判定会」）。"""
@@ -81,6 +93,8 @@ class MasteryRecord:
             一行描述。
         """
         parts = [state_label(self.state)]
+        if self.mastery is not None:
+            parts.append(f"掌握度 {self.mastery:.2f}")
         if self.certainty is not None:
             parts.append(f"确信度 {self.certainty:.2f}")
         if self.evidence:
@@ -169,6 +183,66 @@ class ProgressMasterySource:
         return tuple(records)
 
 
+@dataclass
+class EvidenceMasterySource:
+    """从**学习证据**推导掌握记录——**量化实现** ✓✓（Topic 43 ✓✓）。
+
+    **它与 ``ProgressMasterySource`` 是两个实现，不是两套真相** ✓✓：前者回答
+    「掌握到什么程度」 ✓✓（**由证据算** ✓✓），后者回答「学到哪一步了」 ✓✓（**由
+    进度读** ✓✓）。记录把两者放在一起 ✓✓——**状态来自进度 ✓✓，估计来自证据
+    ✓✓** ✓✓。
+
+    **掌握度是现算的** ✓✓——证据是事实 ✓✓，掌握度是解读 ✓✓（ADR-0026 ✓✓）：
+    **同一批证据永远得到同一个估计** ✓✓。
+    """
+
+    evidence: EvidenceRepository
+    """证据仓储 ✓✓。"""
+
+    progresses: ProgressRepository
+    """进度仓储 ✓✓——**状态从进度来** ✓✓。"""
+
+    async def mastery(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[MasteryRecord, ...]:
+        """从证据推导掌握记录 ✓✓。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+            points: 关心的知识点。
+
+        Returns:
+            掌握记录，按传入顺序 ✓✓。**没有证据的点 ``mastery`` 是 ``None``** ✓✓。
+        """
+        if not points:
+            return ()
+
+        record = await self.progresses.load(learner_id, course_id)
+        progress = record.value if record is not None else None
+
+        records: list[MasteryRecord] = []
+        for point_id in points:
+            point = progress.point(point_id) if progress is not None else None
+            stored = await self.evidence.list_for_point(learner_id, course_id, point_id)
+            evidences = tuple(item.value for item in stored)
+            estimate = estimate_mastery(evidences) if evidences else None
+            records.append(
+                MasteryRecord(
+                    point_id=point_id,
+                    state=point.state if point is not None else "not_started",
+                    mastery=None if estimate is None else estimate.mastery,
+                    evidence=tuple(item.id for item in evidences),
+                    updated_at=0.0 if estimate is None else estimate.updated_at,
+                ),
+            )
+        return tuple(records)
+
+
 @dataclass(frozen=True)
 class MasteryView:
     """一次教学用到的掌握情况。
@@ -224,6 +298,7 @@ class MasteryView:
 
 
 __all__ = [
+    "EvidenceMasterySource",
     "MasteryRecord",
     "MasterySource",
     "MasteryView",

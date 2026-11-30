@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, cast
 
 from agent_learning_coach.core.learning.diagnosis import Grading
 from agent_learning_coach.core.learning.domain import CourseId, DomainError, LearnerId
@@ -73,6 +73,29 @@ class ErrorFinding:
             "forbidden": list(self.forbidden),
         }
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> ErrorFinding:
+        """从字典还原 ✓✓。
+
+        Args:
+            payload: 字典。
+
+        Returns:
+            错误发现 ✓。
+
+        Raises:
+            DomainError: 负载缺字段或内容非法 ✓。
+        """
+        try:
+            return cls(
+                kind=cast("ErrorKind", str(payload["kind"])),
+                detail=str(payload["detail"]),
+                missing=tuple(str(item) for item in payload.get("missing", [])),
+                forbidden=tuple(str(item) for item in payload.get("forbidden", [])),
+            )
+        except KeyError as error:
+            raise DomainError(f"错误负载缺少字段：{error}") from error
+
 
 @dataclass(frozen=True)
 class CriterionEvaluation:
@@ -105,6 +128,52 @@ class CriterionEvaluation:
     **规则评分没有依据** ✓✓——它靠的是「缺了哪个标记」 ✓✓；**判官有依据** ✓✓——
     它读懂了作答，因此能指出**是哪一句** ✓✓✓。**有依据才能复核** ✓✓。
     """
+
+    def to_dict(self) -> dict[str, Any]:
+        """序列化成字典。
+
+        Returns:
+            字典 ✓。
+        """
+        return {
+            "criterion_id": self.criterion_id,
+            "level_id": self.level_id,
+            "score": self.score,
+            "weight": self.weight,
+            "verdict": self.verdict,
+            "error": None if self.error is None else self.error.to_dict(),
+            "feedback": self.feedback,
+            "evidence": list(self.evidence),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> CriterionEvaluation:
+        """从字典还原 ✓✓。
+
+        Args:
+            payload: 字典。
+
+        Returns:
+            维度结果 ✓。
+
+        Raises:
+            DomainError: 负载缺字段或内容非法 ✓。
+        """
+        try:
+            raw_error = payload.get("error")
+            error = None if raw_error is None else ErrorFinding.from_dict(raw_error)
+            return cls(
+                criterion_id=str(payload["criterion_id"]),
+                level_id=str(payload["level_id"]),
+                score=float(payload["score"]),
+                weight=float(payload["weight"]),
+                verdict=cast("CriterionVerdict", str(payload["verdict"])),
+                error=error,
+                feedback=str(payload.get("feedback", "")),
+                evidence=tuple(str(item) for item in payload.get("evidence", [])),
+            )
+        except KeyError as error:
+            raise DomainError(f"维度结果负载缺少字段：{error}") from error
 
 
 @dataclass(frozen=True)
@@ -153,6 +222,56 @@ class RubricEvaluation:
     **要记下来** ✓✓：两种评估器的结论**可以不一样** ✓✓，而**谁给的**是解释分歧
     的前提 ✓✓（ADR-0044 ✓✓）。
     """
+
+    def to_dict(self) -> dict[str, Any]:
+        """序列化成字典。
+
+        Returns:
+            字典 ✓。
+        """
+        return {
+            "learner_id": str(self.learner_id),
+            "course_id": str(self.course_id),
+            "exercise_id": self.exercise_id,
+            "at": self.at,
+            "submission_id": self.submission_id,
+            "rubric_id": self.rubric_id,
+            "total_score": self.total_score,
+            "criteria": [item.to_dict() for item in self.criteria],
+            "feedback": list(self.feedback),
+            "evaluator": self.evaluator,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> RubricEvaluation:
+        """从字典还原 ✓✓。
+
+        Args:
+            payload: 字典。
+
+        Returns:
+            评估结果 ✓。
+
+        Raises:
+            DomainError: 负载缺字段或内容非法 ✓。
+        """
+        try:
+            return cls(
+                learner_id=LearnerId(str(payload["learner_id"])),
+                course_id=CourseId(str(payload["course_id"])),
+                exercise_id=str(payload["exercise_id"]),
+                at=float(payload["at"]),
+                submission_id=str(payload["submission_id"]),
+                rubric_id=str(payload["rubric_id"]),
+                total_score=float(payload["total_score"]),
+                criteria=tuple(
+                    CriterionEvaluation.from_dict(item) for item in payload.get("criteria", [])
+                ),
+                feedback=tuple(str(item) for item in payload.get("feedback", [])),
+                evaluator=str(payload.get("evaluator", "rule")),
+            )
+        except KeyError as error:
+            raise DomainError(f"评估结果负载缺少字段：{error}") from error
 
 
 @dataclass(frozen=True)

@@ -1244,6 +1244,47 @@ evidences = evidence_from_evaluation(
 
 详见 [ADR-0045](../architecture/decisions/0045-learning-evidence.md)。
 
+## 4.19 掌握度模型（Day 43 · ADR-0046）
+
+**掌握度是解读，从证据现算，不落库** ✓✓——证据是事实 ✓✓（Day 42 ✓✓），掌握度是
+**对证据的解读** ✓✓（ADR-0026 ✓✓）：**同一批证据永远算出同一个值** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning import estimate_mastery
+
+estimate = estimate_mastery(evidences)  # 纯函数 ✓✓
+estimate.mastery  # 掌握度（没有证据时是 None ✓✓）
+estimate.evidence_ids  # 依据 ✓✓——「凭什么这么说」能查 ✓✓
+```
+
+**更新规则：Beta 后验** ✓✓：
+
+```
+成功 += 分数 × 分量
+失败 += (1 − 分数) × 分量
+掌握度 = (先验成功 + 成功) / (先验成功 + 先验失败 + 成功 + 失败)
+```
+
+**先验取 (1, 1)** ✓✓（均匀 ✓✓）——**副作用是刻意的** ✓✓：**一次作答不足以定论**
+✓✓（全对一次 → 0.67 ✓✓；全错一次 → 0.33 ✓✓）✓✓。
+
+**没做的** ✓✓：**guess / slip 的不对称** ✓✓（要数据校准 ✓✓，Day 46 ✓✓）、**难度
+加权** ✓✓、**时间衰减** ✓✓（Day 44 ✓✓）。
+
+**`MasteryRecord` 的四个字段各答一件事** ✓✓：`state`（学到哪一步了 ← **进度**
+✓✓）、`mastery`（掌握到什么程度 ← **证据** ✓✓）、`certainty`（有多可信 ← Day 44
+✓✓）、`evidence`（凭什么这么说 ← 证据标识 ✓✓）。
+
+**`EvidenceMasterySource`** ✓✓——`MasterySource` 协议的**第二个实现** ✓✓（接口是
+接缝 ✓✓，ADR-0038 ✓✓）；`ProgressMasterySource` **保留** ✓✓——两个实现，不两套
+真相 ✓✓。
+
+**评估留档** ✓✓（`AssessmentRecord` ✓✓ + `migrations/0008_assessments.sql` ✓✓）——
+**评估是事实，证据是派生视图** ✓✓；两者都存是**刻意的物化** ✓✓（派生视图可重算
+✓✓ → 不构成第二个事实源 ✓✓）。
+
+详见 [ADR-0046](../architecture/decisions/0046-mastery-model.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

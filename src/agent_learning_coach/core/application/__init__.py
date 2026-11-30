@@ -39,6 +39,7 @@ from agent_learning_coach.core.application.ingestion import (
     to_rag_document,
 )
 from agent_learning_coach.core.application.mastery import (
+    EvidenceMasterySource,
     MasteryRecord,
     MasterySource,
     MasteryView,
@@ -112,6 +113,7 @@ __all__ = [
     "AssessmentService",
     "DirectTeacher",
     "DocumentRequest",
+    "EvidenceMasterySource",
     "GeneratedPractice",
     "GroundingOutcome",
     "GroundingPolicy",

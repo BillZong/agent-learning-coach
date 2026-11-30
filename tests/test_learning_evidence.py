@@ -499,7 +499,7 @@ def test_the_evidence_is_listed_by_point() -> None:
 
     asyncio.run(service.record_evaluation(evaluation, rubric, source="practice"))
 
-    listed = asyncio.run(repository.list_for_point(LEARNER, CLOSURE))
+    listed = asyncio.run(repository.list_for_point(LEARNER, COURSE, CLOSURE))
 
     assert len(listed) == 1
     assert listed[0].value.point_id == CLOSURE

@@ -26,6 +26,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, cast
 
+from agent_learning_coach.core.learning.assessment_record import AssessmentRecord
 from agent_learning_coach.core.learning.diagnosis import (
     Diagnosis,
     DiagnosticEvidence,
@@ -703,6 +704,41 @@ def exercise_from_dict(payload: dict[str, Any]) -> Exercise:
     """
     body = _unwrap(payload, "exercise")
     return Exercise.from_dict(body)
+
+
+def assessment_to_dict(record: AssessmentRecord) -> dict[str, Any]:
+    """评估记录 → 负载。
+
+    **形状由领域层给**（``AssessmentRecord.to_dict`` ✓）——存储层不重新发明一份形
+    状 ✓✓，否则两边会漂移 ✓（ADR-0026 的硬要求 ✓）。
+
+    Args:
+        record: 评估记录。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    return _envelope("assessment", record.to_dict())
+
+
+def assessment_from_dict(payload: dict[str, Any]) -> AssessmentRecord:
+    """负载 → 评估记录。
+
+    **还原时重跑领域层不变量** ✓✓——只守写的一端，数据库就能绕过守门人 ✓
+    （ADR-0026 的硬要求 ✓）。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        评估记录。
+
+    Raises:
+        DecodeError: 负载结构不对。
+        DomainError: 负载里的事实不合法（构造期校验）。
+    """
+    body = _unwrap(payload, "assessment")
+    return AssessmentRecord.from_dict(body)
 
 
 def evidence_to_dict(evidence: AssessmentEvidence) -> dict[str, Any]:

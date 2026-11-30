@@ -33,6 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+from agent_learning_coach.core.learning.assessment_record import AssessmentRecord
 from agent_learning_coach.core.learning.diagnosis import Diagnosis, DiagnosticExercise
 from agent_learning_coach.core.learning.documents import CourseDocument
 from agent_learning_coach.core.learning.domain import (
@@ -466,6 +467,58 @@ class RubricRepository(Protocol):
 
 
 @runtime_checkable
+class AssessmentRepository(Protocol):
+    """评估记录的仓储。
+
+    **重新评估会改写同一条记录** ✓✓——标识由（学习者 + 提交 + 标准）推导 ✓✓，新
+    结论取代旧结论 ✓✓，不是多一条 ✓✓。
+    """
+
+    async def load(self, assessment_id: str) -> Stored[AssessmentRecord] | None:
+        """按 id 读取评估记录。
+
+        Args:
+            assessment_id: 评估记录标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[AssessmentRecord]) -> Stored[AssessmentRecord]:
+        """写入评估记录。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+    async def list_for_learner_course(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+    ) -> tuple[Stored[AssessmentRecord], ...]:
+        """列出某个学习者在某门课上的全部评估记录。
+
+        **这是「他经历了什么」的完整清单** ✓✓——掌握度的解释靠它 ✓✓。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+
+        Returns:
+            记录元组，按评估记录标识升序。
+        """
+        ...
+
+
+@runtime_checkable
 class EvidenceRepository(Protocol):
     """学习证据的仓储。
 
@@ -518,12 +571,17 @@ class EvidenceRepository(Protocol):
     async def list_for_point(
         self,
         learner_id: LearnerId,
+        course_id: CourseId,
         point_id: KnowledgePointId,
     ) -> tuple[Stored[AssessmentEvidence], ...]:
         """列出某个学习者在某个知识点上的全部证据。
 
+        **必须带课程** ✓✓——知识点是**课程内**的身份 ✓✓（ADR-0016 ✓✓），两门课可
+        以有同名的知识点 ✓✓，不带课程就会把两门课的证据混在一起 ✓✗。
+
         Args:
             learner_id: 学习者标识。
+            course_id: 课程标识。
             point_id: 知识点标识。
 
         Returns:

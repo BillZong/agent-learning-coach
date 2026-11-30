@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from agent_learning_coach.core.learning.assessment_record import AssessmentRecord
 from agent_learning_coach.core.learning.diagnosis import Diagnosis, DiagnosticExercise
 from agent_learning_coach.core.learning.documents import CourseDocument
 from agent_learning_coach.core.learning.domain import (
@@ -496,6 +497,74 @@ class InMemoryDiagnosticExerciseRepository(_InMemoryRepository[DiagnosticExercis
         return self._list_group(str(point_id))
 
 
+class InMemoryAssessmentRepository(_InMemoryRepository[AssessmentRecord]):
+    """评估记录的内存仓储。"""
+
+    def _key(self, value: AssessmentRecord) -> str:
+        """主键是评估记录标识。"""
+        return value.id
+
+    def _encode(self, value: AssessmentRecord) -> dict[str, Any]:
+        """编码成评估记录负载。"""
+        return codecs.assessment_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> AssessmentRecord:
+        """解码成评估记录。"""
+        return codecs.assessment_from_dict(payload)
+
+    def _group_keys(self, value: AssessmentRecord) -> tuple[str, ...]:
+        """按「学习者 + 课程」分组。
+
+        Args:
+            value: 评估记录。
+
+        Returns:
+            分组键元组。
+        """
+        return (f"learner_course:{value.evaluation.learner_id}:{value.evaluation.course_id}",)
+
+    async def load(self, assessment_id: str) -> Stored[AssessmentRecord] | None:
+        """按 id 读取评估记录。
+
+        Args:
+            assessment_id: 评估记录标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(assessment_id)
+
+    async def save(self, record: Stored[AssessmentRecord]) -> Stored[AssessmentRecord]:
+        """写入评估记录。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(self._key(record.value), record, self._group_keys(record.value))
+
+    async def list_for_learner_course(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+    ) -> tuple[Stored[AssessmentRecord], ...]:
+        """列出某个学习者在某门课上的全部评估记录。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+
+        Returns:
+            记录元组，按评估记录标识升序。
+        """
+        return self._list_group(f"learner_course:{learner_id}:{course_id}")
+
+
 class InMemoryEvidenceRepository(_InMemoryRepository[AssessmentEvidence]):
     """学习证据的内存仓储。"""
 
@@ -522,7 +591,7 @@ class InMemoryEvidenceRepository(_InMemoryRepository[AssessmentEvidence]):
         """
         return (
             f"learner_course:{value.learner_id}:{value.course_id}",
-            f"learner_point:{value.learner_id}:{value.point_id}",
+            f"learner_course_point:{value.learner_id}:{value.course_id}:{value.point_id}",
         )
 
     async def load(self, evidence_id: str) -> Stored[AssessmentEvidence] | None:
@@ -569,18 +638,20 @@ class InMemoryEvidenceRepository(_InMemoryRepository[AssessmentEvidence]):
     async def list_for_point(
         self,
         learner_id: LearnerId,
+        course_id: CourseId,
         point_id: KnowledgePointId,
     ) -> tuple[Stored[AssessmentEvidence], ...]:
         """列出某个学习者在某个知识点上的全部证据。
 
         Args:
             learner_id: 学习者标识。
+            course_id: 课程标识。
             point_id: 知识点标识。
 
         Returns:
             记录元组，按证据标识升序。
         """
-        return self._list_group(f"learner_point:{learner_id}:{point_id}")
+        return self._list_group(f"learner_course_point:{learner_id}:{course_id}:{point_id}")
 
 
 class InMemoryRubricRepository(_InMemoryRepository[Rubric]):

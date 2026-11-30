@@ -34,6 +34,10 @@ from agent_learning_coach.core.learning.assessment import (
     Grading,
     assess_diagnosis,
 )
+from agent_learning_coach.core.learning.assessment_record import (
+    AssessmentRecord,
+    derive_assessment_id,
+)
 from agent_learning_coach.core.learning.bridge import to_goal_spec, to_unit_goal_spec
 from agent_learning_coach.core.learning.consistency import (
     GoalIssue,
@@ -132,6 +136,10 @@ from agent_learning_coach.core.learning.judge import (
     JudgeSchema,
     LLMRubricJudge,
 )
+from agent_learning_coach.core.learning.mastery import (
+    EstimatedMastery,
+    estimate_mastery,
+)
 from agent_learning_coach.core.learning.planning import (
     DEFAULT_UNIT_MINUTES,
     DailyLoad,
@@ -192,6 +200,7 @@ __all__ = [
     "DEFAULT_UNIT_MINUTES",
     "AssessmentEvidence",
     "AssessmentLevel",
+    "AssessmentRecord",
     "AssessmentResult",
     "CapabilityRequirement",
     "Course",
@@ -216,6 +225,7 @@ __all__ = [
     "EffortEstimator",
     "ErrorFinding",
     "ErrorKind",
+    "EstimatedMastery",
     "EvaluationDivergence",
     "EvidenceKind",
     "EvidenceSource",
@@ -294,12 +304,14 @@ __all__ = [
     "check_rubric_matches_exercise",
     "compare_evaluations",
     "current_plan_version",
+    "derive_assessment_id",
     "derive_evidence_id",
     "derive_exercise_id",
     "derive_rubric_id",
     "derive_submission_id",
     "diagnosis_plan",
     "document_id",
+    "estimate_mastery",
     "evaluate_rubric",
     "evidence_from_evaluation",
     "evidence_from_judgement",
