@@ -57,6 +57,31 @@ class ExerciseNotFoundError(Exception):
     """
 
 
+def _is_same_attempt(
+    latest_answer: SubmittedAnswer,
+    latest_process: tuple[str, ...],
+    answer: SubmittedAnswer,
+    process: tuple[str, ...],
+) -> bool:
+    """两次作答**是不是同一次** ✓✓。
+
+    **规则只写在这里** ✓✓——主路径与并发重试路径必须用同一条判据 ✓✓，否则
+    「同答案同过程是幂等的」这条承诺在重试路径上就破了 ✓✗（**重试路径漏看过程**，
+    会把「答案一样但过程不同」的作答当成重复提交吞掉 ✓✗——**重做的过程是证据**
+    ✓✓）。
+
+    Args:
+        latest_answer: 已有的最新答案。
+        latest_process: 已有的最新作答过程。
+        answer: 新答案。
+        process: 新作答过程。
+
+    Returns:
+        同一次作答时为 ``True`` ✓✓。
+    """
+    return latest_answer == answer and latest_process == process
+
+
 @dataclass
 class SubmissionService:
     """提交的用例服务 ✓✓。"""
@@ -101,7 +126,7 @@ class SubmissionService:
 
         existing = await self.attempts(learner_id, exercise_id)
         latest = existing[-1] if existing else None
-        if latest is not None and latest.answer == answer and latest.process == process:
+        if latest is not None and _is_same_attempt(latest.answer, latest.process, answer, process):
             return latest
 
         attempt = (latest.attempt + 1) if latest is not None else 1
@@ -188,7 +213,12 @@ class SubmissionService:
             except ConflictError:
                 existing = await self.attempts(submission.learner_id, submission.exercise_id)
                 latest = existing[-1] if existing else None
-                if latest is not None and latest.answer == submission.answer:
+                if latest is not None and _is_same_attempt(
+                    latest.answer,
+                    latest.process,
+                    submission.answer,
+                    submission.process,
+                ):
                     return latest
                 attempt = (latest.attempt + 1) if latest is not None else 1
                 submission = Submission(

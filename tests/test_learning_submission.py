@@ -36,6 +36,7 @@ from agent_learning_coach.core.storage import (
     InMemorySubmissionRepository,
     Stored,
 )
+from agent_learning_coach.core.storage.errors import ConflictError
 
 LEARNER = LearnerId("l1")
 COURSE = CourseId("course-js-core")
@@ -421,6 +422,64 @@ def test_a_different_process_is_a_new_attempt() -> None:
 
     assert second.attempt == 2
     assert len(asyncio.run(repository.list_for_learner(LEARNER))) == 2
+
+
+def test_a_conflict_with_a_different_process_still_makes_a_new_attempt() -> None:
+    """**并发重试路径也要看过程** ✓✓。
+
+    **这是 Day 43 补的回归** ✓✓：重试路径原来只比答案 ✓✗，于是「答案一样但过程
+    不同」的并发作答会被**当成重复提交吞掉** ✓✗——**重做的过程是证据** ✓✓。
+    """
+    service, repository = _service()
+    _seed(service.exercises, _choice_exercise())
+    answer = SubmittedAnswer(kind="choices", choices=("a",))
+
+    class _ConflictingRepository(InMemorySubmissionRepository):
+        """第一次写入撞标识的仓储 ✓✓——模拟并发时别人先写进去了 ✓✓。"""
+
+        async def save(self, record: Stored[Submission]) -> Stored[Submission]:
+            """第一次撞标识，之后正常写 ✓✓。
+
+            Args:
+                record: 待写入的记录。
+
+            Returns:
+                写入后的记录 ✓✓。
+
+            Raises:
+                ConflictError: 第一次写入时 ✓✓。
+            """
+            if getattr(self, "_hit_once", False):
+                return await super().save(record)
+            self._hit_once = True
+            winner = Submission(
+                id=derive_submission_id(LEARNER, "ex-choice", 1),
+                learner_id=LEARNER,
+                exercise_id="ex-choice",
+                attempt=1,
+                answer=answer,
+                status="submitted",
+                submitted_at=1.0,
+                process=("别人先交的过程",),
+            )
+            await super().save(Stored(value=winner, revision=0))
+            raise ConflictError("撞标识了")
+
+    conflicting = _ConflictingRepository()
+    service = SubmissionService(repository=conflicting, exercises=service.exercises)
+
+    second = asyncio.run(
+        service.submit(
+            learner_id=LEARNER,
+            exercise_id="ex-choice",
+            answer=answer,
+            process=("我的过程",),
+        ),
+    )
+
+    assert second.attempt == 2
+    assert second.process == ("我的过程",)
+    assert len(asyncio.run(repository.list_for_learner(LEARNER))) == 0
 
 
 def test_the_current_answer_is_the_latest_attempt() -> None:

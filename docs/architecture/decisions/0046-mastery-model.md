@@ -14,13 +14,14 @@ Day 36（ADR-0038 ✓✓）留了一个**接口** ✓✓：`MasterySource` ✓�
 量化（概率、等级、连续掌握）属于 Topic 43 与 Topic 44」** ✓✓——今天补上前一半
 ✓✓。
 
-Plan.md 的 Day 43 列了七项 ✓✓：研究 Mastery Estimation ✓、研究知识掌握度模型 ✓、
+Plan.md 的 Day 43 列了八项 ✓✓：研究 Mastery Estimation ✓、研究知识掌握度模型 ✓、
 了解 BKT / IRT 基本思想 ✓、定义 Mastery Record ✓、定义 Estimated Mastery ✓、实现
 基础掌握度更新规则 ✓、实现历史评估记录 ✓、编写 Mastery Tests ✓。
 
-OKR 的 **KR2.6（Learner Modeling）** ✓✓：实现 Mastery Record ✓✓、区分 Estimated
-Mastery 和 Confidence ✓✓、保存 Assessment Evidence ✓✓（Day 42 ✓✓）、识别薄弱知识点
-✓✓（Day 45 ✓✓）。
+OKR 的 **KR2.6（Learner Modeling）** ✓✓ 四条 ✓✓——今天兑现了两条 ✓✓：**实现 Mastery
+Record** ✓✓、**保存 Assessment Evidence** ✓✓（Day 42 ✓✓）；**区分 Estimated Mastery
+和 Confidence** ✓✓ 只兑现了一半 ✓✓（mastery 有了 ✓✓，**certainty 留给 Day 44**
+✓✓）；**识别薄弱知识点** ✓✓ **尚未开始** ✓✓（Day 45 ✓✓）。
 
 ## 研究
 
@@ -107,11 +108,21 @@ BKT 里「答对是很强的证据、答错是较弱的证据」 ✓✓（因为
 `AssessmentRecord`（评估结果 ✓✓ + 来源 ✓✓）+ `migrations/0008_assessments.sql`
 ✓✓——**已在真实 PostgreSQL 18 上验证** ✓✓。
 
+> **2026-11-30 补**：**当时的验证是空的** ✓✗——只跑了 DDL 与手写的反例 ✓✓，
+> **没有插过一条编码器产出的负载** ✓✗。补测时发现 `assessments_payload_learner`
+> 读的是**顶层** `learner_id` ✓✗，而负载里的学习者住在 `evaluation` 下面 ✓✓——
+> **每一条评估记录都写不进去** ✓✗。约束已改成顺着嵌套路径取 ✓✓，并补了
+> `tests/test_learning_payloads_postgres.py` ✓✓（**编码器产出的负载必须真的能插进
+> 数据库** ✓✓；负载与列不一致时必须被拒 ✓✓）。
+
 **为什么证据之外还要留评估** ✓✓：**总分与逐维度结果只在评估里** ✓✓（证据只到知识
 点 ✓✓）；**评估器是谁** ✓✓（规则可复现 ✓✓、判官不确定 ✓✓）；**来源** ✓✓。
 
 **两者都存是刻意的物化** ✓✓——派生视图可以随时从事实重算 ✓✓，因此**不构成第二个
 事实源** ✓✓ ✓✓。
+
+**但「都存」不是强制的** ✓✓——评估仓储是**可选的** ✓✓（`AssessmentService` 默认只存
+证据 ✓✓）——**证据才是掌握度的输入** ✓✓，留档是为了**能解释** ✓✓ ✓✓。
 
 ### 9. 顺手修掉一个**跨课程**的漏洞
 
@@ -143,6 +154,11 @@ Day 42 的 `list_for_point(学习者, 知识点)` **没带课程** ✓✓——*
 2. **评估记录按（学习者 + 提交 + 标准）推导 id** ✓✓——**重新评估改写同一条** ✓✓；
    **两次不同的作答才是两条记录** ✓✓。
 3. **按知识点查证据必须带课程** ✓✓——见 §9 ✓✓。
+4. **「PostgreSQL 已验证」这句话本身要核** ✓✓——**验证 DDL 跑通 ≠ 验证负载能存
+   进去** ✓✓（Day 43 就漏在这里 ✓✓：约束读的是顶层键 ✓✗，负载里的学习者住在
+   `evaluation` 下面 ✓✓，**每一条评估记录都写不进去** ✓✗）。现在有
+   `tests/test_learning_payloads_postgres.py` ✓✓ 做这件事 ✓✓——**编码器产出的负载
+   必须真的能插进数据库** ✓✓，**负载与列不一致时必须被拒** ✓✓。
 
 接入说明见 [`docs/engineering/domain.md`](../../engineering/domain.md) §4.19。
 学习笔记见 [`docs/learning/topics/43-mastery-model.md`](../../learning/topics/43-mastery-model.md)。

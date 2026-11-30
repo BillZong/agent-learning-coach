@@ -36,8 +36,14 @@ CREATE TABLE assessments (
     CONSTRAINT assessments_payload_version
         CHECK (COALESCE(jsonb_typeof(payload -> 'schema_version'), 'missing') = 'number'),
     CONSTRAINT assessments_payload_id CHECK (COALESCE(payload ->> 'id', '') = id),
+    -- **学习者与课程在负载里是嵌套的** ✓✓（评估结果住在 ``evaluation`` 下面 ✓✓），
+    -- 所以约束要顺着嵌套路径取 ✓✓——写成 ``payload ->> 'learner_id'`` 的话，
+    -- **编码器产出的负载永远通不过这条约束** ✓✗（顶层根本没有这个键 ✓✓，
+    -- ``COALESCE`` 会把它变成空串 ✓✓，于是每一条评估记录都写不进去 ✓✗）。
     CONSTRAINT assessments_payload_learner
-        CHECK (COALESCE(payload ->> 'learner_id', '') = learner_id),
+        CHECK (COALESCE(payload -> 'evaluation' ->> 'learner_id', '') = learner_id),
+    CONSTRAINT assessments_payload_course
+        CHECK (COALESCE(payload -> 'evaluation' ->> 'course_id', '') = course_id),
     CONSTRAINT assessments_payload_source
         CHECK (COALESCE(payload ->> 'source', '') = source),
     CONSTRAINT assessments_revision_non_negative CHECK (revision >= 0)
