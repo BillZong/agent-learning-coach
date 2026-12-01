@@ -1529,6 +1529,35 @@ history[0].summary()  # **每一行一句话说清** ✓✓
 
 详见 [ADR-0054](../architecture/decisions/0054-plan-versioning-review.md)。
 
+## 4.28 复习调度（Day 52 · ADR-0055）
+
+**间隔从复习历史里算出来** ✓✓——**连续记住了就拉长，忘一次退回起点** ✓✓（SM-2 的形
+状 ✓✓）——**不是一张拍脑袋的全局表** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning.review import (
+    due_reviews,
+    review_interval,
+    review_units,
+)
+
+tasks = due_reviews(learned_at=learned_at, history=history, now=now)
+tasks[0].reason  # **「为什么现在该复习它」** ✓✓
+review_units(tasks, structure)  # **复习任务就是学习单元** ✓✓
+```
+
+**两个参数是声明出来的约定** ✓✓——**初始间隔 1 天** ✓✓、**倍数 2** ✓✓——**没有实证**
+✓✓（**和先验 (1, 1) 一样** ✓✓）；**真正的做法是拟合半衰期** ✓✓（Settles & Meeder
+2016 ✓✓），**那要学习数据** ✓✓（Day 63 ✓✓）✓✓。
+
+**复习是提取练习** ✓✓——**动作是「说出它」** ✓✓，**不是「再学一遍」** ✓✓ ✓✓。
+
+**复习没通过 → 回到「学习中」** ✓✓——**用的正是 ``learned → in_progress`` 那条边**
+✓✓（ADR-0018 ✓✓），**并给迁移加了第三个来源 `reviewed`** ✓✓（**历史要读得出「这是
+复习没通过」** ✓✓）✓✓ ✓✓。
+
+详见 [ADR-0055](../architecture/decisions/0055-review-scheduling.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

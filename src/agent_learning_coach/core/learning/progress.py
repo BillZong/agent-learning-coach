@@ -33,7 +33,7 @@ Topic 18 的工程问题：**Learner Profile 与 Learning Progress 的区别是�
 额外的「已有知识」概念——看迁移序列就能区分「本来就会」与「本次学会」。
 掌握程度的量化（概率、等级）不在本模块，那属于掌握度模型（Topic 41）。
 
-尚未覆盖：复习调度（Topic 50）、诊断策略（Topic 20）、掌握度量化
+尚未覆盖：诊断策略（Topic 20）、掌握度量化
 （Topic 41）、持久化。
 """
 
@@ -66,7 +66,7 @@ LearningState = Literal["not_started", "in_progress", "learned"]
 **没有 ``blocked``**：被阻塞是**派生结果**（前置还没学会），不是状态本身。
 """
 
-PointSource = Literal["assessed", "learned"]
+PointSource = Literal["assessed", "learned", "reviewed"]
 """学习状态的来源。
 
 - ``assessed``：诊断判定——学习者本来就会。
@@ -82,6 +82,7 @@ _STATE_LABELS: dict[LearningState, str] = {
 _SOURCE_LABELS: dict[PointSource, str] = {
     "assessed": "诊断判定已有基础",
     "learned": "本次学习达成",
+    "reviewed": "复习未通过",
 }
 
 _LEARNING_TRANSITIONS: dict[LearningState, frozenset[LearningState]] = {
@@ -98,7 +99,8 @@ _LEARNING_TRANSITIONS: dict[LearningState, frozenset[LearningState]] = {
 | ``not_started → in_progress`` | ``start`` | 开始学 |
 | ``not_started → learned`` | ``assess`` | **诊断判定已有基础**（跳过学习） |
 | ``in_progress → learned`` | ``complete`` | 学完并验证 |
-| ``learned → in_progress`` | ``review`` | 复习（Topic 50 会用它排复习） |
+| ``learned → in_progress`` | ``review`` | **复习没通过** ✓✓（Day 52 的复习调度
+用这条边 ✓✓——**复习是提取练习** ✓✓，**记不住就退回学习中** ✓✓） |
 
 刻意**不允许** ``in_progress → not_started``：放弃一次学习只是不再推进它，
 状态停在「学习中」即可；回退会让「学过没有」变得不可判定。
@@ -299,6 +301,12 @@ class PointProgress:
     def review(self, *, at: float, reason: str) -> PointProgress:
         """复习：已学会 → 学习中。
 
+        **这是「复习没通过」的动作** ✓✓——**提取练习比重读有效** ✓✓（Roediger &
+        Karpicke ✓✓），**所以复习是「说出它」** ✓✓，**记不住就退回学习中** ✓✓。
+
+        **来源是 ``reviewed``** ✓✓——**迁移历史要读得出「这是复习没通过」** ✓✓
+        （**混用来源会让历史读不出发生了什么** ✓✓）✓✓。
+
         Args:
             at: 发生时刻（epoch 秒）。
             reason: 复习理由。
@@ -312,7 +320,7 @@ class PointProgress:
         return self._transition(
             "in_progress",
             expected_source="learned",
-            source_kind="learned",
+            source_kind="reviewed",
             at=at,
             reason=reason,
             detail="只有已学会的知识点才能复习；没学过的请用开始学习",
