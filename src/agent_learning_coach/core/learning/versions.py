@@ -349,24 +349,34 @@ class PlanChange:
     def summary(self) -> str:
         """一句话说清这次变更 ✓✓——**决策可解释性** ✓✓。
 
+        **说清的是「内容变了没有」** ✓✓——**不只是排程** ✓✓（ADR-0025 §5 ✓✓：
+        **差异只比排程** ✓✓，**但理由变了也是内容变了** ✓✓——ADR-0053 ✓✓）。
+        **所以排程没动、只改了理由时，这里说的是「改了理由」** ✓✓，**不是「内容没
+        变」** ✓✓——**那句话说错了** ✗✗ ✓✓。
+
         Returns:
             描述 ✓✓。
         """
         parts = [f"第 {self.version.number} 版"]
         if self.previous is None:
             parts.append("这是这一条计划线的第一版")
-        elif self.version.delta is not None and not self.version.delta.is_empty:
-            delta = self.version.delta
-            if delta.added:
-                added = "、".join(str(item) for item in delta.added)
-                parts.append(f"新增 {len(delta.added)} 个知识点（{added}）")
-            if delta.removed:
-                removed = "、".join(str(item) for item in delta.removed)
-                parts.append(f"移除 {len(delta.removed)} 个知识点（{removed}）")
-            if delta.changed:
-                parts.append(f"{len(delta.changed)} 个知识点改了排期或估时")
         else:
-            parts.append("内容没变")
+            delta = self.version.delta
+            if delta is not None and not delta.is_empty:
+                if delta.added:
+                    added = "、".join(str(item) for item in delta.added)
+                    parts.append(f"新增 {len(delta.added)} 个知识点（{added}）")
+                if delta.removed:
+                    removed = "、".join(str(item) for item in delta.removed)
+                    parts.append(f"移除 {len(delta.removed)} 个知识点（{removed}）")
+                if delta.changed:
+                    parts.append(f"{len(delta.changed)} 个知识点改了排期或估时")
+            else:
+                reasons = _changed_reasons(self.previous.plan, self.version.plan)
+                if reasons:
+                    parts.append(f"改了 {len(reasons)} 个单元的理由")
+                else:
+                    parts.append("内容没变")
         parts.append(f"因为：{self.version.reason}")
         return "；".join(parts)
 
@@ -582,6 +592,27 @@ def _delta(previous: LearningPlan, current: LearningPlan) -> PlanDelta:
         if point_id in old_units and _placement(old_units[point_id]) != _placement(unit)
     )
     return PlanDelta(added=added, removed=removed, changed=changed)
+
+
+def _changed_reasons(previous: LearningPlan, current: LearningPlan) -> tuple[KnowledgePointId, ...]:
+    """两版计划之间**理由变了**的知识点 ✓✓。
+
+    **差异只比排程** ✓✓（ADR-0025 §5 ✓✓），**但理由变了也是内容变了** ✓✓
+    （ADR-0053 ✓✓）——**摘要要照实说** ✓✓。
+
+    Args:
+        previous: 上一版计划 ✓✓。
+        current: 当前版计划 ✓✓。
+
+    Returns:
+        理由变了的知识点 ✓✓——**按当前版的顺序** ✓✓ ✓✓。
+    """
+    old_reasons = {unit.point_id: unit.reason for unit in previous.units}
+    return tuple(
+        unit.point_id
+        for unit in current.units
+        if unit.point_id in old_reasons and old_reasons[unit.point_id] != unit.reason
+    )
 
 
 def _placement(unit: LearningUnit) -> tuple[int | None, int]:

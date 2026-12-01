@@ -43,6 +43,7 @@ from agent_learning_coach.core.learning.remediation import (
     PrerequisiteGap,
     analyze_prerequisites,
 )
+from agent_learning_coach.core.learning.versions import plan_change_history
 
 
 def _point(point_id: str, title: str) -> KnowledgePoint:
@@ -125,6 +126,29 @@ def _progress() -> LearningProgress:
     return LearningProgress(learner_id=LearnerId("learner-1"), course_id=CourseId("course-1"))
 
 
+def _stale_plan() -> LearningPlan:
+    """构造一份**比目标旧**的计划 ✓✓——**目标要的点它没有** ✓✓。
+
+    **为什么要有它** ✓✓：**「插入补习单元」只在计划落后时才有意义** ✓✓——**范围
+    内的点本来就在计划里** ✓✓（**计划范围含前置闭包** ✓✓，ADR-0024 ✓✓），**真正
+    缺的是「计划生成之后目标又要求了新东西」** ✓✓ ✓✓。
+
+    Returns:
+        一份只含 k4 的旧计划 ✓✓。
+    """
+    narrow_goal = LearningGoal(
+        id=GoalId("goal-1"),
+        learner_id=LearnerId("learner-1"),
+        course_id=CourseId("course-1"),
+        statement="只会拆模块",
+        outcomes=("能拆模块",),
+        requirements=(CapabilityRequirement(point_id=KnowledgePointId("k4"), outcome="能拆模块"),),
+        daily_effort=DailyEffort(minutes_per_day=60),
+        time_window=TimeWindow(start=date(2026, 11, 1), end=date(2026, 11, 10)),
+    )
+    return generate_plan(narrow_goal, _structure(), _progress())
+
+
 def _gap(point_id: str, impact: int = 0) -> PrerequisiteGap:
     """构造一个前置不足 ✓✓。
 
@@ -150,31 +174,31 @@ def _gap(point_id: str, impact: int = 0) -> PrerequisiteGap:
 
 def test_a_gap_that_is_missing_from_the_plan_gets_inserted() -> None:
     """**不在计划里的缺口要插进去** ✓✓——**这是「任务插入」** ✓✓ ✓✓。"""
-    plan = generate_plan(_goal(), _structure(), _progress())
+    plan = _stale_plan()
 
     adaptation = AdaptationPolicy().decide(
         plan,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
     )
 
-    assert adaptation.inserted == (KnowledgePointId("k5"),)
+    assert adaptation.inserted == (KnowledgePointId("k1"),)
     assert adaptation.changed is True
-    assert adaptation.plan.unit_for(KnowledgePointId("k5")) is not None
+    assert adaptation.plan.unit_for(KnowledgePointId("k1")) is not None
 
 
 def test_the_inserted_task_carries_the_remediation_reason() -> None:
     """**插入的任务要写清为什么** ✓✓——**「为什么先学它」要能回答** ✓✓ ✓✓。"""
-    plan = generate_plan(_goal(), _structure(), _progress())
+    plan = _stale_plan()
 
     adaptation = AdaptationPolicy().decide(
         plan,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
     )
-    unit = adaptation.plan.unit_for(KnowledgePointId("k5"))
+    unit = adaptation.plan.unit_for(KnowledgePointId("k1"))
 
     assert unit is not None
     assert "前置不足" in unit.reason
@@ -201,15 +225,15 @@ def test_a_gap_that_is_already_in_the_plan_only_updates_the_reason() -> None:
 
 def test_the_inserted_task_only_depends_on_the_plan() -> None:
     """**插入的任务只依赖计划内的前置** ✓✓（ADR-0024 ✓✓）✓✓。"""
-    plan = generate_plan(_goal(), _structure(), _progress())
+    plan = _stale_plan()
 
     adaptation = AdaptationPolicy().decide(
         plan,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
     )
-    unit = adaptation.plan.unit_for(KnowledgePointId("k5"))
+    unit = adaptation.plan.unit_for(KnowledgePointId("k1"))
 
     assert unit is not None
     assert unit.depends_on == ()
@@ -269,30 +293,26 @@ def test_the_reordered_plan_is_rescheduled() -> None:
 
 def test_the_reason_says_what_changed() -> None:
     """**「为什么这么调」要能回答** ✓✓ ✓✓。"""
-    plan = generate_plan(_goal(), _structure(), _progress())
-
     adaptation = AdaptationPolicy().decide(
-        plan,
+        _stale_plan(),
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
-        priority={KnowledgePointId("k4"): 0.9},
+        gaps=(_gap("k1"),),
+        priority={KnowledgePointId("k3"): 0.9, KnowledgePointId("k4"): 0.1},
     )
 
     assert "插入" in adaptation.reason
-    assert "k5" in adaptation.reason
+    assert "k1" in adaptation.reason
     assert "换了位置" in adaptation.reason
 
 
 def test_the_adaptation_describes_itself() -> None:
     """**一句话说清** ✓✓。"""
-    plan = generate_plan(_goal(), _structure(), _progress())
-
     adaptation = AdaptationPolicy().decide(
-        plan,
+        _stale_plan(),
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
     )
 
     assert "插入" in adaptation.describe()
@@ -355,7 +375,6 @@ def test_the_adapted_plan_becomes_a_new_version() -> None:
 
     **理由与差异都在版本里** ✓✓（ADR-0025 ✓✓）✓✓。
     """
-    plan = generate_plan(_goal(), _structure(), _progress())
     first = start_plan(
         _goal(),
         _structure(),
@@ -365,12 +384,13 @@ def test_the_adapted_plan_becomes_a_new_version() -> None:
         reason="开始学",
         at=100.0,
     )
+    plan = generate_plan(_goal(), _structure(), _progress())
 
     adaptation = AdaptationPolicy().decide(
         plan,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
     )
     second = revise_plan(
         (first,),
@@ -386,7 +406,11 @@ def test_the_adapted_plan_becomes_a_new_version() -> None:
     assert second.number == 2
     assert second.reason == adaptation.reason
     assert second.delta is not None
-    assert KnowledgePointId("k5") in second.delta.added
+    # **差异只比排程** ✓✓（ADR-0025 §5 ✓✓）——**只改了理由，差异就是空的** ✓✓
+    assert second.delta.is_empty is True
+    # **但摘说要照实说「改了理由」** ✓✓——**说「内容没变」是假话** ✗✗ ✓✓
+    history = plan_change_history((first, second))
+    assert "理由" in history[-1].summary()
 
 
 def test_the_version_delta_records_the_reorder() -> None:
@@ -442,10 +466,11 @@ def test_the_gap_analysis_feeds_the_adaptation() -> None:
     )
 
     assert adaptation.changed is True
-    assert adaptation.inserted == (KnowledgePointId("k5"),)
     unit = adaptation.plan.unit_for(KnowledgePointId("k1"))
     assert unit is not None
     assert "前置不足" in unit.reason
+    # **范围外的缺口不采纳，但要说出来** ✓✓——**静默丢掉就是「假装没问题」** ✗✗ ✓✓
+    assert adaptation.out_of_scope_gaps == (KnowledgePointId("k5"),)
 
 
 def test_an_unknown_point_in_the_gaps_is_rejected() -> None:
@@ -620,7 +645,7 @@ def test_the_decision_carries_the_triggers_and_the_confirmation() -> None:
         plan,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
         due_reviews=(KnowledgePointId("k1"),),
         goal_points_changed=True,
     )

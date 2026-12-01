@@ -1644,6 +1644,37 @@ issues = check_adaptation_explanation(explanation, adaptation, previous_plan)
 
 详见 [ADR-0058](../architecture/decisions/0058-explainability.md)。
 
+## 4.32 端到端验证与自适应用例（Day 56 · ADR-0059）
+
+**闭环第一次整条跑通** ✓✓——**诊断 → 计划 → 学习 → 练习 → 评估 → 适应 → 新版本**
+✓✓（**真的仓储、真的领域规则、真的应用层服务** ✓✓，**没有一个 mock** ✓✓）✓✓。
+
+**应用层的自适应用例** ✓✓：
+
+```python
+from agent_learning_coach.core.application import AdaptationService
+
+outcome = await service.adapt(goal_id, at=..., reason="按新证据调整")
+outcome.written  # **内容变了才写版本** ✓✓
+outcome.version  # **新版本** ✓✓
+outcome.explanation  # **解释** ✓✓（Day 55 ✓✓）
+outcome.needs_confirmation  # **要人点头** ✓✓（Day 54 ✓✓）
+```
+
+**确认边界在这里兑现** ✓✓——**`confirmed=False` 时不动版本** ✓✓，**`confirmed=True`
+才写** ✓✓ ✓✓。
+
+**四个核心流程问题** ✓✓（**都是「每段都对、拼起来错」的类型** ✓✓）✓✓：
+
+| 问题 | 修法 |
+| ---- | ---- |
+| **范围外的缺口混进计划** ✗✗ | **`goal_scope` 抽成一处** ✓✓，**策略只采纳范围内的** ✓✓，**范围外的报告出来** ✓✓ |
+| **插入的单元排在后继之后** ✗✗ | **按依赖找插入位置** ✓✓ + **依赖重新对齐** ✓✓ |
+| **改理由覆盖掉「目标要求掌握」** ✗✗ | **理由是「加」不是「换」** ✓✓，**重复适应不重复加** ✓✓ |
+| **版本摘要把「只改理由」说成「内容没变」** ✗✗ | **摘要额外看理由** ✓✓ ✓✓ |
+
+详见 [ADR-0059](../architecture/decisions/0059-e2e-validation.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

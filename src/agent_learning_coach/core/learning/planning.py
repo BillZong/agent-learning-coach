@@ -333,6 +333,39 @@ class LearningPlan:
         return tuple(unit for unit in self.units if outcome in unit.outcomes)
 
 
+def goal_scope(
+    goal: LearningGoal,
+    structure: KnowledgeStructure,
+) -> tuple[KnowledgePointId, ...]:
+    """**目标够得着的知识点** ✓✓——**目标要求的点 ∪ 它们的前置闭包** ✓✓。
+
+    **这是计划范围的「上界」** ✓✓（ADR-0024 ✓✓）：**再减去已经学会的点，就是计划
+    范围** ✓✓——**减去那一步由 ``generate_plan`` 做** ✓✓（**它还要排期** ✓✓）✓✓。
+
+    **为什么单独抽出来** ✓✓：**计划范围这个事实只能有一处** ✓✓（ADR-0015 ✓✓）——
+    **排计划用它** ✓✓、**判断某个点该不该进计划也用它** ✓✓（**自适应插入补习单元时
+    用** ✓✓——**范围外的点不能靠自适应混进计划** ✓✓）✓✓ ✓✓。
+
+    Args:
+        goal: 学习目标 ✓✓。
+        structure: 知识结构 ✓✓。
+
+    Returns:
+        目标够得着的知识点 ✓✓——**按结构的学习顺序** ✓✓，**并列按声明顺序** ✓✓。
+
+    Raises:
+        DomainError: 目标要求的知识点不在知识结构中 ✓✓。
+    """
+    goal_points = tuple(dict.fromkeys(goal.knowledge_point_ids))
+    for point_id in goal_points:
+        structure.point(point_id)
+    scope: set[KnowledgePointId] = set()
+    for point_id in goal_points:
+        scope.add(point_id)
+        scope.update(prerequisite.id for prerequisite in structure.prerequisite_closure(point_id))
+    return tuple(point.id for point in structure.order() if point.id in scope)
+
+
 def generate_plan(
     goal: LearningGoal,
     structure: KnowledgeStructure,
@@ -387,17 +420,8 @@ def generate_plan(
 
     effort = estimator if estimator is not None else UniformEffort()
 
-    goal_points = tuple(dict.fromkeys(goal.knowledge_point_ids))
-    for point_id in goal_points:
-        structure.point(point_id)
-
-    scope: set[KnowledgePointId] = set()
-    for point_id in goal_points:
-        scope.add(point_id)
-        scope.update(prerequisite.id for prerequisite in structure.prerequisite_closure(point_id))
-
     learned = set(progress.learned_points())
-    scope_ids = [point_id for point_id in scope if point_id not in learned]
+    scope_ids = [point_id for point_id in goal_scope(goal, structure) if point_id not in learned]
     planned_points = (
         order_by_priority(structure, scope_ids, priority=priority)
         if priority
@@ -647,4 +671,5 @@ __all__ = [
     "PlanOverload",
     "UniformEffort",
     "generate_plan",
+    "goal_scope",
 ]

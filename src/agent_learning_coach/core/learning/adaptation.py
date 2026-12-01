@@ -39,6 +39,7 @@ from agent_learning_coach.core.learning.planning import (
     LearningGoal,
     LearningPlan,
     LearningUnit,
+    goal_scope,
     overload_report,
     schedule_units,
 )
@@ -211,6 +212,12 @@ class Adaptation:
     triggers: tuple[AdaptationTrigger, ...] = ()
     """**是什么触发了这次调整** ✓✓——**事实** ✓✓（**没有一个靠阈值** ✓✓）✓✓。"""
 
+    out_of_scope_gaps: tuple[KnowledgePointId, ...] = ()
+    """**因为不在目标范围里而没被采纳的缺口** ✓✓。
+
+    **报告出来，不静默丢掉** ✓✓——**调用方有权知道「我给你的缺口没被用」** ✓✓
+    （**静默丢掉就是「假装没问题」** ✗✗）✓✓。"""
+
     needs_confirmation: bool = False
     """**这次调整要不要人点头** ✓✓——**动了「承诺」就要** ✓✓ ✓✓。"""
 
@@ -296,30 +303,53 @@ class AdaptationPolicy:
         inserted: list[KnowledgePointId] = []
         updated: list[KnowledgePointId] = []
 
-        if self.insert_remediation and gaps:
-            for unit in remedial_tasks(gaps, structure, goal=goal, estimator=estimator):
+        # **只看目标范围内的缺口** ✓✓——**计划是给这个目标用的** ✓✓（ADR-0024 §3
+        # ✓✓：**范围由「目标 + 进度」决定，不由诊断决定** ✓✓）。**范围外的点跟这个
+        # 目标没关系** ✓✓——**把它塞进计划就是让学习者白学** ✗✗ ✓✓。
+        for gap in gaps:
+            # **结构里没有的点做不出任务** ✓✓——**构造期就拒绝** ✓✓，**不静默丢掉**
+            # ✓✓（**静默丢掉就是「假装没问题」** ✗✗）✓✓。
+            structure.point(gap.point_id)
+        in_scope = set(goal_scope(goal, structure))
+        relevant_gaps = tuple(gap for gap in gaps if gap.point_id in in_scope)
+        out_of_scope = tuple(gap.point_id for gap in gaps if gap.point_id not in in_scope)
+
+        if self.insert_remediation and relevant_gaps:
+            for unit in remedial_tasks(
+                relevant_gaps,
+                structure,
+                goal=goal,
+                estimator=estimator,
+            ):
                 if unit.point_id in existing:
-                    units[units.index(existing[unit.point_id])] = replace(
-                        existing[unit.point_id],
-                        reason=unit.reason,
-                    )
-                    updated.append(unit.point_id)
+                    # **理由是「加」不是「换」** ✓✓——**原来那句说的是「为什么它在
+                    # 计划里」** ✓✓（**「目标要求掌握它」** ✓✓），**缺口理由说的是
+                    # 「为什么急」** ✓✓——**换掉就把前者弄丢了** ✗✗ ✓✓。
+                    # **重复适应不重复加** ✓✓——**理由无限增长也是坏** ✗✗ ✓✓。
+                    merged = _merge_reason(existing[unit.point_id].reason, unit.reason)
+                    if merged != existing[unit.point_id].reason:
+                        units[units.index(existing[unit.point_id])] = replace(
+                            existing[unit.point_id],
+                            reason=merged,
+                        )
+                        updated.append(unit.point_id)
                     continue
                 # **只留计划内的前置** ✓✓——**计划里的依赖必须是计划内的点** ✓✓
                 # （ADR-0024 ✓✓：**已经学会的前置不构成计划内的依赖** ✓✓）✓✓
                 in_plan = {item.point_id for item in units} | {unit.point_id}
-                units.append(
-                    replace(
-                        unit,
-                        depends_on=tuple(
-                            prerequisite
-                            for prerequisite in unit.depends_on
-                            if prerequisite in in_plan
-                        ),
+                pruned = replace(
+                    unit,
+                    depends_on=tuple(
+                        prerequisite for prerequisite in unit.depends_on if prerequisite in in_plan
                     ),
                 )
+                units.insert(_insert_position(units, structure, unit.point_id), pruned)
                 inserted.append(unit.point_id)
                 existing[unit.point_id] = unit
+
+        # **依赖重新对齐** ✓✓——**插进来的前置变成了计划内的新依赖** ✓✓（**原来
+        # 的单元现在多了个前置** ✓✓，**它们的 ``depends_on`` 要跟上** ✓✓）。
+        units = _with_dependencies(units, structure)
 
         if self.reorder_by_priority and priority:
             scope = tuple(unit.point_id for unit in units)
@@ -340,7 +370,11 @@ class AdaptationPolicy:
             reordered = ()
 
         if not inserted and not reordered and not updated:
-            return Adaptation(plan=plan, reason="无需调整：没有新的前置不足，顺序也没变")
+            return Adaptation(
+                plan=plan,
+                reason="无需调整：没有新的前置不足，顺序也没变",
+                out_of_scope_gaps=out_of_scope,
+            )
 
         days, scheduled = schedule_units(units, goal)
         overload = overload_report(
@@ -358,7 +392,7 @@ class AdaptationPolicy:
         )
         reason = _reason(inserted, reordered, updated)
         triggers = adaptation_triggers(
-            gaps=gaps,
+            gaps=relevant_gaps,
             learned_now=learned_now,
             learned_before=learned_before,
             due_reviews=due_reviews,
@@ -379,7 +413,92 @@ class AdaptationPolicy:
             triggers=triggers,
             needs_confirmation=confirm,
             confirmation_reason=confirm_reason,
+            out_of_scope_gaps=out_of_scope,
         )
+
+
+def _merge_reason(current: str, addition: str) -> str:
+    """**把缺口理由加到原理由后面** ✓✓——**不覆盖，也不重复** ✓✓。
+
+    **为什么要加而不是换** ✓✓：**原理由回答「为什么它在计划里」** ✓✓（**「目标要求
+    掌握它以支撑：…」** ✓✓），**缺口理由回答「为什么现在急」** ✓✓（**「前置不足：
+    还没开始学；卡住 …」** ✓✓）——**两件事都该留** ✓✓ ✓✓。
+
+    **为什么不重复加** ✓✓：**适应可能跑很多次** ✓✓，**理由无限增长也是坏** ✗✗
+    ✓✓——**同样的理由加一次就够** ✓✓ ✓✓。
+
+    Args:
+        current: 现在的理由 ✓✓。
+        addition: 要加的理由 ✓✓。
+
+    Returns:
+        合并后的理由 ✓✓ ✓✓。
+    """
+    if not addition or addition in current:
+        return current
+    if not current:
+        return addition
+    return f"{current}；{addition}"
+
+
+def _insert_position(
+    units: list[LearningUnit],
+    structure: KnowledgeStructure,
+    point_id: KnowledgePointId,
+) -> int:
+    """新单元该插在哪个位置 ✓✓——**它的依赖在前、它的后继在后** ✓✓。
+
+    **前置永远在前是硬约束** ✓✓（ADR-0016 ✓✓）——**插到末尾就会让学习者先学后
+    置** ✗✗ ✓✓。
+
+    Args:
+        units: 现有单元 ✓✓（**按学习顺序** ✓✓）。
+        structure: 知识结构 ✓✓。
+        point_id: 新单元的知识点 ✓✓。
+
+    Returns:
+        插入位置（列表下标） ✓✓ ✓✓。
+    """
+    successors = {item.id for item in structure.dependent_closure(point_id)}
+    for index, unit in enumerate(units):
+        if unit.point_id in successors:
+            return index
+    prerequisites = {item.id for item in structure.prerequisite_closure(point_id)}
+    position = 0
+    for index, unit in enumerate(units):
+        if unit.point_id in prerequisites:
+            position = index + 1
+    return position
+
+
+def _with_dependencies(
+    units: list[LearningUnit],
+    structure: KnowledgeStructure,
+) -> list[LearningUnit]:
+    """按**计划内的前置**重新对齐每个单元的依赖 ✓✓。
+
+    **为什么每次调整都要重算** ✓✓：**插入一个前置单元** ✓✓——**原来的单元现在多了
+    一个前置** ✓✓，**它的 ``depends_on`` 不跟上，计划就在说谎** ✗✗ ✓✓。
+
+    Args:
+        units: 单元列表 ✓✓。
+        structure: 知识结构 ✓✓。
+
+    Returns:
+        依赖对齐后的单元列表 ✓✓——**顺序不变** ✓✓ ✓✓。
+    """
+    in_plan = {unit.point_id for unit in units}
+    return [
+        replace(
+            unit,
+            depends_on=tuple(
+                prerequisite.id
+                for prerequisite in structure.prerequisites_of(unit.point_id)
+                if prerequisite.id in in_plan
+            ),
+        )
+        for unit in units
+    ]
 
 
 def _reason(

@@ -159,18 +159,45 @@ def _gap(point_id: str) -> PrerequisiteGap:
     )
 
 
+def _stale_plan() -> LearningPlan:
+    """构造一份**比目标旧**的计划 ✓✓——**目标要的点它没有** ✓✓。
+
+    **为什么要有它** ✓✓：**范围外的点不进计划** ✓✓（ADR-0024 ✓✓），**真正缺的
+    是「计划生成之后目标又要求了新东西」** ✓✓ ✓✓。
+
+    Returns:
+        一份只含 k4 的旧计划 ✓✓。
+    """
+    narrow_goal = LearningGoal(
+        id=GoalId("goal-1"),
+        learner_id=LearnerId("learner-1"),
+        course_id=CourseId("course-1"),
+        statement="只会拆模块",
+        outcomes=("能拆模块",),
+        requirements=(
+            CapabilityRequirement(
+                point_id=KnowledgePointId("k4"),
+                outcome="能拆模块",
+            ),
+        ),
+        daily_effort=DailyEffort(minutes_per_day=60),
+        time_window=TimeWindow(start=date(2026, 11, 1), end=date(2026, 11, 10)),
+    )
+    return generate_plan(narrow_goal, _structure(), _progress())
+
+
 def _adaptation() -> tuple[LearningPlan, Adaptation]:
-    """跑一次自适应——**插入了 k5** ✓✓。
+    """跑一次自适应——**插入了 k1** ✓✓。
 
     Returns:
         (调整前的计划, 自适应结果) ✓✓。
     """
-    plan = generate_plan(_goal(), _structure(), _progress())
+    plan = _stale_plan()
     adaptation = AdaptationPolicy().decide(
         plan,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
+        gaps=(_gap("k1"),),
     )
     return plan, adaptation
 
@@ -246,7 +273,7 @@ def test_the_adaptation_explanation_lists_the_inserted_units() -> None:
 
     kinds = {claim.kind for claim in explanation.claims}
     assert "inserted" in kinds
-    assert any(claim.point_id == KnowledgePointId("k5") for claim in explanation.claims)
+    assert any(claim.point_id == KnowledgePointId("k1") for claim in explanation.claims)
 
 
 def test_the_adaptation_explanation_says_the_before_and_after_difference() -> None:
@@ -265,8 +292,8 @@ def test_the_adaptation_explanation_carries_the_triggers_as_the_basis() -> None:
         previous,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
-        due_reviews=(KnowledgePointId("k1"),),
+        gaps=(_gap("k1"),),
+        due_reviews=(KnowledgePointId("k4"),),
     )
 
     explanation = explain_adaptation(adaptation)
@@ -421,8 +448,8 @@ def test_a_different_decision_gives_a_different_fingerprint() -> None:
         previous,
         _structure(),
         _goal(),
-        gaps=(_gap("k5"),),
-        due_reviews=(KnowledgePointId("k1"),),
+        gaps=(_gap("k1"),),
+        due_reviews=(KnowledgePointId("k4"),),
     )
 
     first = explain_adaptation(adaptation, previous)
