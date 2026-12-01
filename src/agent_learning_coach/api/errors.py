@@ -1,0 +1,242 @@
+"""API 层的错误处理：**把领域与应用层的错误翻译成统一的响应体**。
+
+**为什么要有统一错误响应** ✓✓：**前端不该为每类错误写一套解析** ✓✓——**五种错误
+五种形状，客户端就得写五段解析** ✗✗；**一个形状，客户端只写一段** ✓✓ ✓✓。
+
+**错误体长什么样** ✓✓：
+
+```json
+{
+  "error": {
+    "code": "not_found",
+    "message": "目标 g1 不存在",
+    "detail": {"goal_id": "g1"}
+  }
+}
+```
+
+**三个字段各有分工** ✓✓：
+
+| 字段 | 给谁看 | 是什么 |
+| ---- | ------ | ------ |
+| ``code`` | **程序** ✓✓ | 稳定的机器可读标识 ✓✓——**前端按它分支** ✓✓ |
+| ``message`` | **人** ✓✓ | 一句话说明 ✓✓——**保留原始错误的事实** ✓✓（ADR-0022 ✓✓） |
+| ``detail`` | **排查的人** ✓✓ | 可选的结构化补充 ✓✓——**原始事实在这里** ✓✓ |
+
+**ADR-0022 的三层在这里也成立** ✓✓：**原始错误不被压缩掉** ✓✓——**领域层抛什么，
+``message`` 就是什么** ✓✓，**不重新措辞** ✓✓；**``code`` 是归一化后的稳定字段**
+✓✓；**``detail`` 是可选的第三层** ✓✓ ✓✓。
+
+**状态码的对应** ✓✓：
+
+| 异常 | 状态码 | 语义 |
+| ---- | ------ | ---- |
+| ``RequestValidationError`` | 422 | 请求体不合法 ✓✓ |
+| ``DomainError`` | 422 | **内容违反领域规则** ✓✓——**请求本身合法，事实不合法** ✓✓ |
+| ``NotFoundError`` | 404 | 引用的记录不存在 ✓✓ |
+| ``WorkflowError`` | 409 | **用例执行失败** ✓✓——**状态冲突** ✓✓ |
+| ``ConflictError`` | 409 | **乐观锁冲突** ✓✓——**别人先改了** ✓✓ |
+| 其它 | 500 | 服务端问题 ✓✓ |
+
+**为什么领域错误是 422 而不是 400** ✓✓：**400 是「请求语法错了」** ✓✓，
+**422 是「请求语法对，但内容不合法」** ✓✓——**「目标的时间范围结束早于开始」就是
+后者** ✓✓ ✓✓。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from agent_learning_coach.core.application.workflow import NotFoundError, WorkflowError
+from agent_learning_coach.core.learning.domain import DomainError
+from agent_learning_coach.core.storage.errors import ConflictError
+
+VALIDATION_ERROR = "validation_error"
+"""请求体不合法 ✓✓。"""
+
+DOMAIN_ERROR = "domain_error"
+"""内容违反领域规则 ✓✓。"""
+
+NOT_FOUND = "not_found"
+"""引用的记录不存在 ✓✓。"""
+
+WORKFLOW_ERROR = "workflow_error"
+"""用例执行失败 ✓✓。"""
+
+CONFLICT = "conflict"
+"""乐观锁冲突 ✓✓。"""
+
+INTERNAL_ERROR = "internal_error"
+"""服务端问题 ✓✓。"""
+
+
+def _error_body(
+    code: str,
+    message: str,
+    detail: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """构造统一错误体 ✓✓。
+
+    Args:
+        code: 机器可读标识 ✓✓。
+        message: 一句话说明 ✓✓——**原始错误的事实** ✓✓。
+        detail: 可选的结构化补充 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    body: dict[str, Any] = {"code": code, "message": message}
+    if detail is not None:
+        body["detail"] = detail
+    return {"error": body}
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    """装上统一错误处理器 ✓✓。
+
+    **每类错误一个处理器** ✓✓——**不用 ``except`` 在每个路由里包** ✓✓：
+    **路由只管成功路径** ✓✓，**错误一律在这里翻译** ✓✓ ✓✓。
+
+    Args:
+        app: FastAPI 应用 ✓✓。
+    """
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """请求体不合法 ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 校验异常 ✓✓。
+
+        Returns:
+            422 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=422,
+            content=_error_body(
+                VALIDATION_ERROR,
+                "请求体不合法",
+                {"errors": _jsonable(exc.errors())},
+            ),
+        )
+
+    @app.exception_handler(DomainError)
+    async def _domain(request: Request, exc: DomainError) -> JSONResponse:
+        """内容违反领域规则 ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 领域异常 ✓✓。
+
+        Returns:
+            422 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=422,
+            content=_error_body(DOMAIN_ERROR, str(exc)),
+        )
+
+    @app.exception_handler(NotFoundError)
+    async def _not_found(request: Request, exc: NotFoundError) -> JSONResponse:
+        """引用的记录不存在 ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 应用异常 ✓✓。
+
+        Returns:
+            404 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=404,
+            content=_error_body(NOT_FOUND, str(exc)),
+        )
+
+    @app.exception_handler(WorkflowError)
+    async def _workflow(request: Request, exc: WorkflowError) -> JSONResponse:
+        """用例执行失败 ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 应用异常 ✓✓。
+
+        Returns:
+            409 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=409,
+            content=_error_body(WORKFLOW_ERROR, str(exc)),
+        )
+
+    @app.exception_handler(ConflictError)
+    async def _conflict(request: Request, exc: ConflictError) -> JSONResponse:
+        """乐观锁冲突 ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 存储异常 ✓✓。
+
+        Returns:
+            409 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=409,
+            content=_error_body(CONFLICT, str(exc)),
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        """框架自己抛的 HTTP 错误 ✓✓——**也用同一个形状** ✓✓。
+
+        **不这么做的话，404 路由不存在会返回另一种形状** ✗✗——**客户端又要写
+        第二段解析** ✗✗ ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: HTTP 异常 ✓✓。
+
+        Returns:
+            对应状态的响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_error_body("http_error", str(exc.detail)),
+        )
+
+
+def _jsonable(value: Any) -> Any:
+    """把异常里的内容变成可 JSON 序列化的形状 ✓✓。
+
+    **pydantic 的错误里可能带非 JSON 的对象** ✓✓（**比如 ``ValueError`` 实例**
+    ✓✓）——**直接塞进响应会崩** ✗✗ ✓✓。
+
+    Args:
+        value: 原始内容 ✓✓。
+
+    Returns:
+        可序列化的内容 ✓✓。
+    """
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+__all__ = [
+    "CONFLICT",
+    "DOMAIN_ERROR",
+    "INTERNAL_ERROR",
+    "NOT_FOUND",
+    "VALIDATION_ERROR",
+    "WORKFLOW_ERROR",
+    "install_error_handlers",
+]

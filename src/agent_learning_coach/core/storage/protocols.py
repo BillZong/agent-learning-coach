@@ -42,6 +42,7 @@ from agent_learning_coach.core.learning.domain import (
     DiagnosisId,
     GoalId,
     KnowledgePointId,
+    Learner,
     LearnerId,
 )
 from agent_learning_coach.core.learning.evidence import AssessmentEvidence
@@ -137,6 +138,41 @@ class GoalRepository(Protocol):
 
         Returns:
             记录元组，按 id 升序。
+        """
+        ...
+
+
+@runtime_checkable
+class LearnerRepository(Protocol):
+    """学习者的仓储。
+
+    **它是补上的** ✓✓：``learners`` 表与 ``codecs.learner_*`` 早就存在 ✓✓，
+    **但没有端口** ✗✗——因此学习者无处可存 ✗✗。API 层要能登记学习者 ✓✓，
+    这条端口是它的前提 ✓✓。
+    """
+
+    async def load(self, learner_id: LearnerId) -> Stored[Learner] | None:
+        """按 id 读取学习者。
+
+        Args:
+            learner_id: 学习者标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[Learner]) -> Stored[Learner]:
+        """写入学习者（新建或整体替换）。
+
+        Args:
+            record: 待写入的记录；``revision`` 为 ``0`` 表示新建。
+
+        Returns:
+            写入后的记录（``revision`` 已加一）。
+
+        Raises:
+            ConflictError: 版本冲突。
         """
         ...
 
@@ -765,6 +801,7 @@ __all__ = [
     "DiagnosticExerciseRepository",
     "ExerciseRepository",
     "GoalRepository",
+    "LearnerRepository",
     "PlanVersionRepository",
     "ProgressRepository",
     "Stored",

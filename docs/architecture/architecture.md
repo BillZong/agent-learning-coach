@@ -42,6 +42,23 @@ Agent Learning Coach 是一个面向成年学习者的 AI 学习教练，旨在�
 - 进行请求参数校验。
 - 处理 API 层面的异常。
 
+**实现**：`src/agent_learning_coach/api/`（ADR-0060）。**框架是 FastAPI** ✓✓。
+
+**这一层是薄翻译层** ✓✓——**它只做「HTTP ↔ 应用层用例」的翻译** ✓✓：
+
+| 模块 | 职责 |
+| ---- | ---- |
+| `api/app.py` | 把路由、错误处理与依赖装成应用 ✓✓ |
+| `api/routers.py` | HTTP ↔ 用例的翻译 ✓✓——**路由里没有业务判断** ✓✓ |
+| `api/schemas.py` | 请求与响应的形状 ✓✓——**与领域模型分开** ✓✓ |
+| `api/errors.py` | 错误 → 统一响应体 ✓✓ |
+| `api/dependencies.py` | 仓储与应用服务的装配 ✓✓ |
+
+**依赖方向永远是「外向内」** ✓✓——`api → core` ✓✓，
+**`core` 不 import `api`，也不 import FastAPI** ✓✓（ADR-0001 原则 1、4 ✓✓）。
+
+**接口前缀带版本号** ✓✓：`/api/v1` ✓✓。
+
 ### 3.2 应用层（Application Layer）
 
 负责应用用例的组织、业务流程编排和模块协作。
@@ -456,7 +473,7 @@ LLM 主要承担理解、推理、生成和辅助评估等概率性任务；关�
 | 自动化测试 | pytest | 已确定 |
 | 代码检查与格式化 | Ruff | 已确定 |
 | 静态类型检查 | mypy | 已确定 |
-| API 框架 | TBD | 待确定 |
+| API 框架 | FastAPI | 已确定（ADR-0060） |
 | 关系型数据库 | PostgreSQL | 计划采用 |
 | 可观测性 | 内置 Trace / Metrics，OpenTelemetry 待接入 | 已确定（ADR-0014） |
 

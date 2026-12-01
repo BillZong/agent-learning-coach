@@ -57,6 +57,7 @@ from agent_learning_coach.core.learning.progress import LearningProgress, Learni
 from agent_learning_coach.core.learning.versions import (
     PlanVersion,
     current_plan_version,
+    plan_versions,
     revise_plan,
     start_plan,
 )
@@ -396,6 +397,37 @@ class LearningWorkflow:
             progress_written=True,
             plan_written=plan_written,
         )
+
+    async def current_plan(self, goal_id: GoalId) -> PlanVersion | None:
+        """目标当前的计划版本。
+
+        **「当前」由领域层判定** ✓✓——``current_plan_version`` 按 ADR-0025 的规则
+        选版本 ✓✓（**同一条计划线内按版本号** ✓✓，**跨线按开始时间** ✓✓），
+        **这里只负责把版本读出来交给它判** ✓✓ ✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+
+        Returns:
+            当前版本；还没有计划时为 ``None`` ✓✓。
+        """
+        versions = await self._plans.list_for_goal(goal_id)
+        return current_plan_version([record.value for record in versions], goal_id=goal_id)
+
+    async def plan_history(self, goal_id: GoalId) -> tuple[PlanVersion, ...]:
+        """目标的计划版本历史。
+
+        **跨计划线的统一视图** ✓✓——**排序规则在领域层** ✓✓（ADR-0025 §3 ✓✓：
+        **跨线按开始时间、同线内按版本号** ✓✓）✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+
+        Returns:
+            版本元组，按历史顺序 ✓✓。
+        """
+        versions = await self._plans.list_for_goal(goal_id)
+        return plan_versions([record.value for record in versions], goal_id=goal_id)
 
     async def current_unit(self, goal_id: GoalId) -> LearningUnit | None:
         """当前该学的单元——Phase 2 的 Tutor 从这里开始。

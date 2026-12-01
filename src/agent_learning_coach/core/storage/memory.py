@@ -29,6 +29,7 @@ from agent_learning_coach.core.learning.domain import (
     DiagnosisId,
     GoalId,
     KnowledgePointId,
+    Learner,
     LearnerId,
 )
 from agent_learning_coach.core.learning.evidence import AssessmentEvidence
@@ -393,6 +394,51 @@ class InMemoryPlanVersionRepository(_InMemoryRepository[PlanVersion]):
         return tuple(
             sorted(records, key=lambda record: (record.value.plan_id, record.value.number))
         )
+
+
+class InMemoryLearnerRepository(_InMemoryRepository[Learner]):
+    """学习者的内存仓储。
+
+    **它补上的是一条早就该有的路** ✓✓：``learners`` 表与编解码都在 ✓✓，
+    **唯独没有端口与实现** ✗✗——学习者因此无处可存 ✗✗ ✓✓。
+    """
+
+    def _key(self, value: Learner) -> str:
+        """主键是学习者 id。"""
+        return str(value.id)
+
+    def _encode(self, value: Learner) -> dict[str, Any]:
+        """编码成学习者负载。"""
+        return codecs.learner_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> Learner:
+        """解码成学习者。"""
+        return codecs.learner_from_dict(payload)
+
+    async def load(self, learner_id: LearnerId) -> Stored[Learner] | None:
+        """按 id 读取学习者。
+
+        Args:
+            learner_id: 学习者标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(str(learner_id))
+
+    async def save(self, record: Stored[Learner]) -> Stored[Learner]:
+        """写入学习者。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(self._key(record.value), record, ())
 
 
 class InMemoryCourseRepository(_InMemoryRepository[Course]):

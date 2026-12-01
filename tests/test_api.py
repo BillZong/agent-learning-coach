@@ -1,0 +1,712 @@
+"""**API 层的测试**（Day 57）。
+
+**它测什么** ✓✓——**不是「FastAPI 能不能跑」** ✓✓（**那是框架的事** ✗✗），
+**而是「HTTP 契约是不是我们说的那样」** ✓✓：
+
+| 测什么 | 为什么 |
+| ------ | ------ |
+| **成功路径的响应体** ✓✓ | **客户端按这个形状写代码** ✓✓ |
+| **统一错误响应** ✓✓ | **五种错误一个形状** ✓✓——**这是本主题的核心承诺** ✓✓ |
+| **状态码** ✓✓ | **404 / 409 / 422 各归各的** ✓✓ |
+| **领域规则没被 API 层改写** ✓✓ | **成环的知识结构仍然被拒** ✓✓ |
+
+**它不测什么** ✓✓——**领域规则有自己的测试** ✓✓（**``tests/test_learning_*``**
+✓✓），**这里不重复** ✓✓；**应用层编排也有自己的测试** ✓✓ ✓✓。
+
+**完全离线** ✓✓——``TestClient`` 在进程内跑 ✓✓，**不碰网络** ✓✓ ✓✓。
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agent_learning_coach.api.app import API_PREFIX, create_app, create_app_with
+from agent_learning_coach.api.dependencies import Repositories
+from agent_learning_coach.core.learning.goal import LearningGoal
+from agent_learning_coach.core.learning.versions import PlanVersion
+from agent_learning_coach.core.storage import (
+    ConflictError,
+    InMemoryCourseRepository,
+    InMemoryDiagnosisRepository,
+    InMemoryDiagnosticExerciseRepository,
+    InMemoryGoalRepository,
+    InMemoryLearnerRepository,
+    InMemoryPlanVersionRepository,
+    InMemoryProgressRepository,
+    Stored,
+)
+
+AT = 1_700_000_000.0
+"""固定时刻 ✓✓——**测试不读真实时钟** ✓✓。"""
+
+
+def _repositories() -> Repositories:
+    """造一套内存仓储 ✓✓。
+
+    Returns:
+        仓储盒子 ✓✓。
+    """
+    return Repositories(
+        learners=InMemoryLearnerRepository(),
+        courses=InMemoryCourseRepository(),
+        goals=InMemoryGoalRepository(),
+        progresses=InMemoryProgressRepository(),
+        diagnoses=InMemoryDiagnosisRepository(),
+        plans=InMemoryPlanVersionRepository(),
+        exercises=InMemoryDiagnosticExerciseRepository(),
+    )
+
+
+@pytest.fixture
+def client() -> TestClient:
+    """造一个客户端 ✓✓。
+
+    Returns:
+        测试客户端 ✓✓。
+    """
+    return TestClient(create_app_with(_repositories()))
+
+
+def _register_learner(client: TestClient) -> str:
+    """登记一个学习者并返回它的 id ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+
+    Returns:
+        学习者 id ✓✓。
+    """
+    response = client.post(
+        f"{API_PREFIX}/learners",
+        json={"name": "小林", "background": ["有 Python 经验"]},
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _register_course(client: TestClient) -> str:
+    """登记一门课并返回它的 id ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+
+    Returns:
+        课程 id ✓✓。
+    """
+    response = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "JavaScript 核心",
+            "points": [
+                {"id": "k1", "title": "作用域", "summary": "变量可见的范围"},
+                {"id": "k2", "title": "闭包", "summary": "函数记住定义时的作用域"},
+            ],
+            "relations": [{"kind": "requires", "source": "k2", "target": "k1"}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _register_goal(client: TestClient, learner_id: str, course_id: str) -> str:
+    """登记一个目标并返回它的 id ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+        learner_id: 学习者 id ✓✓。
+        course_id: 课程 id ✓✓。
+
+    Returns:
+        目标 id ✓✓。
+    """
+    response = client.post(
+        f"{API_PREFIX}/goals",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "statement": "掌握闭包",
+            "outcomes": ["能解释闭包的作用域链"],
+            "requirements": [{"point_id": "k2", "outcome": "能解释闭包的作用域链"}],
+            "daily_effort": {"minutes_per_day": 30},
+        },
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _seed_exercise(repositories: Repositories, point_id: str | None = "k1") -> str:
+    """放一道诊断题进仓库 ✓✓。
+
+    **诊断的证据引用题目，而不是携带题面** ✓✓——**题目是生成一次就固定的东西**
+    ✓✓（ADR-0021 ✓✓）✓✓。
+
+    Args:
+        repositories: 仓储盒子 ✓✓。
+        point_id: 题目考哪个知识点；``None`` 表示映射缺失 ✓✓。
+
+    Returns:
+        题目标识 ✓✓。
+    """
+    from agent_learning_coach.core.learning.diagnosis import DiagnosticExercise
+    from agent_learning_coach.core.learning.domain import KnowledgePointId
+
+    exercise = DiagnosticExercise(
+        id=f"ex-{point_id or 'unmapped'}",
+        prompt="下面代码的输出是什么？",
+        point_id=KnowledgePointId(point_id) if point_id is not None else None,
+        expected_answer="全局",
+    )
+    asyncio.run(
+        repositories.exercises.save(Stored(value=exercise, revision=0)),
+    )
+    return exercise.id
+
+
+# --- 学习者 ---------------------------------------------------------------
+
+
+def test_register_learner_returns_201_and_the_record(client: TestClient) -> None:
+    """登记学习者返回 201 与落库后的记录 ✓✓。"""
+    response = client.post(
+        f"{API_PREFIX}/learners",
+        json={
+            "name": "小林",
+            "background": ["有 Python 经验"],
+            "preferences": ["喜欢先动手"],
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["name"] == "小林"
+    assert body["background"] == ["有 Python 经验"]
+    assert body["preferences"] == ["喜欢先动手"]
+    assert body["revision"] == 1
+    assert body["id"]
+
+
+def test_read_learner_returns_the_record(client: TestClient) -> None:
+    """读学习者返回登记时的那份 ✓✓。"""
+    learner_id = _register_learner(client)
+
+    response = client.get(f"{API_PREFIX}/learners/{learner_id}")
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "小林"
+
+
+def test_read_unknown_learner_returns_404_with_the_unified_body(
+    client: TestClient,
+) -> None:
+    """读不存在的学习者返回 404 与统一错误体 ✓✓。"""
+    response = client.get(f"{API_PREFIX}/learners/nobody")
+
+    assert response.status_code == 404
+    body = response.json()
+    assert body["error"]["code"] == "not_found"
+    assert "nobody" in body["error"]["message"]
+
+
+# --- 课程 -----------------------------------------------------------------
+
+
+def test_register_course_keeps_the_knowledge_structure(client: TestClient) -> None:
+    """登记课程保留知识点与关系 ✓✓。"""
+    response = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "JavaScript 核心",
+            "points": [
+                {"id": "k1", "title": "作用域"},
+                {"id": "k2", "title": "闭包"},
+            ],
+            "relations": [{"kind": "requires", "source": "k2", "target": "k1"}],
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["title"] == "JavaScript 核心"
+    assert [point["id"] for point in body["points"]] == ["k1", "k2"]
+    assert body["relations"] == [
+        {"kind": "requires", "source": "k2", "target": "k1"},
+    ]
+
+
+def test_register_course_with_a_cycle_is_rejected_by_the_domain(
+    client: TestClient,
+) -> None:
+    """成环的知识结构被领域层拒——**API 层没有改写这条规则** ✓✓。"""
+    response = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "成环的课",
+            "points": [{"id": "k1", "title": "A"}, {"id": "k2", "title": "B"}],
+            "relations": [
+                {"kind": "requires", "source": "k1", "target": "k2"},
+                {"kind": "requires", "source": "k2", "target": "k1"},
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "domain_error"
+
+
+# --- 学习目标 -------------------------------------------------------------
+
+
+def test_register_goal_returns_the_goal_with_its_status(client: TestClient) -> None:
+    """登记目标返回目标与它的状态 ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+
+    response = client.post(
+        f"{API_PREFIX}/goals",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "statement": "掌握闭包",
+            "outcomes": ["能解释闭包的作用域链"],
+            "requirements": [{"point_id": "k2", "outcome": "能解释闭包的作用域链"}],
+            "daily_effort": {"minutes_per_day": 30},
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "draft"
+    assert body["requirements"] == [
+        {"point_id": "k2", "outcome": "能解释闭包的作用域链"},
+    ]
+    assert body["daily_effort"] == {"minutes_per_day": 30}
+
+
+def test_register_goal_referencing_an_unknown_point_is_rejected(
+    client: TestClient,
+) -> None:
+    """目标引用课程里没有的知识点时拒绝保存 ✓✓——**跨聚合一致性由应用层判** ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+
+    response = client.post(
+        f"{API_PREFIX}/goals",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "statement": "掌握不存在的东西",
+            "outcomes": ["会它"],
+            "requirements": [{"point_id": "k99", "outcome": "会它"}],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "domain_error"
+
+
+def test_transition_goal_activates_it(client: TestClient) -> None:
+    """激活目标后状态变成「进行中」 ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/transitions",
+        json={"action": "activate", "reason": "诊断已完成", "at": AT},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "active"
+
+
+def test_bind_requirements_then_activate(client: TestClient) -> None:
+    """草稿目标先绑要求、再激活——**领域层的两步流程** ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal = client.post(
+        f"{API_PREFIX}/goals",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "statement": "掌握作用域",
+            "outcomes": ["能解释作用域"],
+        },
+    )
+    goal_id = goal.json()["id"]
+
+    bound = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/requirements",
+        json={"requirements": [{"point_id": "k1", "outcome": "能解释作用域"}]},
+    )
+
+    assert bound.status_code == 200
+    assert bound.json()["requirements"] == [
+        {"point_id": "k1", "outcome": "能解释作用域"},
+    ]
+
+    activated = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/transitions",
+        json={"action": "activate", "reason": "诊断已完成", "at": AT},
+    )
+    assert activated.status_code == 200
+    assert activated.json()["status"] == "active"
+
+
+def test_binding_requirements_on_an_active_goal_is_rejected(client: TestClient) -> None:
+    """已激活的目标不能改绑定——**那是范围变更** ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+    client.post(
+        f"{API_PREFIX}/goals/{goal_id}/transitions",
+        json={"action": "activate", "reason": "诊断已完成", "at": AT},
+    )
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/requirements",
+        json={"requirements": [{"point_id": "k1", "outcome": "能解释闭包的作用域链"}]},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "domain_error"
+
+
+def test_read_unknown_course_goal_and_diagnosis_return_404(client: TestClient) -> None:
+    """读不存在的课程、目标与诊断都返回 404 ✓✓。"""
+    for path in ("/courses/nobody", "/goals/nobody", "/diagnoses/nobody"):
+        response = client.get(f"{API_PREFIX}{path}")
+        assert response.status_code == 404, path
+        assert response.json()["error"]["code"] == "not_found", path
+
+
+def test_create_app_builds_a_working_app_with_memory_repositories() -> None:
+    """``create_app`` 开箱即用 ✓✓——**带一套内存仓储** ✓✓。"""
+    client = TestClient(create_app())
+
+    response = client.post(f"{API_PREFIX}/learners", json={"name": "小林"})
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "小林"
+
+
+def test_illegal_transition_is_rejected(client: TestClient) -> None:
+    """不合法的迁移被领域层拒 ✓✓——**动作名只是入口** ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/transitions",
+        json={"action": "achieve", "reason": "直接达成", "at": AT},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "domain_error"
+
+
+# --- 诊断 -----------------------------------------------------------------
+
+
+def test_record_diagnosis_keeps_the_evidence(client: TestClient) -> None:
+    """记录诊断保留判定与依据 ✓✓。"""
+    repositories = _repositories()
+    client = TestClient(create_app_with(repositories))
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+    exercise_id = _seed_exercise(repositories)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/diagnoses",
+        json={
+            "at": AT,
+            "verdicts": [
+                {
+                    "point_id": "k1",
+                    "verdict": "known",
+                    "reason": "答对了",
+                    "evidence": [
+                        {"exercise_id": exercise_id, "answer": "全局", "grading": "correct"},
+                    ],
+                },
+            ],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["goal_id"] == goal_id
+    assert body["verdicts"][0]["verdict"] == "known"
+    assert body["verdicts"][0]["evidence"][0]["answer"] == "全局"
+    assert body["evidence"][0]["exercise"]["id"] == exercise_id
+
+
+def test_verdict_without_evidence_is_rejected(client: TestClient) -> None:
+    """「会」却没有依据被领域层拒 ✓✓——**判定必须能追溯到依据** ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/diagnoses",
+        json={
+            "at": AT,
+            "verdicts": [{"point_id": "k1", "verdict": "known", "reason": "凭感觉"}],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "domain_error"
+
+
+def test_record_diagnosis_for_an_unknown_goal_returns_404(client: TestClient) -> None:
+    """给不存在的目标记诊断返回 404 ✓✓。"""
+    response = client.post(
+        f"{API_PREFIX}/goals/nobody/diagnoses",
+        json={"at": AT, "verdicts": []},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+# --- 学习计划 -------------------------------------------------------------
+
+
+def test_write_plan_produces_a_version_with_its_reason(client: TestClient) -> None:
+    """生成计划产出一个带理由的版本 ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次规划&at={AT}",
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["number"] == 1
+    assert body["reason"] == "首次规划"
+    assert body["plan"]["goal_id"] == goal_id
+    assert body["plan"]["units"]
+
+
+def test_read_current_plan_returns_the_written_version(client: TestClient) -> None:
+    """读当前计划返回刚写的那一版 ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+    client.post(f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次规划&at={AT}")
+
+    response = client.get(f"{API_PREFIX}/goals/{goal_id}/plan")
+
+    assert response.status_code == 200
+    assert response.json()["number"] == 1
+
+
+def test_read_plan_before_any_plan_returns_404(client: TestClient) -> None:
+    """还没有计划时读当前计划返回 404 ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.get(f"{API_PREFIX}/goals/{goal_id}/plan")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_plan_history_lists_versions_in_order(client: TestClient) -> None:
+    """版本历史按历史顺序返回 ✓✓。"""
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+    client.post(f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次&at={AT}")
+    client.post(f"{API_PREFIX}/goals/{goal_id}/plan?reason=再调&at={AT + 1}")
+
+    response = client.get(f"{API_PREFIX}/goals/{goal_id}/plan/versions")
+
+    assert response.status_code == 200
+    numbers = [item["number"] for item in response.json()]
+    assert numbers == sorted(numbers)
+
+
+# --- 统一错误响应 ---------------------------------------------------------
+
+
+class _ConflictingGoalRepository(InMemoryGoalRepository):
+    """保存时必冲突的目标仓储——**用来触发乐观锁冲突** ✓✓。
+
+    **它继承真实的内存仓储** ✓✓——**其余行为一个字没改** ✓✓，
+    **只把「写」换成冲突** ✓✓。**这走的是公开注入点**
+    （``create_app_with(Repositories)`` ✓✓），**不是 monkeypatch** ✓✓ ✓✓。
+    """
+
+    async def save(self, record: Stored[LearningGoal]) -> Stored[LearningGoal]:
+        """**更新**时冲突，**新建**时照常 ✓✓。
+
+        **只挡更新** ✓✓——**新建走的是 ``revision == 0``** ✓✓，
+        **冲突是「基于旧版本改」才有的事** ✓✓ ✓✓。
+
+        Args:
+            record: 待写入的记录 ✓✓。
+
+        Returns:
+            新建时的落库结果 ✓✓。
+
+        Raises:
+            ConflictError: 更新时总是冲突 ✓✓。
+        """
+        if record.revision > 0:
+            raise ConflictError(f"存储中的版本是 9，与携带的版本 {record.revision} 不一致")
+        return await super().save(record)
+
+
+class _ConflictingPlanRepository(InMemoryPlanVersionRepository):
+    """保存时必冲突的计划版本仓储 ✓✓。"""
+
+    async def save(self, record: Stored[PlanVersion]) -> Stored[PlanVersion]:
+        """写入必定冲突 ✓✓。
+
+        Args:
+            record: 待写入的记录 ✓✓。
+
+        Returns:
+            不会返回 ✓✓。
+
+        Raises:
+            ConflictError: 总是冲突 ✓✓。
+        """
+        raise ConflictError("版本写入冲突")
+
+
+def test_optimistic_lock_conflict_returns_409(client: TestClient) -> None:
+    """乐观锁冲突返回 409 ✓✓——**并发写不会被静默覆盖** ✓✓。"""
+    repositories = _repositories()
+    conflicting = Repositories(
+        learners=repositories.learners,
+        courses=repositories.courses,
+        goals=_ConflictingGoalRepository(),
+        progresses=repositories.progresses,
+        diagnoses=repositories.diagnoses,
+        plans=repositories.plans,
+        exercises=repositories.exercises,
+    )
+    client = TestClient(create_app_with(conflicting))
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/transitions",
+        json={"action": "activate", "reason": "诊断已完成", "at": AT},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "conflict"
+
+
+def test_plan_version_conflict_returns_409(client: TestClient) -> None:
+    """计划版本写入冲突返回 409 ✓✓——**基线过期要人重读重试** ✓✓。"""
+    repositories = _repositories()
+    conflicting = Repositories(
+        learners=repositories.learners,
+        courses=repositories.courses,
+        goals=repositories.goals,
+        progresses=repositories.progresses,
+        diagnoses=repositories.diagnoses,
+        plans=_ConflictingPlanRepository(),
+        exercises=repositories.exercises,
+    )
+    client = TestClient(create_app_with(conflicting))
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次规划&at={AT}",
+    )
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["error"]["code"] == "workflow_error"
+    assert "基线已过期" in body["error"]["message"]
+
+
+def test_non_json_error_content_is_stringified() -> None:
+    """错误内容里的非 JSON 对象被转成字符串 ✓✓——**不转就会崩** ✗✗ ✓✓。"""
+    from agent_learning_coach.api.errors import _jsonable
+
+    assert _jsonable({"ctx": {"error": ValueError("坏了")}}) == {
+        "ctx": {"error": "坏了"},
+    }
+    assert _jsonable(["a", 1, None]) == ["a", 1, None]
+    assert _jsonable("原样") == "原样"
+
+
+def test_validation_error_uses_the_unified_body(client: TestClient) -> None:
+    """请求体不合法时也用统一错误体 ✓✓——**形状只有一种** ✓✓。"""
+    response = client.post(f"{API_PREFIX}/learners", json={"name": ""})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"]["code"] == "validation_error"
+    assert body["error"]["detail"]["errors"]
+
+
+def test_unknown_route_uses_the_unified_body(client: TestClient) -> None:
+    """路由不存在也用统一错误体 ✓✓——**客户端只写一段解析** ✓✓。"""
+    response = client.get(f"{API_PREFIX}/nothing-here")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "http_error"
+
+
+def test_every_error_response_has_the_same_shape(client: TestClient) -> None:
+    """所有错误的响应体形状一致 ✓✓——**这是本主题的核心承诺** ✓✓。"""
+    responses = [
+        client.post(f"{API_PREFIX}/learners", json={"name": ""}),
+        client.get(f"{API_PREFIX}/learners/nobody"),
+        client.post(
+            f"{API_PREFIX}/courses",
+            json={
+                "title": "成环",
+                "points": [{"id": "k1", "title": "A"}, {"id": "k2", "title": "B"}],
+                "relations": [
+                    {"kind": "requires", "source": "k1", "target": "k2"},
+                    {"kind": "requires", "source": "k2", "target": "k1"},
+                ],
+            },
+        ),
+        client.get(f"{API_PREFIX}/nothing-here"),
+    ]
+
+    for response in responses:
+        body = response.json()
+        assert set(body) == {"error"}, response.text
+        assert set(body["error"]) >= {"code", "message"}, response.text
+
+
+def test_health_check_reports_ok(client: TestClient) -> None:
+    """健康检查可用 ✓✓。"""
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_openapi_document_is_generated(client: TestClient) -> None:
+    """OpenAPI 文档能生成 ✓✓——**接口契约因此有了机器可读的版本** ✓✓。"""
+    response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+    paths = response.json()["paths"]
+    assert f"{API_PREFIX}/learners" in paths
+    assert f"{API_PREFIX}/courses" in paths
+    assert f"{API_PREFIX}/goals" in paths
+    assert f"{API_PREFIX}/goals/{{goal_id}}/diagnoses" in paths
+    assert f"{API_PREFIX}/diagnoses/{{diagnosis_id}}" in paths
+    assert f"{API_PREFIX}/goals/{{goal_id}}/plan" in paths

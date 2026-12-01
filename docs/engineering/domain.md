@@ -1675,6 +1675,87 @@ outcome.needs_confirmation  # **要人点头** ✓✓（Day 54 ✓✓）
 
 详见 [ADR-0059](../architecture/decisions/0059-e2e-validation.md)。
 
+## 4.33 API 层（Day 57 · ADR-0060）
+
+**API 层是薄翻译层** ✓✓——**只做「HTTP ↔ 应用层用例」的翻译** ✓✓，
+**业务规则在领域层、编排顺序在应用层** ✓✓（ADR-0015 ✓✓）✓✓。
+
+**目录** ✓✓：
+
+```
+src/agent_learning_coach/
+  core/          ← 框架无关的确定性内核 ✓✓
+  api/           ← HTTP 边界（FastAPI）✓✓
+  cli/           ← 命令行边界 ✓✓
+```
+
+**依赖方向永远是「外向内」** ✓✓——**`core` 不 import `api`，也不 import FastAPI**
+✓✓（ADR-0001 原则 1、4 ✓✓）✓✓。
+
+### 4.33.1 补上的两条路
+
+**学习者终于能存了** ✓✓——**``learners`` 表与编解码早就在** ✓✓，
+**唯独没有仓储** ✗✗ → **加 ``LearnerRepository`` 端口与内存实现** ✓✓。
+
+**登记类用例没人做** ✗✗ → **加 ``core/application/registration.py``** ✓✓：
+
+```python
+from agent_learning_coach.core.application.registration import RegistrationService
+
+record = await service.register_learner(name="小林", background=("有 Python 经验",))
+record = await service.register_course(title="JavaScript 核心", points=..., relations=...)
+record = await service.register_goal(learner_id=..., course_id=..., statement=..., outcomes=...)
+record = await service.transition_goal(goal_id, action="activate", at=..., reason=...)
+record = await service.record_diagnosis(goal_id=..., at=..., verdicts=...)
+```
+
+**为什么不让 API 直接写仓储** ✗✗——**那等于应用层被抄了两遍** ✗✗（ADR-0015 ✓✓）：
+**跨聚合一致性谁判** ✗✗、**乐观锁的版本号谁带** ✗✗、**写几次** ✗✗——
+**这些是应用层的决定** ✓✓ ✓✓。
+
+### 4.33.2 统一错误响应
+
+```json
+{"error": {"code": "not_found", "message": "学习者 nobody 不存在", "detail": {}}}
+```
+
+| 异常 | 状态码 | ``code`` |
+| ---- | ------ | -------- |
+| ``RequestValidationError`` | 422 | ``validation_error`` |
+| ``DomainError`` | 422 | ``domain_error`` |
+| ``NotFoundError`` | 404 | ``not_found`` |
+| ``WorkflowError`` | 409 | ``workflow_error`` |
+| ``ConflictError`` | 409 | ``conflict`` |
+| ``StarletteHTTPException`` | 原状态码 | ``http_error`` |
+
+**「路由不存在」也用同一个形状** ✓✓——**否则客户端要写第二段解析** ✗✗ ✓✓。
+
+**领域错误是 422 不是 400** ✓✓——**400 是「请求语法错了」** ✓✓，
+**422 是「语法对，但内容不合法」** ✓✓ ✓✓。
+
+### 4.33.3 接口清单
+
+| 资源 | 端点 |
+| ---- | ---- |
+| **学习者** ✓✓ | ``POST /api/v1/learners`` ✓✓、``GET /api/v1/learners/{id}`` ✓✓ |
+| **课程** ✓✓ | ``POST /api/v1/courses`` ✓✓、``GET /api/v1/courses/{id}`` ✓✓ |
+| **学习目标** ✓✓ | ``POST /api/v1/goals`` ✓✓、``GET /api/v1/goals/{id}`` ✓✓、``POST /api/v1/goals/{id}/requirements`` ✓✓、``POST /api/v1/goals/{id}/transitions`` ✓✓ |
+| **诊断** ✓✓ | ``POST /api/v1/goals/{goal_id}/diagnoses`` ✓✓、``GET /api/v1/diagnoses/{id}`` ✓✓ |
+| **学习计划** ✓✓ | ``POST /api/v1/goals/{id}/plan`` ✓✓、``GET /api/v1/goals/{id}/plan`` ✓✓、``GET /api/v1/goals/{id}/plan/versions`` ✓✓ |
+
+**草稿目标的「绑要求」是独立端点** ✓✓——**领域层是两步** ✓✓
+（**先绑定、再激活** ✓✓；**激活后不许改绑定** ✓✓——**那是范围变更** ✓✓，
+**归计划调整管** ✓✓），**合成一步就丢掉了这条区分** ✗✗ ✓✓。
+
+**诊断的证据只引用题目** ✓✓——**题面不在请求里** ✓✓：
+**题目是生成一次就固定的东西** ✓✓（ADR-0021 ✓✓），
+**客户端提交题面等于允许任意题进入系统** ✗✗ ✓✓。
+
+**响应带 ``revision``** ✓✓——**乐观锁的版本号要露给客户端** ✓✓，
+**不然下次写就是静默覆盖** ✗✗ ✓✓。
+
+详见 [ADR-0060](../architecture/decisions/0060-api-design.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |

@@ -1,0 +1,127 @@
+"""API 层的应用工厂——**把路由、错误处理与依赖装成一个应用**。
+
+**它提供两个入口** ✓✓：
+
+- ``create_app`` ✓✓——**自己带一套内存仓储** ✓✓：**开箱即用** ✓✓，
+  **测试与演示直接用它** ✓✓；
+- ``create_app_with`` ✓✓——**自带仓储** ✓✓：**生产环境用它接真实数据库** ✓✓
+  （**PostgreSQL 适配器尚未交付** ✗✗——**所以现在只有内存版能跑** ✗✗）✓✓。
+
+**「API 层不依赖 FastAPI 之外的东西」** ✓✓——**它只调应用层** ✓✓，
+**领域层与应用层完全不知道 HTTP 的存在** ✓✓（ADR-0001 原则 1、4 ✓✓）✓✓。
+
+**「为什么 API 层放在 ``core`` 外面」** ✓✓：**``core`` 是框架无关的确定性内核**
+✓✓——**领域层与应用层不该为了「能跑起来」而装上 web 框架** ✓✓；**API 层是
+外壳** ✓✓，**它可以依赖框架** ✓✓，**但内核不能** ✓✓ ✓✓。
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+
+from agent_learning_coach.api.dependencies import Repositories, Services, build_services
+from agent_learning_coach.api.errors import install_error_handlers
+from agent_learning_coach.api.routers import (
+    course_router,
+    diagnosis_router,
+    goal_router,
+    learner_router,
+    plan_router,
+)
+from agent_learning_coach.core.storage import (
+    InMemoryCourseRepository,
+    InMemoryDiagnosisRepository,
+    InMemoryDiagnosticExerciseRepository,
+    InMemoryGoalRepository,
+    InMemoryLearnerRepository,
+    InMemoryPlanVersionRepository,
+    InMemoryProgressRepository,
+)
+
+API_PREFIX = "/api/v1"
+"""接口前缀 ✓✓——**带版本号** ✓✓：**接口一发布就改不动** ✗✗，
+**改不动的东西必须一开始就带版本** ✓✓ ✓✓。"""
+
+
+def _memory_repositories() -> Repositories:
+    """造一套内存仓储 ✓✓。
+
+    Returns:
+        仓储盒子 ✓✓。
+    """
+    return Repositories(
+        learners=InMemoryLearnerRepository(),
+        courses=InMemoryCourseRepository(),
+        goals=InMemoryGoalRepository(),
+        progresses=InMemoryProgressRepository(),
+        diagnoses=InMemoryDiagnosisRepository(),
+        plans=InMemoryPlanVersionRepository(),
+        exercises=InMemoryDiagnosticExerciseRepository(),
+    )
+
+
+def create_app_with(
+    repositories: Repositories,
+    *,
+    title: str = "AI 学习教练 API",
+) -> FastAPI:
+    """用给定的仓储造一个应用 ✓✓。
+
+    Args:
+        repositories: 仓储盒子 ✓✓。
+        title: 应用标题 ✓✓。
+
+    Returns:
+        应用 ✓✓。
+    """
+    app = FastAPI(
+        title=title,
+        version="0.1.0",
+        description=(
+            "AI 学习教练的 HTTP 接口。**它只做翻译**——业务规则在领域层，"
+            "编排顺序在应用层（ADR-0015）。"
+        ),
+    )
+    services: Services = build_services(repositories)
+    app.state.services = services
+
+    install_error_handlers(app)
+
+    app.include_router(learner_router, prefix=API_PREFIX)
+    app.include_router(course_router, prefix=API_PREFIX)
+    app.include_router(goal_router, prefix=API_PREFIX)
+    app.include_router(diagnosis_router, prefix=API_PREFIX)
+    app.include_router(plan_router, prefix=API_PREFIX)
+
+    @app.get("/health", tags=["运维"], summary="健康检查")
+    async def health() -> dict[str, str]:
+        """健康检查 ✓✓——**给部署用的探针** ✓✓。
+
+        Returns:
+            状态 ✓✓。
+        """
+        return {"status": "ok"}
+
+    return app
+
+
+def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:
+    """用内存仓储造一个应用 ✓✓——**开箱即用** ✓✓。
+
+    **它适合测试与演示** ✓✓；**生产环境要用 ``create_app_with`` 接真实仓储** ✓✓
+    （**PostgreSQL 适配器尚未交付** ✗✗）✓✓。
+
+    Args:
+        title: 应用标题 ✓✓。
+
+    Returns:
+        应用 ✓✓。
+    """
+    return create_app_with(_memory_repositories(), title=title)
+
+
+__all__ = [
+    "API_PREFIX",
+    "create_app",
+    "create_app_with",
+]
