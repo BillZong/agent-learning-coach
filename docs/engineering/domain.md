@@ -1558,6 +1558,35 @@ review_units(tasks, structure)  # **复习任务就是学习单元** ✓✓
 
 详见 [ADR-0055](../architecture/decisions/0055-review-scheduling.md)。
 
+## 4.29 学习复盘（Day 53 · ADR-0056）
+
+**三段结构照搬 Agent 的反思** ✓✓（ADR-0013 ✓✓）——**结论 / 判断依据 / 证据** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning.reflection import reflect
+
+reflection = reflect(
+    goal_id=goal_id,
+    learner_id=learner_id,
+    course_id=course_id,
+    progress=progress,  # **学会了哪些** ✓✓
+    estimates=estimates,  # **还弱在哪** ✓✓
+    failures=failures,  # **练习为什么失败** ✓✓
+    gaps=gaps,  # **下一步做什么** ✓✓
+)
+reflection.verdict  # **一句话的事实陈述** ✓✓
+reflection.assessment  # **这段话是从哪些事实推出来的** ✓✓
+reflection.evidence  # **证据标识** ✓✓——**能一路查回去** ✓✓
+```
+
+**复盘不宣称「效果」** ✓✓——**能说「学会了哪些点」** ✓✓（**那是事实** ✓✓），**不能
+说「因为这个计划所以学会了」** ✓✓（**那要对照** ✗✗，**我们没有** ✗✗）✓✓。
+
+**失败原因从评估记录里抽** ✓✓——**「没提到 / 说错了 / 说了一半」** ✓✓，**比「没掌握」具
+体** ✓✓；**映射不上就说映射不上** ✓✓ ✓✓。
+
+详见 [ADR-0056](../architecture/decisions/0056-learning-reflection.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
