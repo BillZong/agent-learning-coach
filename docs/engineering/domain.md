@@ -1619,6 +1619,31 @@ confirm, reason = needs_confirmation(
 
 详见 [ADR-0057](../architecture/decisions/0057-adaptation-policy.md)。
 
+## 4.31 可解释性（Day 55 · ADR-0058）
+
+**解释只能从决策派生** ✓✓——**说辞会漂，派生不会** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning import (
+    check_adaptation_explanation,
+    explain_adaptation,
+)
+
+explanation = explain_adaptation(adaptation, previous_plan)
+issues = check_adaptation_explanation(explanation, adaptation, previous_plan)
+```
+
+**统一形状** ✓✓：**结论** ✓✓、**判断依据** ✓✓、**证据** ✓✓、**变更明细** ✓✓——
+**三段结构照搬 ADR-0013 的反思** ✓✓，**多一段明细是给机器核对的** ✓✓ ✓✓。
+
+**带指纹** ✓✓——**由解释的全部内容算出** ✓✓（**SHA-256 推导** ✓✓）。**漂了能报
+出来** ✓✓：**结论、依据、证据、明细、指纹逐项比对** ✓✓ ✓✓。
+
+**不用模型润色** ✓✓——**领域层给的是事实与依据** ✓✓（**模型润色会把「对不上」变成
+看不出来** ✗✗）✓✓。
+
+详见 [ADR-0058](../architecture/decisions/0058-explainability.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
