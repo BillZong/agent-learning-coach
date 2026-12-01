@@ -23,6 +23,7 @@ from agent_learning_coach.core.learning import (
     KnowledgeStructure,
     LearnerId,
     LearningGoal,
+    LearningPlan,
     LearningProgress,
     PlanId,
     PlanVersionId,
@@ -31,7 +32,12 @@ from agent_learning_coach.core.learning import (
     revise_plan,
     start_plan,
 )
-from agent_learning_coach.core.learning.adaptation import AdaptationPolicy
+from agent_learning_coach.core.learning.adaptation import (
+    AdaptationPolicy,
+    adaptation_triggers,
+    check_constraints,
+    needs_confirmation,
+)
 from agent_learning_coach.core.learning.mastery import EstimatedMastery
 from agent_learning_coach.core.learning.remediation import (
     PrerequisiteGap,
@@ -476,3 +482,151 @@ def test_the_estimate_is_not_needed_for_the_adaptation() -> None:
 
     assert adaptation.changed is True
     assert estimate.mastery == 0.2
+
+
+# --- Day 54：触发条件、调整约束、人工确认边界 -------------------------------
+
+
+def test_a_new_gap_triggers_the_adaptation() -> None:
+    """**出现了新的前置不足 → 该调** ✓✓。"""
+    triggers = adaptation_triggers(gaps=(_gap("k1"),))
+
+    assert len(triggers) == 1
+    assert triggers[0].kind == "evidence"
+    assert triggers[0].point_id == KnowledgePointId("k1")
+
+
+def test_a_newly_learned_point_triggers_the_scope_change() -> None:
+    """**学会了某个点 → 计划范围要缩小** ✓✓。"""
+    triggers = adaptation_triggers(
+        learned_now=(KnowledgePointId("k1"),),
+        learned_before=(),
+    )
+
+    assert len(triggers) == 1
+    assert triggers[0].kind == "scope"
+    assert triggers[0].point_id == KnowledgePointId("k1")
+
+
+def test_a_point_that_was_already_learned_is_not_a_trigger() -> None:
+    """**早就学会的点不是新触发** ✓✓。"""
+    triggers = adaptation_triggers(
+        learned_now=(KnowledgePointId("k1"),),
+        learned_before=(KnowledgePointId("k1"),),
+    )
+
+    assert triggers == ()
+
+
+def test_a_due_review_triggers_the_adaptation() -> None:
+    """**有到期的复习 → 该调** ✓✓（Day 52 ✓✓）。"""
+    triggers = adaptation_triggers(due_reviews=(KnowledgePointId("k1"),))
+
+    assert len(triggers) == 1
+    assert triggers[0].kind == "review"
+
+
+def test_a_changed_order_triggers_the_adaptation() -> None:
+    """**优先级变了 → 该调** ✓✓。"""
+    triggers = adaptation_triggers(order_changed=True)
+
+    assert len(triggers) == 1
+    assert triggers[0].kind == "order"
+
+
+def test_nothing_to_do_means_no_trigger() -> None:
+    """**没有触发就是没有触发** ✓✓。"""
+    assert adaptation_triggers() == ()
+
+
+def test_the_adaptation_does_not_remove_anything() -> None:
+    """**只加不减** ✓✓——**不砍计划里的内容** ✓✓（ADR-0024 ✓✓）✓✓。"""
+    plan = generate_plan(_goal(), _structure(), _progress())
+    adaptation = AdaptationPolicy().decide(
+        plan,
+        _structure(),
+        _goal(),
+        gaps=(_gap("k5"),),
+    )
+
+    violations = check_constraints(plan, adaptation.plan)
+
+    assert violations == ()
+
+
+def test_a_removal_is_a_violation() -> None:
+    """**移除了已承诺的知识点 → 违反约束** ✓✓。"""
+    plan = generate_plan(_goal(), _structure(), _progress())
+    # **去掉那个没有后继的点** ✓✓——**去掉有后继的会破坏依赖** ✓✓（**计划构造期就
+    # 拒绝** ✓✓，**那条约束是被强制的** ✓✓）
+    smaller = LearningPlan(
+        goal_id=plan.goal_id,
+        units=tuple(unit for unit in plan.units if unit.point_id != KnowledgePointId("k4")),
+        days=(),
+        overload=plan.overload,
+        unmet_prerequisites=plan.unmet_prerequisites,
+        diagnosis_id=plan.diagnosis_id,
+    )
+
+    violations = check_constraints(plan, smaller)
+
+    assert len(violations) == 1
+    assert "移除" in violations[0]
+
+
+def test_only_inserting_and_reordering_needs_no_confirmation() -> None:
+    """**只插入与重排不用人点头** ✓✓——**承诺没变** ✓✓ ✓✓。"""
+    plan = generate_plan(_goal(), _structure(), _progress())
+    adaptation = AdaptationPolicy().decide(
+        plan,
+        _structure(),
+        _goal(),
+        gaps=(_gap("k5"),),
+        priority={KnowledgePointId("k4"): 0.9},
+    )
+
+    assert adaptation.needs_confirmation is False
+    assert adaptation.confirmation_reason == ""
+
+
+def test_a_violation_needs_confirmation() -> None:
+    """**违反约束 → 要人点头** ✓✓。"""
+    confirm, reason = needs_confirmation(violations=("移除了 1 个已承诺的知识点",))
+
+    assert confirm is True
+    assert "移除" in reason
+
+
+def test_a_changed_goal_needs_confirmation() -> None:
+    """**目标要求的知识点变了 → 要人点头** ✓✓——**承诺变了** ✓✓。"""
+    confirm, reason = needs_confirmation(goal_points_changed=True)
+
+    assert confirm is True
+    assert "目标" in reason
+
+
+def test_a_changed_time_commitment_needs_confirmation() -> None:
+    """**时间窗口或每日投入变了 → 要人点头** ✓✓。"""
+    confirm, reason = needs_confirmation(time_commitments_changed=True)
+
+    assert confirm is True
+    assert "时间" in reason
+
+
+def test_the_decision_carries_the_triggers_and_the_confirmation() -> None:
+    """**一次决定要带上触发与确认** ✓✓——**「为什么调」与「要不要问人」都在** ✓✓ ✓✓。"""
+    plan = generate_plan(_goal(), _structure(), _progress())
+    adaptation = AdaptationPolicy().decide(
+        plan,
+        _structure(),
+        _goal(),
+        gaps=(_gap("k5"),),
+        due_reviews=(KnowledgePointId("k1"),),
+        goal_points_changed=True,
+    )
+
+    kinds = {trigger.kind for trigger in adaptation.triggers}
+    assert "evidence" in kinds
+    assert "review" in kinds
+    assert adaptation.needs_confirmation is True
+    assert adaptation.confirmation_reason

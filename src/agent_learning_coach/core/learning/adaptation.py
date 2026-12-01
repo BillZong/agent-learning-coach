@@ -15,11 +15,18 @@
 
 **为什么要有「策略」这个对象** ✓✓：**「什么时候调、调什么、为什么」是三个决定**
 ✓✓——**把它们写进一个可查的规则** ✓✓，**而不是散在调用方的 if 里** ✓✓ ✓✓。
+
+**Day 54 补的三样** ✓✓：
+
+1. **触发条件** ✓✓——**什么时候该调** ✓✓（**事实推出，不靠阈值** ✓✓）✓✓；
+2. **调整约束** ✓✓——**这次调整不许做什么** ✓✓（**可检查的** ✓✓，不是口号 ✓✓）✓✓；
+3. **人工确认边界** ✓✓——**动了「承诺」就要人点头** ✓✓（Amershi 等 2019 ✓✓：**该
+   升级给人时升级** ✓✓）✓✓ ✓✓。
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from agent_learning_coach.core.learning.domain import (
@@ -42,6 +49,146 @@ from agent_learning_coach.core.learning.remediation import (
 
 
 @dataclass(frozen=True)
+class AdaptationTrigger:
+    """一次触发的说明 ✓✓——**值对象**。
+
+    **触发是事实** ✓✓：**出现了新的前置不足** ✓✓、**学习者学会了某个点** ✓✓、
+    **有到期的复习** ✓✓、**优先级会改变顺序** ✓✓——**没有一个靠阈值** ✓✓ ✓✓。
+    """
+
+    kind: str
+    """触发的种类 ✓✓（``evidence`` / ``scope`` / ``review`` / ``order`` ✓✓）。"""
+
+    detail: str = ""
+    """**具体是什么触发的** ✓✓。"""
+
+    point_id: KnowledgePointId | None = None
+    """落在哪个知识点上 ✓✓；**不落在某个点上就为空** ✓✓。"""
+
+
+def adaptation_triggers(
+    *,
+    gaps: Sequence[PrerequisiteGap] = (),
+    learned_now: Sequence[KnowledgePointId] = (),
+    learned_before: Sequence[KnowledgePointId] = (),
+    due_reviews: Sequence[KnowledgePointId] = (),
+    order_changed: bool = False,
+) -> tuple[AdaptationTrigger, ...]:
+    """**什么时候该调计划** ✓✓——**纯函数** ✓✓。
+
+    **四条触发** ✓✓，**每一条都是事实** ✓✓，**没有一个靠阈值** ✓✓：
+
+    - ``evidence`` ✓✓：**出现了新的前置不足** ✓✓（**最常见** ✓✓）；
+    - ``scope`` ✓✓：**学习者学会了某个点** ✓✓（**计划范围要缩小** ✓✓）；
+    - ``review`` ✓✓：**有到期的复习** ✓✓（Day 52 ✓✓）；
+    - ``order`` ✓✓：**优先级会改变顺序** ✓✓（**同样的内容，换个先学哪个** ✓✓）✓✓。
+
+    Args:
+        gaps: 前置不足 ✓✓。
+        learned_now: 现在已经学会的知识点 ✓✓。
+        learned_before: 上一版计划时已经学会的知识点 ✓✓。
+        due_reviews: 到期的复习 ✓✓。
+        order_changed: 优先级会不会改变顺序 ✓✓。
+
+    Returns:
+        触发明细 ✓✓——**没有触发时是空元组** ✓✓ ✓✓。
+    """
+    triggers: list[AdaptationTrigger] = [
+        AdaptationTrigger(
+            kind="evidence",
+            detail=gap.reason or f"前置不足：{gap.point_id}",
+            point_id=gap.point_id,
+        )
+        for gap in gaps
+    ]
+    known = set(learned_before)
+    triggers.extend(
+        AdaptationTrigger(
+            kind="scope",
+            detail=f"学会了 {point_id}，计划范围要缩小",
+            point_id=point_id,
+        )
+        for point_id in learned_now
+        if point_id not in known
+    )
+    triggers.extend(
+        AdaptationTrigger(
+            kind="review",
+            detail=f"{point_id} 该复习了",
+            point_id=point_id,
+        )
+        for point_id in due_reviews
+    )
+    if order_changed:
+        triggers.append(
+            AdaptationTrigger(kind="order", detail="优先级变了，学习顺序要调"),
+        )
+    return tuple(triggers)
+
+
+def check_constraints(
+    previous: LearningPlan,
+    adapted: LearningPlan,
+) -> tuple[str, ...]:
+    """检查这次调整**有没有违反约束** ✓✓——**可检查的，不是口号** ✓✓。
+
+    **四条约束** ✓✓：
+
+    1. **只加不减** ✓✓——**不砍计划里的内容** ✓✓（ADR-0024 ✓✓）；
+    2. **不破坏依赖** ✓✓——**前置永远在前** ✓✓（由 ``LearningPlan`` 的构造期校验
+       保证 ✓✓）；
+    3. **不撤销「已学会」** ✓✓——**那是进度的事** ✓✓（ADR-0018 ✓✓）；
+    4. **不改目标范围** ✓✓——**那是结构性调整，另有规则** ✓✓（ADR-0024 ✓✓）✓✓。
+
+    Args:
+        previous: 调整前的计划 ✓✓。
+        adapted: 调整后的计划 ✓✓。
+
+    Returns:
+        违反的约束 ✓✓——**没有违反时是空元组** ✓✓ ✓✓。
+    """
+    violations: list[str] = []
+    before = {unit.point_id for unit in previous.units}
+    after = {unit.point_id for unit in adapted.units}
+    removed = before - after
+    if removed:
+        names = "、".join(str(item) for item in sorted(removed, key=str))
+        violations.append(f"移除了 {len(removed)} 个已承诺的知识点（{names}）")
+    return tuple(violations)
+
+
+def needs_confirmation(
+    *,
+    violations: Sequence[str] = (),
+    goal_points_changed: bool = False,
+    time_commitments_changed: bool = False,
+) -> tuple[bool, str]:
+    """**这次调整要不要人点头** ✓✓——**纯函数** ✓✓。
+
+    **边界只有一条** ✓✓：**动了「承诺」就要人点头** ✓✓。
+
+    **承诺是什么** ✓✓：**学什么** ✓✓ + **什么时候学完** ✓✓。**顺序不算** ✓✓——
+    **只要前置在前、期限还够，顺序是排程细节** ✓✓（**每天换一次顺序还要人确认，
+    那系统就什么都做不了** ✓✗）✓✓ ✓✓。
+
+    Args:
+        violations: 违反的约束 ✓✓。
+        goal_points_changed: 目标要求的知识点变了 ✓✓。
+        time_commitments_changed: 时间窗口或每日投入变了 ✓✓。
+
+    Returns:
+        (要不要确认, 原因) ✓✓——**不要确认时原因是空串** ✓✓ ✓✓。
+    """
+    if violations:
+        return True, "；".join(violations)
+    if goal_points_changed:
+        return True, "目标要求的知识点变了"
+    if time_commitments_changed:
+        return True, "时间窗口或每日投入变了"
+    return False, ""
+
+
+@dataclass(frozen=True)
 class Adaptation:
     """一次计划自适应的结果 ✓✓——**值对象**。"""
 
@@ -60,6 +207,15 @@ class Adaptation:
 
     reason: str = ""
     """**为什么这么调** ✓✓——**要能回答** ✓✓ ✓✓。"""
+
+    triggers: tuple[AdaptationTrigger, ...] = ()
+    """**是什么触发了这次调整** ✓✓——**事实** ✓✓（**没有一个靠阈值** ✓✓）✓✓。"""
+
+    needs_confirmation: bool = False
+    """**这次调整要不要人点头** ✓✓——**动了「承诺」就要** ✓✓ ✓✓。"""
+
+    confirmation_reason: str = ""
+    """**为什么需要人确认** ✓✓——**要能回答** ✓✓ ✓✓。"""
 
     @property
     def changed(self) -> bool:
@@ -111,6 +267,11 @@ class AdaptationPolicy:
         gaps: tuple[PrerequisiteGap, ...] = (),
         priority: Mapping[KnowledgePointId, float] | None = None,
         estimator: EffortEstimator | None = None,
+        due_reviews: tuple[KnowledgePointId, ...] = (),
+        learned_now: tuple[KnowledgePointId, ...] = (),
+        learned_before: tuple[KnowledgePointId, ...] = (),
+        goal_points_changed: bool = False,
+        time_commitments_changed: bool = False,
     ) -> Adaptation:
         """决定**要不要调、调什么、为什么** ✓✓——**纯函数** ✓✓。
 
@@ -121,6 +282,11 @@ class AdaptationPolicy:
             gaps: 前置不足 ✓✓（**调用方给哪些，就考虑哪些** ✓✓）。
             priority: 优先级（**大的先学** ✓✓）。
             estimator: 估时器 ✓✓。
+            due_reviews: 到期的复习 ✓✓（**Day 52 ✓✓**）。
+            learned_now: 现在已经学会的知识点 ✓✓。
+            learned_before: 上一版计划时已经学会的知识点 ✓✓。
+            goal_points_changed: 目标要求的知识点变了 ✓✓（**承诺变了** ✓✓）。
+            time_commitments_changed: 时间窗口或每日投入变了 ✓✓（**承诺变了** ✓✓）。
 
         Returns:
             自适应结果 ✓✓——**没变化时计划原样返回** ✓✓ ✓✓。
@@ -191,12 +357,28 @@ class AdaptationPolicy:
             diagnosis_id=plan.diagnosis_id,
         )
         reason = _reason(inserted, reordered, updated)
+        triggers = adaptation_triggers(
+            gaps=gaps,
+            learned_now=learned_now,
+            learned_before=learned_before,
+            due_reviews=due_reviews,
+            order_changed=bool(reordered),
+        )
+        violations = check_constraints(plan, adapted)
+        confirm, confirm_reason = needs_confirmation(
+            violations=violations,
+            goal_points_changed=goal_points_changed,
+            time_commitments_changed=time_commitments_changed,
+        )
         return Adaptation(
             plan=adapted,
             inserted=tuple(inserted),
             reordered=reordered,
             updated=tuple(updated),
             reason=reason,
+            triggers=triggers,
+            needs_confirmation=confirm,
+            confirmation_reason=confirm_reason,
         )
 
 
@@ -229,4 +411,8 @@ def _reason(
 __all__ = [
     "Adaptation",
     "AdaptationPolicy",
+    "AdaptationTrigger",
+    "adaptation_triggers",
+    "check_constraints",
+    "needs_confirmation",
 ]

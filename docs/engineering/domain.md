@@ -1587,6 +1587,38 @@ reflection.evidence  # **证据标识** ✓✓——**能一路查回去** ✓�
 
 详见 [ADR-0056](../architecture/decisions/0056-learning-reflection.md)。
 
+## 4.30 自适应策略（Day 54 · ADR-0057）
+
+**触发是事实，不是阈值** ✓✓——四条 ✓✓：**证据 / 范围 / 复习 / 顺序** ✓✓ ✓✓。
+
+```python
+from agent_learning_coach.core.learning.adaptation import (
+    AdaptationPolicy,
+    adaptation_triggers,
+    check_constraints,
+    needs_confirmation,
+)
+
+triggers = adaptation_triggers(gaps=gaps, learned_now=now, learned_before=before)
+violations = check_constraints(previous_plan, adapted_plan)
+confirm, reason = needs_confirmation(
+    violations=violations,
+    goal_points_changed=...,
+    time_commitments_changed=...,
+)
+```
+
+**约束是可检查的，不是口号** ✓✓——**「不破坏依赖」由计划构造期强制** ✓✓（**写不出来
+的计划根本构造不出来** ✓✓）✓✓。
+
+**人工确认边界只有一条** ✓✓：**动了「承诺」就要人点头** ✓✓——**承诺 = 学什么 + 什么时候
+学完** ✓✓；**顺序不算承诺** ✓✓（**只要前置在前、期限还够，顺序是排程细节** ✓✓）✓✓ ✓✓。
+
+**只插入与重排 → 不用问** ✓✓；**移除了已承诺的点 / 目标变了 / 时间承诺变了 → 要问**
+✓✓ ✓✓。
+
+详见 [ADR-0057](../architecture/decisions/0057-adaptation-policy.md)。
+
 ## 5. 设计取舍
 
 | 替代方案 | 为什么不选 |
