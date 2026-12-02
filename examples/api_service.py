@@ -43,6 +43,7 @@ from agent_learning_coach.core.storage import (
     InMemoryLearnerRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryTaskRepository,
     Stored,
 )
 
@@ -64,6 +65,7 @@ def _repositories() -> Repositories:
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
         exercises=InMemoryDiagnosticExerciseRepository(),
+        tasks=InMemoryTaskRepository(),
     )
 
 

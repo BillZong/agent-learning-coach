@@ -74,6 +74,13 @@ from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanBasis, PlanDelta, PlanVersion
 from agent_learning_coach.core.storage.errors import DecodeError
+from agent_learning_coach.core.tasks.types import (
+    Task,
+    TaskConfirmation,
+    TaskEvent,
+    TaskId,
+    TaskResult,
+)
 
 SCHEMA_VERSION = 1
 """当前负载版本。
@@ -1234,6 +1241,143 @@ def course_document_from_dict(payload: dict[str, Any]) -> CourseDocument:
     )
 
 
+# --- 异步任务 -----------------------------------------------------------
+
+
+def task_to_dict(task: Task) -> dict[str, Any]:
+    """异步任务 → 负载。
+
+    **事件历史与任务存在同一份负载里** ✓✓——**状态是折叠出来的** ✓✓，
+    **不存派生值** ✓✓（ADR-0026 ✓✓）✓✓。
+
+    Args:
+        task: 任务。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    return _envelope(
+        "task",
+        {
+            "id": str(task.id),
+            # 字段名避开 "kind"——那是负载信封的种类标记（payload 的类型）。
+            "task_kind": task.kind,
+            "subject": task.subject,
+            "created_at": task.created_at,
+            "payload": dict(task.payload),
+            "events": [_task_event_to_dict(event) for event in task.events],
+        },
+    )
+
+
+def task_from_dict(payload: dict[str, Any]) -> Task:
+    """负载 → 异步任务。
+
+    **解码会重跑领域层的不变量** ✓✓——**事件链非法就在这里被拒绝** ✓✓
+    （ADR-0026 ✓✓）✓✓。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        任务。
+
+    Raises:
+        DecodeError: 负载结构不对。
+        DomainError: 负载里的事实不合法（构造期校验）。
+    """
+    body = _unwrap(payload, "task")
+    raw_payload = body.get("payload", {})
+    if not isinstance(raw_payload, dict):
+        raise DecodeError("负载字段 payload 必须是对象")
+    return Task(
+        id=TaskId(_text(body, "id")),
+        kind=_text(body, "task_kind"),
+        subject=_text(body, "subject"),
+        created_at=_float(body, "created_at"),
+        payload=raw_payload,
+        events=tuple(_task_event_from_dict(item) for item in _objects(body, "events")),
+    )
+
+
+def _task_event_to_dict(event: TaskEvent) -> dict[str, Any]:
+    """任务事件 → 负载。
+
+    Args:
+        event: 事件。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    body: dict[str, Any] = {
+        "sequence": event.sequence,
+        "kind": event.kind,
+        "at": event.at,
+        "message": event.message,
+    }
+    if event.confirmation is not None:
+        body["confirmation"] = {
+            "id": event.confirmation.id,
+            "kind": event.confirmation.kind,
+            "summary": event.confirmation.summary,
+            "changes": list(event.confirmation.changes),
+            "reason": event.confirmation.reason,
+            "fingerprint": event.confirmation.fingerprint,
+        }
+    if event.result is not None:
+        body["result"] = {
+            "kind": event.result.kind,
+            "id": event.result.id,
+            "summary": event.result.summary,
+        }
+    return body
+
+
+def _task_event_from_dict(payload: dict[str, Any]) -> TaskEvent:
+    """负载 → 任务事件。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        事件。
+
+    Raises:
+        DecodeError: 负载结构不对。
+    """
+    raw_confirmation = payload.get("confirmation")
+    confirmation: TaskConfirmation | None = None
+    if raw_confirmation is not None:
+        if not isinstance(raw_confirmation, dict):
+            raise DecodeError("负载字段 confirmation 必须是对象")
+        confirmation = TaskConfirmation(
+            id=_text(raw_confirmation, "id"),
+            kind=_text(raw_confirmation, "kind"),
+            summary=_text(raw_confirmation, "summary"),
+            changes=_strings(raw_confirmation, "changes"),
+            reason=raw_confirmation.get("reason", ""),
+            fingerprint=raw_confirmation.get("fingerprint", ""),
+        )
+    raw_result = payload.get("result")
+    result: TaskResult | None = None
+    if raw_result is not None:
+        if not isinstance(raw_result, dict):
+            raise DecodeError("负载字段 result 必须是对象")
+        result = TaskResult(
+            kind=_text(raw_result, "kind"),
+            id=_text(raw_result, "id"),
+            summary=raw_result.get("summary", ""),
+        )
+    return TaskEvent(
+        sequence=_int(payload, "sequence"),
+        kind=_text(payload, "kind"),  # type: ignore[arg-type]
+        at=_float(payload, "at"),
+        message=_text(payload, "message"),
+        confirmation=confirmation,
+        result=result,
+    )
+
+
 __all__ = [
     "SCHEMA_VERSION",
     "course_document_from_dict",
@@ -1252,4 +1396,6 @@ __all__ = [
     "plan_version_to_dict",
     "progress_from_dict",
     "progress_to_dict",
+    "task_from_dict",
+    "task_to_dict",
 ]

@@ -100,6 +100,63 @@ class AdaptationOutcome:
     """**为什么需要人确认** ✓✓——**要能回答** ✓✓ ✓✓。"""
 
 
+@dataclass(frozen=True)
+class _Proposal:
+    """一次调整的算稿 ✓✓——**算完了，还没写** ✓✓。
+
+    **为什么要单独装起来** ✓✓：**预览与落库是两步** ✓✓——**预览没有副作用**
+    ✓✓，**落库才有** ✓✓（Day 58 的提案漂移比对要用预览 ✓✓）✓✓。
+    """
+
+    goal: LearningGoal
+    """目标 ✓✓。"""
+
+    structure: KnowledgeStructure
+    """知识结构 ✓✓。"""
+
+    progress: LearningProgress
+    """学习进度 ✓✓。"""
+
+    current: PlanVersion
+    """当前版本 ✓✓。"""
+
+    versions: Sequence[Stored[PlanVersion]]
+    """该目标的全部版本 ✓✓。"""
+
+    adaptation: Adaptation
+    """自适应结果 ✓✓。"""
+
+    explanation: Explanation
+    """解释 ✓✓。"""
+
+    def outcome(self) -> AdaptationOutcome:
+        """**把算稿包成结果** ✓✓——**不写版本** ✓✓。
+
+        Returns:
+            结果 ✓✓。
+        """
+        adaptation = self.adaptation
+        if not adaptation.changed:
+            return AdaptationOutcome(
+                goal_id=self.goal.id,
+                adaptation=adaptation,
+                explanation=self.explanation,
+            )
+        if adaptation.needs_confirmation:
+            return AdaptationOutcome(
+                goal_id=self.goal.id,
+                adaptation=adaptation,
+                explanation=self.explanation,
+                needs_confirmation=True,
+                confirmation_reason=adaptation.confirmation_reason,
+            )
+        return AdaptationOutcome(
+            goal_id=self.goal.id,
+            adaptation=adaptation,
+            explanation=self.explanation,
+        )
+
+
 class AdaptationService:
     """计划自适应的用例服务 ✓✓。"""
 
@@ -130,6 +187,49 @@ class AdaptationService:
         self._plans = plans
         self._estimates = estimates
         self._policy = policy if policy is not None else AdaptationPolicy()
+
+    async def preview(
+        self,
+        goal_id: GoalId,
+        *,
+        reason: str,
+        priority: Mapping[KnowledgePointId, float] | None = None,
+        estimator: EffortEstimator | None = None,
+        due_reviews: tuple[KnowledgePointId, ...] = (),
+        goal_points_changed: bool = False,
+        time_commitments_changed: bool = False,
+    ) -> AdaptationOutcome:
+        """**算清楚要改成什么样，但不写** ✓✓。
+
+        **它没有副作用** ✓✓——**不落版本** ✓✓。**为什么要单独开一个口子** ✓✓：
+        **异步任务要拿它做「提案漂移」的比对** ✓✓——**人确认的是具体的一版**
+        ✓✓，**确认时得先看看还是不是那一版** ✓✓（Day 58 ✓✓）✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+            reason: 这次为什么调整，必填 ✓✓。
+            priority: 优先级（**大的先学** ✓✓）✓✓。
+            estimator: 估时器 ✓✓。
+            due_reviews: 到期的复习 ✓✓（Day 52 ✓✓）。
+            goal_points_changed: 目标要求的点变了 ✓✓。
+            time_commitments_changed: 时间承诺变了 ✓✓。
+
+        Returns:
+            **提案** ✓✓——**``needs_confirmation`` 说明这次调整要不要人点头** ✓✓。
+
+        Raises:
+            NotFoundError: 目标或课程不存在，或还没有计划 ✓✓。
+        """
+        proposal = await self._propose(
+            goal_id,
+            reason=reason,
+            priority=priority,
+            estimator=estimator,
+            due_reviews=due_reviews,
+            goal_points_changed=goal_points_changed,
+            time_commitments_changed=time_commitments_changed,
+        )
+        return proposal.outcome()
 
     async def adapt(
         self,
@@ -173,6 +273,68 @@ class AdaptationService:
             NotFoundError: 目标或课程不存在 ✓✓。
             WorkflowError: 连续重试仍写不进版本 ✓✓。
         """
+        proposal = await self._propose(
+            goal_id,
+            reason=reason,
+            priority=priority,
+            estimator=estimator,
+            due_reviews=due_reviews,
+            goal_points_changed=goal_points_changed,
+            time_commitments_changed=time_commitments_changed,
+        )
+        adaptation = proposal.adaptation
+
+        if not adaptation.changed:
+            return proposal.outcome()
+        if adaptation.needs_confirmation and not confirmed:
+            return proposal.outcome()
+
+        record = await self._write_version(
+            goal=proposal.goal,
+            structure=proposal.structure,
+            progress=proposal.progress,
+            current=proposal.current,
+            versions=proposal.versions,
+            adaptation=adaptation,
+            reason=reason,
+            at=at,
+        )
+        return AdaptationOutcome(
+            goal_id=goal_id,
+            adaptation=adaptation,
+            explanation=proposal.explanation,
+            version=record,
+            written=True,
+        )
+
+    async def _propose(
+        self,
+        goal_id: GoalId,
+        *,
+        reason: str,
+        priority: Mapping[KnowledgePointId, float] | None,
+        estimator: EffortEstimator | None,
+        due_reviews: tuple[KnowledgePointId, ...],
+        goal_points_changed: bool,
+        time_commitments_changed: bool,
+    ) -> _Proposal:
+        """**算一次调整的草稿** ✓✓——**不算就不写** ✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+            reason: 这次为什么调整 ✓✓。
+            priority: 优先级 ✓✓。
+            estimator: 估时器 ✓✓。
+            due_reviews: 到期的复习 ✓✓。
+            goal_points_changed: 目标要求的点变了 ✓✓。
+            time_commitments_changed: 时间承诺变了 ✓✓。
+
+        Returns:
+            草稿 ✓✓。
+
+        Raises:
+            NotFoundError: 目标或课程不存在，或还没有计划 ✓✓。
+        """
         goal, structure = await self._load_goal_and_structure(goal_id)
         progress = await self._load_progress(goal)
 
@@ -197,38 +359,14 @@ class AdaptationService:
             time_commitments_changed=time_commitments_changed,
         )
         explanation = explain_adaptation(adaptation, current.plan)
-
-        if not adaptation.changed:
-            return AdaptationOutcome(
-                goal_id=goal_id,
-                adaptation=adaptation,
-                explanation=explanation,
-            )
-        if adaptation.needs_confirmation and not confirmed:
-            return AdaptationOutcome(
-                goal_id=goal_id,
-                adaptation=adaptation,
-                explanation=explanation,
-                needs_confirmation=True,
-                confirmation_reason=adaptation.confirmation_reason,
-            )
-
-        record = await self._write_version(
+        return _Proposal(
             goal=goal,
             structure=structure,
             progress=progress,
             current=current,
             versions=versions,
             adaptation=adaptation,
-            reason=reason,
-            at=at,
-        )
-        return AdaptationOutcome(
-            goal_id=goal_id,
-            adaptation=adaptation,
             explanation=explanation,
-            version=record,
-            written=True,
         )
 
     async def _gaps(

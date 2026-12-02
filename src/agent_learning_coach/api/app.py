@@ -27,6 +27,7 @@ from agent_learning_coach.api.routers import (
     goal_router,
     learner_router,
     plan_router,
+    task_router,
 )
 from agent_learning_coach.core.storage import (
     InMemoryCourseRepository,
@@ -36,6 +37,7 @@ from agent_learning_coach.core.storage import (
     InMemoryLearnerRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryTaskRepository,
 )
 
 API_PREFIX = "/api/v1"
@@ -57,6 +59,7 @@ def _memory_repositories() -> Repositories:
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
         exercises=InMemoryDiagnosticExerciseRepository(),
+        tasks=InMemoryTaskRepository(),
     )
 
 
@@ -92,6 +95,7 @@ def create_app_with(
     app.include_router(goal_router, prefix=API_PREFIX)
     app.include_router(diagnosis_router, prefix=API_PREFIX)
     app.include_router(plan_router, prefix=API_PREFIX)
+    app.include_router(task_router, prefix=API_PREFIX)
 
     @app.get("/health", tags=["运维"], summary="健康检查")
     async def health() -> dict[str, str]:

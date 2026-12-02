@@ -53,6 +53,7 @@ Agent Learning Coach 是一个面向成年学习者的 AI 学习教练，旨在�
 | `api/schemas.py` | 请求与响应的形状 ✓✓——**与领域模型分开** ✓✓ |
 | `api/errors.py` | 错误 → 统一响应体 ✓✓ |
 | `api/dependencies.py` | 仓储与应用服务的装配 ✓✓ |
+| `api/routers.py` 的任务路由 | 异步任务与 SSE ✓✓——**提交 / 查询 / 取消 / 事件 / 确认** ✓✓（ADR-0061 ✓✓）✓✓ |
 
 **依赖方向永远是「外向内」** ✓✓——`api → core` ✓✓，
 **`core` 不 import `api`，也不 import FastAPI** ✓✓（ADR-0001 原则 1、4 ✓✓）。

@@ -42,6 +42,7 @@ from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage import codecs
 from agent_learning_coach.core.storage.protocols import Stored, ensure_writable
+from agent_learning_coach.core.tasks.types import Task, TaskId
 
 
 @dataclass
@@ -1044,6 +1045,51 @@ class InMemoryCourseDocumentRepository(_InMemoryRepository[CourseDocument]):
         return self._list_group(str(course_id))
 
 
+class InMemoryTaskRepository(_InMemoryRepository[Task]):
+    """异步任务的内存仓储。
+
+    **任务是一份记录** ✓✓——**事件历史与任务存在一起** ✓✓，
+    **状态是折叠出来的** ✓✓（ADR-0026 ✓✓）✓✓。
+    """
+
+    def _key(self, value: Task) -> str:
+        """主键是任务 id。"""
+        return str(value.id)
+
+    def _encode(self, value: Task) -> dict[str, Any]:
+        """编码成任务负载。"""
+        return codecs.task_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> Task:
+        """解码成任务。"""
+        return codecs.task_from_dict(payload)
+
+    async def load(self, task_id: TaskId) -> Stored[Task] | None:
+        """按 id 读取任务。
+
+        Args:
+            task_id: 任务标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(str(task_id))
+
+    async def save(self, record: Stored[Task]) -> Stored[Task]:
+        """写入任务（新建或整体替换）。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(str(record.value.id), record, ())
+
+
 __all__ = [
     "InMemoryCourseDocumentRepository",
     "InMemoryCourseRepository",
@@ -1053,4 +1099,5 @@ __all__ = [
     "InMemoryGoalRepository",
     "InMemoryPlanVersionRepository",
     "InMemoryProgressRepository",
+    "InMemoryTaskRepository",
 ]

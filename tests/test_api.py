@@ -36,6 +36,7 @@ from agent_learning_coach.core.storage import (
     InMemoryLearnerRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryTaskRepository,
     Stored,
 )
 
@@ -57,6 +58,7 @@ def _repositories() -> Repositories:
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
         exercises=InMemoryDiagnosticExerciseRepository(),
+        tasks=InMemoryTaskRepository(),
     )
 
 
@@ -594,6 +596,7 @@ def test_optimistic_lock_conflict_returns_409(client: TestClient) -> None:
         diagnoses=repositories.diagnoses,
         plans=repositories.plans,
         exercises=repositories.exercises,
+        tasks=repositories.tasks,
     )
     client = TestClient(create_app_with(conflicting))
     learner_id = _register_learner(client)
@@ -620,6 +623,7 @@ def test_plan_version_conflict_returns_409(client: TestClient) -> None:
         diagnoses=repositories.diagnoses,
         plans=_ConflictingPlanRepository(),
         exercises=repositories.exercises,
+        tasks=repositories.tasks,
     )
     client = TestClient(create_app_with(conflicting))
     learner_id = _register_learner(client)

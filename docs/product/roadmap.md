@@ -580,7 +580,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 1. Application API
    - 核心业务 API。**✓✓（Day 57）**——**五个资源 + 统一错误响应** ✓✓。
    - Agent API。
-   - 异步任务 API。**（Day 58）**
+   - 异步任务 API。**vv(Day 58)**--**任务 + SSE + 学习者侧确认入口** vv。
    - API 参数校验。**✓✓（Day 57）**——**Pydantic 模型即校验** ✓✓。
    - API 异常处理。**✓✓（Day 57）**——**五种错误一个形状** ✓✓。
 

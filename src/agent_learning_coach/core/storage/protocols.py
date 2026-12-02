@@ -54,6 +54,7 @@ from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage.errors import ConflictError
+from agent_learning_coach.core.tasks.types import Task, TaskId
 
 
 @dataclass(frozen=True)
@@ -793,6 +794,47 @@ class CourseDocumentRepository(Protocol):
         ...
 
 
+@runtime_checkable
+class TaskRepository(Protocol):
+    """异步任务的仓储。
+
+    **任务是一个整体** ✓✓——**状态由事件折叠出来** ✓✓（ADR-0026：**只存历史
+    不存派生值** ✓✓），**因此事件历史与任务标识存在同一份记录里** ✓✓。
+    **把事件拆成另一个聚合就变成「同一个事实存两处」** ✗✗ ✓✓。
+
+    **读事件不用另一个端口** ✓✓——**读一次任务就拿到了全部事件** ✓✓，
+    **SSE 的游标只是在这份记录里按序号切一刀** ✓✓ ✓✓。
+    """
+
+    async def load(self, task_id: TaskId) -> Stored[Task] | None:
+        """按 id 读取任务。
+
+        Args:
+            task_id: 任务标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[Task]) -> Stored[Task]:
+        """写入任务（新建或整体替换）。
+
+        **整体替换** ✓✓——**追加一个事件就是把整份记录重写一遍** ✓✓
+        （**与其它仓储同一条规矩**：领域对象不可变，ADR-0015 ✓✓）。
+
+        Args:
+            record: 待写入的记录；``revision`` 为 ``0`` 表示新建。
+
+        Returns:
+            写入后的记录（``revision`` 已加一）。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+
 __all__ = [
     "ConflictError",
     "CourseDocumentRepository",
@@ -805,5 +847,6 @@ __all__ = [
     "PlanVersionRepository",
     "ProgressRepository",
     "Stored",
+    "TaskRepository",
     "ensure_writable",
 ]

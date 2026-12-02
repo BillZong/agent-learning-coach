@@ -19,7 +19,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from agent_learning_coach.core.application.adaptation import AdaptationService
+from agent_learning_coach.core.application.adaptation_task import (
+    ADAPTATION,
+    AdaptationTaskHandler,
+)
 from agent_learning_coach.core.application.registration import RegistrationService
+from agent_learning_coach.core.application.tasks import TaskService
 from agent_learning_coach.core.application.workflow import LearningWorkflow
 from agent_learning_coach.core.storage import (
     CourseRepository,
@@ -29,6 +34,7 @@ from agent_learning_coach.core.storage import (
     LearnerRepository,
     PlanVersionRepository,
     ProgressRepository,
+    TaskRepository,
 )
 
 
@@ -64,6 +70,9 @@ class Repositories:
     exercises: DiagnosticExerciseRepository
     """诊断题仓储 ✓✓。"""
 
+    tasks: TaskRepository
+    """**异步任务仓储** ✓✓——**任务记录在这儿** ✓✓。"""
+
 
 @dataclass(frozen=True)
 class Services:
@@ -78,6 +87,9 @@ class Services:
     adaptation: AdaptationService
     """计划自适应 ✓✓。"""
 
+    tasks: TaskService
+    """**异步任务** ✓✓——**提交、查询、取消、回答确认** ✓✓。"""
+
 
 def build_services(repositories: Repositories) -> Services:
     """用仓储装配出应用服务 ✓✓。
@@ -88,6 +100,12 @@ def build_services(repositories: Repositories) -> Services:
     Returns:
         服务盒子 ✓✓。
     """
+    adaptation = AdaptationService(
+        goals=repositories.goals,
+        courses=repositories.courses,
+        progresses=repositories.progresses,
+        plans=repositories.plans,
+    )
     return Services(
         registration=RegistrationService(
             learners=repositories.learners,
@@ -103,11 +121,12 @@ def build_services(repositories: Repositories) -> Services:
             plans=repositories.plans,
             courses=repositories.courses,
         ),
-        adaptation=AdaptationService(
-            goals=repositories.goals,
-            courses=repositories.courses,
-            progresses=repositories.progresses,
-            plans=repositories.plans,
+        adaptation=adaptation,
+        tasks=TaskService(
+            tasks=repositories.tasks,
+            handlers={
+                ADAPTATION: AdaptationTaskHandler(adaptation=adaptation),
+            },
         ),
     )
 

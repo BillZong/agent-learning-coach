@@ -22,9 +22,12 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, status
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from agent_learning_coach.api.dependencies import Services
 from agent_learning_coach.api.schemas import (
@@ -42,12 +45,18 @@ from agent_learning_coach.api.schemas import (
     LearnerCreate,
     LearnerResponse,
     PlanVersionResponse,
+    TaskAnswerRequest,
+    TaskCancelRequest,
+    TaskCreate,
+    TaskResponse,
     course_to_response,
     diagnosis_to_response,
     evidence_input_to_domain,
     goal_to_response,
     learner_to_response,
     plan_version_to_response,
+    task_event_to_response,
+    task_to_response,
     verdict_input_to_domain,
 )
 from agent_learning_coach.core.application.workflow import NotFoundError
@@ -65,6 +74,7 @@ from agent_learning_coach.core.learning.goal import (
     DailyEffort,
     TimeWindow,
 )
+from agent_learning_coach.core.tasks.types import TaskId
 
 learner_router = APIRouter(prefix="/learners", tags=["学习者"])
 """学习者的路由 ✓✓。"""
@@ -86,6 +96,21 @@ diagnosis_router = APIRouter(tags=["诊断"])
 
 plan_router = APIRouter(prefix="/goals", tags=["学习计划"])
 """学习计划的路由 ✓✓。"""
+
+_EVENT_POLL_SECONDS = 0.02
+"""**事件流的轮询间隔** ✓✓——**秒** ✓✓。
+
+**为什么轮询而不是订阅** ✓✓——**存储层没有「订阅」这个口子** ✗✗，
+**加一个就等于把推送机制塞进存储** ✗✗（**存储只负责存取** ✓✓）；
+**任务事件都在同一份记录里** ✓✓，**读一次切一刀就够了** ✓✓ ✓✓。
+"""
+
+task_router = APIRouter(prefix="/tasks", tags=["异步任务"])
+"""异步任务的路由 ✓✓。
+
+**它多一条 SSE** ✓✓——**「任务走到哪了」不该靠轮询** ✗✗，**服务端该把事件推过来**
+✓✓ ✓✓。
+"""
 
 
 def _services(request: Request) -> Services:
@@ -512,6 +537,206 @@ async def read_plan_history(
     return [plan_version_to_response(version) for version in versions]
 
 
+# --- 异步任务 ------------------------------------------------------------
+
+
+@task_router.post(
+    "",
+    response_model=TaskResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="提交一个异步任务",
+)
+async def submit_task(
+    request: Request,
+    body: TaskCreate,
+) -> TaskResponse:
+    """**提交一个任务，立刻返回** ✓✓——**不等它做完** ✓✓。
+
+    **202 Accepted** ✓✓——**「收到了，正在办」** ✓✓，**不是「办完了」** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+
+    Returns:
+        处于「已提交」状态的任务 ✓✓。
+
+    Raises:
+        DomainError: 没人接这种任务 ✓✓。
+    """
+    task = await _services(request).tasks.submit(
+        body.kind,
+        body.subject,
+        payload=body.payload,
+    )
+    return task_to_response(task, revision=0)
+
+
+@task_router.get(
+    "/{task_id}",
+    response_model=TaskResponse,
+    summary="读取任务状态",
+)
+async def read_task(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+) -> TaskResponse:
+    """**读一个任务现在走到哪了** ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 任务标识 ✓✓。
+
+    Returns:
+        任务 ✓✓。
+
+    Raises:
+        NotFoundError: 没有这个任务 ✓✓。
+    """
+    record = await _services(request).tasks.load(TaskId(task_id))
+    return task_to_response(record.value, revision=record.revision)
+
+
+async def _ensure_task_exists(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+) -> None:
+    """**确认任务存在** ✓✓——**不存在就在开流之前报 404** ✓✓。
+
+    **为什么放在依赖里而不是路由体里** ✓✓：**SSE 的路由函数是异步生成器** ✓✓——
+    **它体内的代码要等流开了才跑** ✗✗，**在里面抛错就变成「流到一半炸了」**
+    ✗✗；**依赖在路由之前跑** ✓✓，**错误处理器接得住** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 任务标识 ✓✓。
+
+    Raises:
+        NotFoundError: 没有这个任务 ✓✓。
+    """
+    await _services(request).tasks.load(TaskId(task_id))
+
+
+@task_router.get(
+    "/{task_id}/events",
+    response_class=EventSourceResponse,
+    summary="订阅任务事件（SSE）",
+)
+async def stream_task_events(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+    after: Annotated[int, Query(ge=0, description="从第几条之后开始")] = 0,
+    last_event_id: Annotated[
+        str | None,
+        Header(alias="Last-Event-ID", description="客户端已收到的最后一条序号"),
+    ] = None,
+    _: Annotated[None, Depends(_ensure_task_exists)] = None,
+) -> AsyncIterator[ServerSentEvent]:
+    """**订阅任务的事件流** ✓✓。
+
+    **断线重连靠 ``Last-Event-ID``** ✓✓——**客户端带着最后收到的序号回来，服务
+    端从那儿接着发** ✓✓；**没有序号就只能说「从头再发一遍」** ✗✗ ✓✓。
+
+    **流会自己收尾** ✓✓——**任务到了终态，或者在等人确认，就不再有新事件了**
+    ✓✓，**这时候挂着连接没有意义** ✓✓。**等确认的那一段由客户端自己发起**
+    ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 任务标识 ✓✓。
+        after: 从第几条之后开始 ✓✓。
+        last_event_id: 客户端已收到的最后一条序号 ✓✓。
+
+    Yields:
+        SSE 事件 ✓✓。
+
+    Raises:
+        NotFoundError: 没有这个任务 ✓✓。
+    """
+    cursor = after
+    if last_event_id is not None and last_event_id.strip().isdigit():
+        cursor = int(last_event_id.strip())
+    service = _services(request).tasks
+    while True:
+        record = await service.load(TaskId(task_id))
+        for event in record.value.events_after(cursor):
+            cursor = event.sequence
+            yield ServerSentEvent(
+                data=task_event_to_response(event).model_dump(mode="json"),
+                event=event.kind,
+                id=str(event.sequence),
+            )
+        if record.value.is_quiescent:
+            return
+        await asyncio.sleep(_EVENT_POLL_SECONDS)
+
+
+@task_router.post(
+    "/{task_id}/cancel",
+    response_model=TaskResponse,
+    summary="叫停一个任务",
+)
+async def cancel_task(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+    body: TaskCancelRequest,
+) -> TaskResponse:
+    """**叫停一个任务** ✓✓。
+
+    **取消是「不再往下走」** ✓✓——**已经在跑的那一步跑完就算了，但结果不会再被
+    记下来** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 任务标识 ✓✓。
+        body: 请求体 ✓✓。
+
+    Returns:
+        处于「已取消」状态的任务 ✓✓。
+
+    Raises:
+        NotFoundError: 没有这个任务 ✓✓。
+        DomainError: 任务已经到终态了 ✓✓。
+    """
+    service = _services(request).tasks
+    await service.cancel(TaskId(task_id), reason=body.reason)
+    record = await service.load(TaskId(task_id))
+    return task_to_response(record.value, revision=record.revision)
+
+
+@task_router.post(
+    "/{task_id}/confirmation",
+    response_model=TaskResponse,
+    summary="回答等待中的确认",
+)
+async def answer_confirmation(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+    body: TaskAnswerRequest,
+) -> TaskResponse:
+    """**回答一次等待中的确认** ✓✓——**「P4-3 学习者侧确认入口」** ✓✓。
+
+    **「点头」与「说不」是两个值** ✓✓——**不是布尔** ✓✓（**布尔分不出「还没答」
+    与「明确拒绝」** ✗✗ ✓✓）。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 任务标识 ✓✓。
+        body: 请求体 ✓✓。
+
+    Returns:
+        回答之后的任务 ✓✓。
+
+    Raises:
+        NotFoundError: 没有这个任务 ✓✓。
+        DomainError: 任务不在等人确认 ✓✓。
+    """
+    service = _services(request).tasks
+    await service.answer(TaskId(task_id), decision=body.decision, reason=body.reason)
+    record = await service.load(TaskId(task_id))
+    return task_to_response(record.value, revision=record.revision)
+
+
 def _point_to_domain(point: KnowledgePointInput) -> KnowledgePoint:
     """知识点请求体 → 领域对象 ✓✓。
 
@@ -568,4 +793,5 @@ __all__ = [
     "goal_router",
     "learner_router",
     "plan_router",
+    "task_router",
 ]

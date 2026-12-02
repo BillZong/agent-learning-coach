@@ -66,6 +66,7 @@ from agent_learning_coach.core.storage.memory import (
     InMemoryProgressRepository,
     InMemoryRubricRepository,
     InMemorySubmissionRepository,
+    InMemoryTaskRepository,
 )
 from agent_learning_coach.core.storage.protocols import (
     AssessmentRepository,
@@ -83,6 +84,7 @@ from agent_learning_coach.core.storage.protocols import (
     RubricRepository,
     Stored,
     SubmissionRepository,
+    TaskRepository,
     ensure_writable,
 )
 
@@ -112,6 +114,7 @@ __all__ = [
     "InMemoryProgressRepository",
     "InMemoryRubricRepository",
     "InMemorySubmissionRepository",
+    "InMemoryTaskRepository",
     "LearnerRepository",
     "LearningSessionRepository",
     "PlanVersionRepository",
@@ -120,6 +123,7 @@ __all__ = [
     "StorageError",
     "Stored",
     "SubmissionRepository",
+    "TaskRepository",
     "assessment_from_dict",
     "assessment_to_dict",
     "course_document_from_dict",

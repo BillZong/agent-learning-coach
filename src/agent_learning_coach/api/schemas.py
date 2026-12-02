@@ -20,7 +20,7 @@ JSON 是个惊喜** ✗✗ ✓✓。
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -41,6 +41,7 @@ from agent_learning_coach.core.learning.domain import (
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.planning import LearningPlan, LearningUnit
 from agent_learning_coach.core.learning.versions import PlanVersion
+from agent_learning_coach.core.tasks.types import Task, TaskEvent
 
 # --- 学习者 ---------------------------------------------------------------
 
@@ -586,6 +587,224 @@ def plan_version_to_response(version: PlanVersion) -> PlanVersionResponse:
     )
 
 
+# --- 异步任务 -----------------------------------------------------------
+
+
+class TaskCreate(BaseModel):
+    """提交任务的请求体 ✓✓。
+
+    **``payload`` 是处理器自己解释的** ✓✓——**API 层不认识它的形状** ✓✓，
+    **那是处理器的事** ✓✓（**API 层是薄翻译层** ✓✓，ADR-0060 ✓✓）✓✓。
+    """
+
+    kind: str = Field(min_length=1, description="任务种类")
+    """**任务种类** ✓✓——**决定谁处理它** ✓✓。"""
+
+    subject: str = Field(min_length=1, description="任务对象")
+    """**这件事是关于什么的** ✓✓。"""
+
+    payload: dict[str, Any] = Field(default_factory=dict, description="处理器自己解释的数据")
+    """**处理器的数据** ✓✓。"""
+
+
+class TaskCancelRequest(BaseModel):
+    """叫停任务的请求体 ✓✓。"""
+
+    reason: str = Field(min_length=1, description="叫停的理由")
+    """**为什么叫停** ✓✓——**要能回答** ✓✓ ✓✓。"""
+
+
+class TaskAnswerRequest(BaseModel):
+    """回答确认的请求体 ✓✓。
+
+    **「点头」与「说不」是两个值** ✓✓——**不是布尔** ✓✓。
+    **布尔分不出「还没答」与「明确拒绝」** ✗✗ ✓✓。
+    """
+
+    decision: Literal["approve", "reject"] = Field(description="approve 或 reject")
+    """**人的决定** ✓✓。"""
+
+    reason: str = Field(default="", description="理由；拒绝时必填")
+    """**理由** ✓✓——**拒绝时必填** ✓✓ ✓✓。"""
+
+
+class TaskConfirmationResponse(BaseModel):
+    """待确认内容的响应体 ✓✓。"""
+
+    id: str = Field(description="确认凭证的标识")
+    """**确认凭证的标识** ✓✓。"""
+
+    kind: str = Field(description="要确认的东西是什么")
+    """**要确认的东西是什么** ✓✓。"""
+
+    summary: str = Field(description="一句话说清要确认什么")
+    """**一句话说清** ✓✓。"""
+
+    changes: list[str] = Field(default_factory=list, description="逐条列出这次要改什么")
+    """**逐条列出** ✓✓。"""
+
+    reason: str = Field(default="", description="为什么需要确认")
+    """**为什么需要确认** ✓✓。"""
+
+    fingerprint: str = Field(default="", description="提案内容的指纹")
+    """**提案内容的指纹** ✓✓——**确认的是具体的一版** ✓✓ ✓✓。"""
+
+
+class TaskResultResponse(BaseModel):
+    """产出物的响应体 ✓✓。"""
+
+    kind: str = Field(description="产出的种类")
+    """**产出的种类** ✓✓。"""
+
+    id: str = Field(description="产出的标识")
+    """**产出的标识** ✓✓。"""
+
+    summary: str = Field(default="", description="一句话说明")
+    """**一句话说明** ✓✓。"""
+
+
+class TaskEventResponse(BaseModel):
+    """任务事件的响应体 ✓✓。
+
+    **``sequence`` 是 SSE 的游标** ✓✓——**客户端拿它接着收** ✓✓ ✓✓。
+    """
+
+    sequence: int = Field(description="第几条")
+    """**第几条** ✓✓。"""
+
+    kind: str = Field(description="发生了什么")
+    """**发生了什么** ✓✓。"""
+
+    at: float = Field(description="什么时候发生的")
+    """**什么时候发生的** ✓✓。"""
+
+    message: str = Field(description="一句话说清")
+    """**一句话说清** ✓✓。"""
+
+    confirmation: TaskConfirmationResponse | None = Field(
+        default=None,
+        description="待确认的内容",
+    )
+    """**待确认的内容** ✓✓。"""
+
+    result: TaskResultResponse | None = Field(default=None, description="产出物")
+    """**产出物** ✓✓。"""
+
+
+class TaskResponse(BaseModel):
+    """任务的响应体 ✓✓。
+
+    **它带 ``revision``** ✓✓——**乐观锁的版本号要露给客户端** ✓✓，
+    **不然下次写就是静默覆盖** ✗✗ ✓✓。
+    """
+
+    id: str = Field(description="任务标识")
+    """**任务标识** ✓✓。"""
+
+    kind: str = Field(description="任务种类")
+    """**任务种类** ✓✓。"""
+
+    subject: str = Field(description="任务对象")
+    """**任务对象** ✓✓。"""
+
+    state: str = Field(description="当前状态")
+    """**当前状态** ✓✓。"""
+
+    created_at: float = Field(description="什么时候提交的")
+    """**什么时候提交的** ✓✓。"""
+
+    revision: int = Field(description="存储版本号")
+    """**存储版本号** ✓✓。"""
+
+    confirmation: TaskConfirmationResponse | None = Field(
+        default=None,
+        description="当前待确认的内容",
+    )
+    """**当前待确认的内容** ✓✓。"""
+
+    result: TaskResultResponse | None = Field(default=None, description="产出物")
+    """**产出物** ✓✓。"""
+
+
+def task_event_to_response(event: TaskEvent) -> TaskEventResponse:
+    """任务事件 → 响应体 ✓✓。
+
+    Args:
+        event: 事件 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    confirmation = event.confirmation
+    result = event.result
+    return TaskEventResponse(
+        sequence=event.sequence,
+        kind=event.kind,
+        at=event.at,
+        message=event.message,
+        confirmation=(
+            TaskConfirmationResponse(
+                id=confirmation.id,
+                kind=confirmation.kind,
+                summary=confirmation.summary,
+                changes=list(confirmation.changes),
+                reason=confirmation.reason,
+                fingerprint=confirmation.fingerprint,
+            )
+            if confirmation is not None
+            else None
+        ),
+        result=(
+            TaskResultResponse(
+                kind=result.kind,
+                id=result.id,
+                summary=result.summary,
+            )
+            if result is not None
+            else None
+        ),
+    )
+
+
+def task_to_response(task: Task, revision: int) -> TaskResponse:
+    """任务 → 响应体 ✓✓。
+
+    Args:
+        task: 任务 ✓✓。
+        revision: 存储版本号 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    confirmation = task.confirmation
+    result = task.result
+    return TaskResponse(
+        id=str(task.id),
+        kind=task.kind,
+        subject=task.subject,
+        state=task.state,
+        created_at=task.created_at,
+        revision=revision,
+        confirmation=(
+            TaskConfirmationResponse(
+                id=confirmation.id,
+                kind=confirmation.kind,
+                summary=confirmation.summary,
+                changes=list(confirmation.changes),
+                reason=confirmation.reason,
+                fingerprint=confirmation.fingerprint,
+            )
+            if confirmation is not None
+            else None
+        ),
+        result=(
+            TaskResultResponse(kind=result.kind, id=result.id, summary=result.summary)
+            if result is not None
+            else None
+        ),
+    )
+
+
 __all__ = [
     "BindRequirementsRequest",
     "CapabilityRequirementInput",
@@ -611,6 +830,13 @@ __all__ = [
     "LearningUnitResponse",
     "PlanOverloadResponse",
     "PlanVersionResponse",
+    "TaskAnswerRequest",
+    "TaskCancelRequest",
+    "TaskConfirmationResponse",
+    "TaskCreate",
+    "TaskEventResponse",
+    "TaskResponse",
+    "TaskResultResponse",
     "TimeWindowInput",
     "VerdictInputModel",
     "course_to_response",
@@ -620,6 +846,8 @@ __all__ = [
     "learner_to_response",
     "plan_to_response",
     "plan_version_to_response",
+    "task_event_to_response",
+    "task_to_response",
     "unit_to_response",
     "verdict_input_to_domain",
 ]

@@ -1,0 +1,245 @@
+"""把「计划自适应」跑成一个异步任务 ✓✓。
+
+**它接的是 P4-3** ✓✓——**「学习者侧的确认与控制」** ✓✓（Phase 4 验收 §5 ✓✓）：
+**机制全有** ✓✓（**规则在 Day 54** ✓✓、**执行者在 Day 56** ✓✓），**但学习者
+看不到、也没法说不** ✗✗——**没有入口** ✗✗ ✓✓。**这一段就是那个入口** ✓✓ ✓✓。
+
+**为什么它值得做成异步任务** ✓✓：**它可能要等人** ✓✓——**「动了承诺就要人点
+头」** ✓✓（ADR-0057 ✓✓），**人可能几小时后才看到** ✓✓；**HTTP 请求挂在那里等
+不合理** ✗✗ ✓✓。
+
+**它还多做了一件事** ✓✓：**提案漂移检测** ✓✓——**人确认的是具体的一版** ✓✓，
+**确认的时候先看看还是不是那一版** ✓✓——**变了就重新问** ✓✓，**不能拿旧的确认
+去批准新的提案** ✗✗ ✓✓。
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+
+from agent_learning_coach.core.application.adaptation import AdaptationService
+from agent_learning_coach.core.application.tasks import (
+    ConfirmationDrifted,
+    TaskOutcome,
+    TaskPreparation,
+    TaskReady,
+    TaskWaiting,
+)
+from agent_learning_coach.core.learning.adaptation import Adaptation
+from agent_learning_coach.core.learning.domain import DomainError, GoalId
+from agent_learning_coach.core.tasks.types import (
+    Task,
+    TaskConfirmation,
+    TaskResult,
+)
+
+ADAPTATION = "adaptation"
+"""**这类任务的种类** ✓✓——**「按进度调整计划」** ✓✓ ✓✓。"""
+
+
+@dataclass(frozen=True)
+class AdaptationTaskHandler:
+    """**把计划自适应跑成异步任务的处理器** ✓✓。
+
+    **它调的是应用层的用例** ✓✓——**不是领域层的纯函数** ✓✓，
+    **因为它要落库** ✓✓ ✓✓。
+    """
+
+    adaptation: AdaptationService
+    """**自适应用例服务** ✓✓。"""
+
+    async def prepare(self, task: Task) -> TaskPreparation:
+        """**算清楚这次要改成什么样** ✓✓。
+
+        **要不要人点头是领域层的事** ✓✓——**这里只把结论翻译成任务事件** ✓✓
+        ✓✓。
+
+        Args:
+            task: 任务 ✓✓——**``subject`` 是目标标识** ✓✓。
+
+        Returns:
+            **要么直接完成** ✓✓，**要么要等人确认** ✓✓ ✓✓。
+
+        Raises:
+            DomainError: 目标或计划不存在 ✓✓。
+        """
+        outcome = await self.adaptation.preview(
+            GoalId(task.subject),
+            reason=self._reason(task),
+            goal_points_changed=self._flag(task, "goal_points_changed"),
+            time_commitments_changed=self._flag(task, "time_commitments_changed"),
+        )
+        if outcome.needs_confirmation:
+            return TaskWaiting(
+                confirmation=TaskConfirmation(
+                    id=f"confirm-{task.id}",
+                    kind=ADAPTATION,
+                    summary=outcome.adaptation.describe(),
+                    changes=self._changes(outcome.adaptation),
+                    reason=outcome.confirmation_reason,
+                    fingerprint=proposal_fingerprint(outcome.adaptation),
+                ),
+            )
+        return TaskReady(outcome=TaskOutcome(message="没有需要调整的地方"))
+
+    async def complete(
+        self,
+        task: Task,
+        confirmation: TaskConfirmation,
+    ) -> TaskOutcome:
+        """**人点头了，把调整落成版本** ✓✓。
+
+        **先比指纹** ✓✓——**人确认的是具体的一版** ✓✓，**变了就重新问** ✓✓
+        ✓✓。
+
+        Args:
+            task: 任务 ✓✓。
+            confirmation: **人确认的那一版提案** ✓✓。
+
+        Returns:
+            产出 ✓✓。
+
+        Raises:
+            ConfirmationDrifted: 提案变了 ✓✓。
+        """
+        probe = await self.adaptation.preview(
+            GoalId(task.subject),
+            reason=self._reason(task),
+            goal_points_changed=self._flag(task, "goal_points_changed"),
+            time_commitments_changed=self._flag(task, "time_commitments_changed"),
+        )
+        if probe.needs_confirmation:
+            current = proposal_fingerprint(probe.adaptation)
+            if current != confirmation.fingerprint:
+                raise ConfirmationDrifted(
+                    TaskConfirmation(
+                        id=f"confirm-{task.id}",
+                        kind=ADAPTATION,
+                        summary=probe.adaptation.describe(),
+                        changes=self._changes(probe.adaptation),
+                        reason=probe.confirmation_reason,
+                        fingerprint=current,
+                    ),
+                )
+        outcome = await self.adaptation.adapt(
+            GoalId(task.subject),
+            at=self._at(task),
+            reason=self._reason(task),
+            goal_points_changed=self._flag(task, "goal_points_changed"),
+            time_commitments_changed=self._flag(task, "time_commitments_changed"),
+            confirmed=True,
+        )
+        if outcome.version is None:
+            return TaskOutcome(message="没有需要写入的调整")
+        return TaskOutcome(
+            message=outcome.adaptation.describe(),
+            result=TaskResult(
+                kind="plan_version",
+                id=str(outcome.version.value.id),
+                summary=outcome.adaptation.describe(),
+            ),
+        )
+
+    @staticmethod
+    def _reason(task: Task) -> str:
+        """**这次为什么调整** ✓✓——**必填** ✓✓。
+
+        Args:
+            task: 任务 ✓✓。
+
+        Returns:
+            理由 ✓✓。
+
+        Raises:
+            DomainError: 没给理由 ✓✓。
+        """
+        reason = str(task.payload.get("reason", "")).strip()
+        if not reason:
+            raise DomainError("调整计划要说理由")
+        return reason
+
+    @staticmethod
+    def _flag(task: Task, key: str) -> bool:
+        """**读一个布尔开关** ✓✓。
+
+        Args:
+            task: 任务 ✓✓。
+            key: 开关名 ✓✓。
+
+        Returns:
+            开关的值 ✓✓。
+        """
+        return bool(task.payload.get(key, False))
+
+    @staticmethod
+    def _at(task: Task) -> float:
+        """**这次调整的时刻** ✓✓——**没给就用任务创建的时刻** ✓✓。
+
+        Args:
+            task: 任务 ✓✓。
+
+        Returns:
+            时刻（epoch 秒）✓✓。
+        """
+        value = task.payload.get("at")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return task.created_at
+        return float(value)
+
+    @staticmethod
+    def _changes(adaptation: Adaptation) -> tuple[str, ...]:
+        """**逐条列出这次要改什么** ✓✓——**让人能看懂** ✓✓。
+
+        Args:
+            adaptation: 自适应结果 ✓✓。
+
+        Returns:
+            逐条说明 ✓✓。
+        """
+        changes: list[str] = []
+        if adaptation.inserted:
+            names = "、".join(str(item) for item in adaptation.inserted)
+            changes.append(f"插入 {len(adaptation.inserted)} 个补习单元（{names}）")
+        if adaptation.updated:
+            changes.append(f"{len(adaptation.updated)} 个单元的理由改了")
+        if adaptation.reordered:
+            changes.append(f"{len(adaptation.reordered)} 个单元换了位置")
+        if adaptation.out_of_scope_gaps:
+            names = "、".join(str(item) for item in adaptation.out_of_scope_gaps)
+            changes.append(f"范围外的缺口没有采纳（{names}）")
+        return tuple(changes)
+
+
+def proposal_fingerprint(adaptation: Adaptation) -> str:
+    """**算出提案的指纹** ✓✓。
+
+    **指纹覆盖提案的全部内容** ✓✓——**插了什么、改了什么、换了什么位置、理由
+    是什么** ✓✓，**全变了指纹就变** ✓✓ ✓✓。
+
+    **为什么要有它** ✓✓：**「确认的是具体的一版」** ✓✓——**没有指纹就只能说
+    「同意这次调整」** ✗✗，**那一版变了也照样同意** ✗✗ ✓✓。
+
+    Args:
+        adaptation: 自适应结果 ✓✓。
+
+    Returns:
+        16 位十六进制指纹 ✓✓。
+    """
+    parts = [
+        adaptation.reason,
+        adaptation.confirmation_reason,
+        str(adaptation.needs_confirmation),
+        *(str(item) for item in adaptation.inserted),
+        *(str(item) for item in adaptation.reordered),
+        *(str(item) for item in adaptation.updated),
+        *(str(item) for item in adaptation.out_of_scope_gaps),
+    ]
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+__all__ = [
+    "ADAPTATION",
+    "AdaptationTaskHandler",
+    "proposal_fingerprint",
+]
