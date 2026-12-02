@@ -34,13 +34,19 @@ from fastapi.testclient import TestClient
 from agent_learning_coach.api.app import API_PREFIX, create_app_with
 from agent_learning_coach.api.dependencies import Repositories
 from agent_learning_coach.core.storage import (
+    InMemoryAssessmentRepository,
     InMemoryCourseRepository,
     InMemoryDiagnosisRepository,
     InMemoryDiagnosticExerciseRepository,
+    InMemoryEvidenceRepository,
+    InMemoryExerciseRepository,
     InMemoryGoalRepository,
     InMemoryLearnerRepository,
+    InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryRubricRepository,
+    InMemorySubmissionRepository,
     InMemoryTaskRepository,
 )
 
@@ -61,7 +67,13 @@ def _repositories() -> Repositories:
         progresses=InMemoryProgressRepository(),
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
-        exercises=InMemoryDiagnosticExerciseRepository(),
+        diagnostic_exercises=InMemoryDiagnosticExerciseRepository(),
+        exercises=InMemoryExerciseRepository(),
+        rubrics=InMemoryRubricRepository(),
+        submissions=InMemorySubmissionRepository(),
+        assessments=InMemoryAssessmentRepository(),
+        evidences=InMemoryEvidenceRepository(),
+        sessions=InMemoryLearningSessionRepository(),
         tasks=InMemoryTaskRepository(),
     )
 

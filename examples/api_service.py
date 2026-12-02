@@ -36,13 +36,19 @@ from agent_learning_coach.api.dependencies import Repositories
 from agent_learning_coach.core.learning.diagnosis import DiagnosticExercise
 from agent_learning_coach.core.learning.domain import KnowledgePointId
 from agent_learning_coach.core.storage import (
+    InMemoryAssessmentRepository,
     InMemoryCourseRepository,
     InMemoryDiagnosisRepository,
     InMemoryDiagnosticExerciseRepository,
+    InMemoryEvidenceRepository,
+    InMemoryExerciseRepository,
     InMemoryGoalRepository,
     InMemoryLearnerRepository,
+    InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryRubricRepository,
+    InMemorySubmissionRepository,
     InMemoryTaskRepository,
     Stored,
 )
@@ -64,7 +70,13 @@ def _repositories() -> Repositories:
         progresses=InMemoryProgressRepository(),
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
-        exercises=InMemoryDiagnosticExerciseRepository(),
+        diagnostic_exercises=InMemoryDiagnosticExerciseRepository(),
+        exercises=InMemoryExerciseRepository(),
+        rubrics=InMemoryRubricRepository(),
+        submissions=InMemorySubmissionRepository(),
+        assessments=InMemoryAssessmentRepository(),
+        evidences=InMemoryEvidenceRepository(),
+        sessions=InMemoryLearningSessionRepository(),
         tasks=InMemoryTaskRepository(),
     )
 
@@ -138,7 +150,7 @@ def main() -> None:
         expected_answer="定义时的作用域",
     )
     asyncio.run(
-        repositories.exercises.save(Stored(value=exercise, revision=0)),
+        repositories.diagnostic_exercises.save(Stored(value=exercise, revision=0)),
     )
 
     # 6. 记录诊断

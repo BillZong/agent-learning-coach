@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -28,20 +29,35 @@ from agent_learning_coach.api.errors import install_error_handlers
 from agent_learning_coach.api.routers import (
     course_router,
     diagnosis_router,
+    exercise_router,
     goal_router,
     learner_router,
     plan_router,
     progress_router,
+    rubric_router,
+    session_router,
+    submission_router,
     task_router,
 )
+from agent_learning_coach.core.llm.mock import MockLLMClient
+from agent_learning_coach.core.llm.models import LLMRequest, LLMResponse
+from agent_learning_coach.core.llm.protocol import LLMClient
+from agent_learning_coach.core.llm.structured import extract_text
+from agent_learning_coach.core.llm.types import Message
 from agent_learning_coach.core.storage import (
+    InMemoryAssessmentRepository,
     InMemoryCourseRepository,
     InMemoryDiagnosisRepository,
     InMemoryDiagnosticExerciseRepository,
+    InMemoryEvidenceRepository,
+    InMemoryExerciseRepository,
     InMemoryGoalRepository,
     InMemoryLearnerRepository,
+    InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryRubricRepository,
+    InMemorySubmissionRepository,
     InMemoryTaskRepository,
 )
 
@@ -62,6 +78,47 @@ UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 """**界面资源目录** ✓✓——**跟着包走** ✓✓（**打包时一并带进去** ✓✓）✓✓。"""
 
 
+def _mock_llm() -> MockLLMClient:
+    """**造一个能说教学话的 mock 客户端** ✓✓。
+
+    **它返回合法的教学结构** ✓✓——**「模型输出不是合法 JSON」会让教学直接崩**
+    ✗✗ ✓✓。
+
+    **它把学习者的问题带回来** ✓✓——**这样界面上看得出「问了一句、答了一句」
+    ** ✓✓，**而不是一段固定的文字** ✗✗ ✓✓。
+
+    **它不是模型** ✓✓——**接真模型要配 API key** ✓✓ ✓✓。
+
+    Returns:
+        客户端 ✓✓。
+    """
+
+    def handler(request: LLMRequest) -> LLMResponse:
+        """按提问拼一份教学输出 ✓✓。
+
+        Args:
+            request: 模型请求 ✓✓。
+
+        Returns:
+            模型响应 ✓✓。
+        """
+        question = extract_text(request.contents)
+        payload = {
+            "explanation": f"（mock 模型的答复）你问的是：{question}",
+            "examples": [],
+            "citations": [],
+            "follow_up": "接着说说你卡在哪一步？",
+        }
+        return LLMResponse(
+            model="mock-teaching",
+            contents=[
+                Message(role="assistant", content=json.dumps(payload, ensure_ascii=False)),
+            ],
+        )
+
+    return MockLLMClient(handler=handler)
+
+
 def _memory_repositories() -> Repositories:
     """造一套内存仓储 ✓✓。
 
@@ -75,8 +132,14 @@ def _memory_repositories() -> Repositories:
         progresses=InMemoryProgressRepository(),
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
-        exercises=InMemoryDiagnosticExerciseRepository(),
+        diagnostic_exercises=InMemoryDiagnosticExerciseRepository(),
         tasks=InMemoryTaskRepository(),
+        exercises=InMemoryExerciseRepository(),
+        rubrics=InMemoryRubricRepository(),
+        submissions=InMemorySubmissionRepository(),
+        assessments=InMemoryAssessmentRepository(),
+        evidences=InMemoryEvidenceRepository(),
+        sessions=InMemoryLearningSessionRepository(),
     )
 
 
@@ -84,6 +147,7 @@ def create_app_with(
     repositories: Repositories,
     *,
     title: str = "AI 学习教练 API",
+    llm: LLMClient | None = None,
 ) -> FastAPI:
     """用给定的仓储造一个应用 ✓✓。
 
@@ -102,7 +166,7 @@ def create_app_with(
             "编排顺序在应用层（ADR-0015）。"
         ),
     )
-    services: Services = build_services(repositories)
+    services: Services = build_services(repositories, llm=llm or _mock_llm())
     app.state.services = services
 
     install_error_handlers(app)
@@ -114,6 +178,10 @@ def create_app_with(
     app.include_router(plan_router, prefix=API_PREFIX)
     app.include_router(progress_router, prefix=API_PREFIX)
     app.include_router(task_router, prefix=API_PREFIX)
+    app.include_router(session_router, prefix=API_PREFIX)
+    app.include_router(exercise_router, prefix=API_PREFIX)
+    app.include_router(submission_router, prefix=API_PREFIX)
+    app.include_router(rubric_router, prefix=API_PREFIX)
 
     @app.get("/", include_in_schema=False)
     async def root() -> RedirectResponse:

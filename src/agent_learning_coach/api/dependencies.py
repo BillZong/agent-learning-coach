@@ -23,17 +23,38 @@ from agent_learning_coach.core.application.adaptation_task import (
     ADAPTATION,
     AdaptationTaskHandler,
 )
+from agent_learning_coach.core.application.assessment import AssessmentService
+from agent_learning_coach.core.application.grounding import GroundingPolicy
+from agent_learning_coach.core.application.mastery import ProgressMasterySource
+from agent_learning_coach.core.application.memory_retrieval import MemoryRetriever
+from agent_learning_coach.core.application.practice import (
+    PracticeService,
+    PracticeWorkflow,
+)
 from agent_learning_coach.core.application.registration import RegistrationService
+from agent_learning_coach.core.application.session import LearningSessionService
+from agent_learning_coach.core.application.submission import SubmissionService
 from agent_learning_coach.core.application.tasks import TaskService
+from agent_learning_coach.core.application.teaching import DirectTeacher
+from agent_learning_coach.core.application.tutor import TutorService
 from agent_learning_coach.core.application.workflow import LearningWorkflow
+from agent_learning_coach.core.learning.exercise_generation import PracticeExerciseGenerator
+from agent_learning_coach.core.llm.protocol import LLMClient
+from agent_learning_coach.core.memory.store import InMemoryMemoryStore
 from agent_learning_coach.core.storage import (
+    AssessmentRepository,
     CourseRepository,
     DiagnosisRepository,
     DiagnosticExerciseRepository,
+    EvidenceRepository,
+    ExerciseRepository,
     GoalRepository,
     LearnerRepository,
+    LearningSessionRepository,
     PlanVersionRepository,
     ProgressRepository,
+    RubricRepository,
+    SubmissionRepository,
     TaskRepository,
 )
 
@@ -67,11 +88,29 @@ class Repositories:
     plans: PlanVersionRepository
     """计划版本仓储 ✓✓。"""
 
-    exercises: DiagnosticExerciseRepository
-    """诊断题仓储 ✓✓。"""
+    diagnostic_exercises: DiagnosticExerciseRepository
+    """**诊断题仓储** ✓✓--**诊断题与练习是两回事** ✓✓（Day 59 ✓✓）✓✓。"""
 
     tasks: TaskRepository
     """**异步任务仓储** ✓✓——**任务记录在这儿** ✓✓。"""
+
+    exercises: ExerciseRepository
+    """**练习仓储** ✓✓——**练习是实体** ✓✓。"""
+
+    rubrics: RubricRepository
+    """**评分标准仓储** ✓✓。"""
+
+    submissions: SubmissionRepository
+    """**提交仓储** ✓✓。"""
+
+    assessments: AssessmentRepository
+    """**评估记录仓储** ✓✓。"""
+
+    evidences: EvidenceRepository
+    """**证据仓储** ✓✓——**掌握度由它现算** ✓✓。"""
+
+    sessions: LearningSessionRepository
+    """**学习会话仓储** ✓✓。"""
 
 
 @dataclass(frozen=True)
@@ -90,12 +129,32 @@ class Services:
     tasks: TaskService
     """**异步任务** ✓✓——**提交、查询、取消、回答确认** ✓✓。"""
 
+    sessions: LearningSessionService
+    """**学习会话** ✓✓。"""
 
-def build_services(repositories: Repositories) -> Services:
+    practice: PracticeService
+    """**练习** ✓✓——**生成与登记** ✓✓。"""
+
+    practice_workflow: PracticeWorkflow
+    """**「提交 → 评估 → 证据 → 进度」** ✓✓。"""
+
+    tutor: TutorService
+    """**AI Tutor** ✓✓——**一轮教学** ✓✓。"""
+
+    rubrics: RubricRepository
+    """**评分标准仓储** ✓✓——**学习者要看得见标准** ✓✓。"""
+
+
+def build_services(
+    repositories: Repositories,
+    *,
+    llm: LLMClient,
+) -> Services:
     """用仓储装配出应用服务 ✓✓。
 
     Args:
         repositories: 仓储盒子 ✓✓。
+        llm: 模型客户端 ✓✓——**教练的答复与出题都靠它** ✓✓。
 
     Returns:
         服务盒子 ✓✓。
@@ -112,7 +171,7 @@ def build_services(repositories: Repositories) -> Services:
             courses=repositories.courses,
             goals=repositories.goals,
             diagnoses=repositories.diagnoses,
-            exercises=repositories.exercises,
+            diagnostic_exercises=repositories.diagnostic_exercises,
         ),
         workflow=LearningWorkflow(
             goals=repositories.goals,
@@ -128,6 +187,36 @@ def build_services(repositories: Repositories) -> Services:
                 ADAPTATION: AdaptationTaskHandler(adaptation=adaptation),
             },
         ),
+        sessions=LearningSessionService(repository=repositories.sessions),
+        practice=PracticeService(
+            generator=PracticeExerciseGenerator(client=llm),
+            repository=repositories.exercises,
+        ),
+        practice_workflow=PracticeWorkflow(
+            submissions=SubmissionService(
+                repository=repositories.submissions,
+                exercises=repositories.exercises,
+            ),
+            assessment=AssessmentService(
+                repository=repositories.evidences,
+                assessments=repositories.assessments,
+                progresses=repositories.progresses,
+            ),
+            exercises=repositories.exercises,
+            rubrics=repositories.rubrics,
+        ),
+        tutor=TutorService(
+            teacher=DirectTeacher(
+                client=llm,
+                policy=GroundingPolicy(require_citation=True),
+            ),
+            sessions=LearningSessionService(repository=repositories.sessions),
+            memory=MemoryRetriever(store=InMemoryMemoryStore()),
+            mastery=ProgressMasterySource(progresses=repositories.progresses),
+            goals=repositories.goals,
+            courses=repositories.courses,
+        ),
+        rubrics=repositories.rubrics,
     )
 
 

@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学习交互 · AI 学习教练</title>
+    <link rel="stylesheet" href="/ui/assets/app.css" />
+    <style>
+      /* 这一页专有的样式：消息条、练习卡、反馈维度。 */
+      .thread {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 380px;
+        overflow-y: auto;
+        padding: 2px;
+      }
+      .msg {
+        max-width: 78%;
+        padding: 9px 13px;
+        border-radius: 12px;
+        font-size: 14px;
+        white-space: pre-wrap;
+      }
+      .msg.learner {
+        align-self: flex-end;
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .msg.coach {
+        align-self: flex-start;
+        background: var(--bg);
+        border: 1px solid var(--border);
+      }
+      .msg .who {
+        display: block;
+        font-size: 11px;
+        opacity: 0.75;
+        margin-bottom: 2px;
+      }
+      .choice {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 0;
+      }
+      .choice input {
+        width: auto;
+      }
+      .criterion {
+        border-top: 1px solid var(--border);
+        padding: 9px 0;
+      }
+      .criterion:first-child {
+        border-top: none;
+      }
+      .criterion .head {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .bar {
+        height: 5px;
+        background: var(--bg);
+        border-radius: 3px;
+        margin-top: 5px;
+        overflow: hidden;
+      }
+      .bar > span {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>AI 学习教练</h1>
+        <nav>
+          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/diagnosis.html">诊断</a>
+          <a href="/ui/plan.html">学习计划</a>
+          <a href="/ui/progress.html">学习进度</a>
+          <a href="/ui/session.html" class="current">学习交互</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div id="message"></div>
+
+      <section class="card">
+        <h2>在哪学<span class="hint">一场会话围绕一个知识点</span></h2>
+        <div class="row">
+          <div class="field">
+            <label for="learner-id">学习者标识</label>
+            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="course-id">课程标识</label>
+            <input id="course-id" placeholder="course-…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="point-id">知识点</label>
+            <input id="point-id" placeholder="k1" autocomplete="off" />
+          </div>
+        </div>
+        <div class="actions">
+          <button id="start" class="primary">开始会话</button>
+          <span id="session-label" class="muted small"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>对话<span class="hint">问一句，答一句</span></h2>
+        <div id="thread" class="thread">
+          <p class="empty">先开始一场会话。</p>
+        </div>
+        <div class="actions">
+          <input
+            id="ask"
+            placeholder="问点什么"
+            style="flex: 1 1 260px"
+            disabled
+          />
+          <button id="ask-button" disabled>问</button>
+        </div>
+        <p class="muted small" style="margin-top: 8px">
+          教练的答复现在由 <strong>mock 模型</strong> 生成——接真模型要配 API key。
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>做一道练习<span class="hint" id="exercise-count"></span></h2>
+        <div id="exercises"><p class="empty">先开始一场会话。</p></div>
+        <div id="exercise-detail"></div>
+        <div class="actions">
+          <button id="submit-answer" class="primary" disabled>提交作答</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>这次怎么样<span class="hint">逐维度的评估</span></h2>
+        <div id="feedback"><p class="empty">还没有作答。</p></div>
+        <div id="rubric"></div>
+      </section>
+
+      <section class="card">
+        <h2>接下来</h2>
+        <p class="muted">
+          做完一道题，去<a href="/ui/progress.html">进度页</a>看知识点有没有往前走。
+        </p>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        api,
+        clear,
+        currentGoal,
+        el,
+        formatTime,
+        showError,
+        showNotice,
+      } from "/ui/assets/app.js";
+
+      const message = document.getElementById("message");
+      const thread = document.getElementById("thread");
+      const exerciseBox = document.getElementById("exercises");
+      const exerciseCount = document.getElementById("exercise-count");
+      const exerciseDetail = document.getElementById("exercise-detail");
+      const feedbackBox = document.getElementById("feedback");
+      const rubricBox = document.getElementById("rubric");
+      const sessionLabel = document.getElementById("session-label");
+      const askInput = document.getElementById("ask");
+      const askButton = document.getElementById("ask-button");
+      const submitButton = document.getElementById("submit-answer");
+
+      let session = null;
+      let exercises = [];
+      let current = null;
+      let answer = null;
+
+      function renderThread(messages) {
+        clear(thread);
+        if (!messages.length) {
+          thread.append(el("p", { class: "empty", text: "还没有消息。" }));
+          return;
+        }
+        for (const item of messages) {
+          thread.append(
+            el("div", { class: `msg ${item.role}` }, [
+              el("span", { class: "who", text: item.role === "learner" ? "我" : "教练" }),
+              item.content,
+            ]),
+          );
+        }
+        thread.scrollTop = thread.scrollHeight;
+      }
+
+      function renderExercises(list) {
+        clear(exerciseDetail);
+        exerciseBox.replaceChildren();
+        exercises = list;
+        exerciseCount.textContent = list.length ? `${list.length} 道` : "";
+        if (!list.length) {
+          exerciseBox.append(
+            el("p", { class: "empty", text: "这个知识点还没有练习——先登记一道。" }),
+          );
+          return;
+        }
+        const table = el("table", {}, [
+          el("thead", {}, [
+            el("tr", {}, [el("th", { text: "题目" }), el("th", { text: "题型" }), el("th", { text: "" })]),
+          ]),
+        ]);
+        const body = el("tbody");
+        for (const exercise of list) {
+          const button = el("button", {
+            text: "做这道",
+            onclick: () => choose(exercise),
+          });
+          body.append(
+            el("tr", {}, [
+              el("td", { text: exercise.prompt }),
+              el("td", { class: "muted small", text: exercise.type }),
+              el("td", {}, [button]),
+            ]),
+          );
+        }
+        table.append(body);
+        exerciseBox.append(table);
+      }
+
+      function choose(exercise) {
+        current = exercise;
+        answer = null;
+        clear(exerciseDetail);
+        const title = el("h2", { text: exercise.prompt });
+        exerciseDetail.append(title);
+        if (exercise.type === "choice") {
+          const group = el("div", { class: "choices" });
+          for (const choice of exercise.choices) {
+            const input = el("input", { type: "radio", name: "choice", value: choice.id });
+            group.append(
+              el("label", { class: "choice" }, [input, choice.text]),
+            );
+          }
+          exerciseDetail.append(group);
+          exerciseDetail.append(
+            el("p", { class: "muted small", text: "选一个，然后提交。" }),
+          );
+        } else {
+          const textarea = el("textarea", { placeholder: "写下你的答案" });
+          exerciseDetail.append(textarea);
+          exerciseDetail.append(
+            el("p", { class: "muted small", text: "写完然后提交。" }),
+          );
+        }
+        exerciseDetail.append(
+          el("p", { class: "muted small", text: `难度：${exercise.difficulty}` }),
+        );
+        submitButton.disabled = false;
+      }
+
+      function renderFeedback(data) {
+        clear(feedbackBox);
+        const verdictLabels = { correct: "对了", incorrect: "不对", undecided: "判不了" };
+        const head = el("div", { class: "item-title" }, [
+          el("strong", { text: verdictLabels[data.verdict] || data.verdict }),
+          data.score === null || data.score === undefined
+            ? el("span", { class: "muted small", text: "没有分数" })
+            : el("span", { class: "tag on", text: `${Math.round(data.score * 100)} 分` }),
+          el("span", { class: "muted small", text: `第 ${data.attempt} 次尝试` }),
+        ]);
+        feedbackBox.append(head);
+        feedbackBox.append(el("p", { text: data.feedback }));
+        if (data.criteria && data.criteria.length) {
+          for (const criterion of data.criteria) {
+            feedbackBox.append(
+              el("div", { class: "criterion" }, [
+                el("div", { class: "head" }, [
+                  el("strong", { text: criterion.name || criterion.criterion_id }),
+                  el("span", { class: "tag", text: criterion.verdict }),
+                  el("span", { class: "muted small", text: `权重 ${Math.round(criterion.weight * 100)}%` }),
+                ]),
+                criterion.feedback
+                  ? el("p", { class: "small", text: criterion.feedback })
+                  : null,
+                el("div", { class: "bar" }, [
+                  el("span", { style: `width:${Math.round(criterion.score * 100)}%` }),
+                ]),
+              ]),
+            );
+          }
+        }
+      }
+
+      async function loadRubric(exerciseId) {
+        clear(rubricBox);
+        try {
+          const rubrics = await api(`/rubrics?exercise_id=${encodeURIComponent(exerciseId)}`);
+          if (!rubrics.length) {
+            return;
+          }
+          rubricBox.append(el("h2", { text: "评分标准" }));
+          for (const rubric of rubrics) {
+            for (const criterion of rubric.criteria) {
+              rubricBox.append(
+                el("div", { class: "criterion" }, [
+                  el("div", { class: "head" }, [
+                    el("strong", { text: criterion.name }),
+                    el("span", { class: "muted small", text: `权重 ${Math.round(criterion.weight * 100)}%` }),
+                  ]),
+                  el("p", { class: "small muted", text: criterion.description }),
+                ]),
+              );
+            }
+          }
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      async function startSession() {
+        const learnerId = document.getElementById("learner-id").value.trim();
+        const courseId = document.getElementById("course-id").value.trim();
+        const pointId = document.getElementById("point-id").value.trim();
+        if (!learnerId || !courseId || !pointId) {
+          showNotice(message, "学习者、课程、知识点都要填。", "warn");
+          return;
+        }
+        try {
+          const created = await api("/sessions", {
+            method: "POST",
+            body: {
+              learner_id: learnerId,
+              course_id: courseId,
+              focus_point_id: pointId,
+              mode: "direct",
+              at: Date.now() / 1000,
+            },
+          });
+          session = created;
+          sessionLabel.textContent = `会话 ${created.session_id}`;
+          askInput.disabled = false;
+          askButton.disabled = false;
+          renderThread(created.messages);
+          const list = await api(`/exercises?point_id=${encodeURIComponent(pointId)}`);
+          renderExercises(list);
+          clear(message);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      async function ask() {
+        const content = askInput.value.trim();
+        if (!content || !session) {
+          return;
+        }
+        try {
+          const updated = await api(`/sessions/${encodeURIComponent(session.session_id)}/messages`, {
+            method: "POST",
+            body: { content, at: Date.now() / 1000 },
+          });
+          session = updated;
+          askInput.value = "";
+          renderThread(updated.messages);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      async function submitAnswer() {
+        if (!current || !session) {
+          return;
+        }
+        let body;
+        if (current.type === "choice") {
+          const picked = document.querySelector("#exercise-detail input:checked");
+          if (!picked) {
+            showNotice(message, "先选一个。", "warn");
+            return;
+          }
+          body = {
+            learner_id: session.learner_id,
+            exercise_id: current.id,
+            kind: "choices",
+            choices: [picked.value],
+            at: Date.now() / 1000,
+          };
+        } else {
+          const textarea = document.querySelector("#exercise-detail textarea");
+          const text = textarea ? textarea.value.trim() : "";
+          if (!text) {
+            showNotice(message, "先写答案。", "warn");
+            return;
+          }
+          body = {
+            learner_id: session.learner_id,
+            exercise_id: current.id,
+            kind: "text",
+            text,
+            at: Date.now() / 1000,
+          };
+        }
+        try {
+          const feedback = await api("/submissions", { method: "POST", body });
+          renderFeedback(feedback);
+          submitButton.disabled = true;
+          showNotice(message, "作答记下了——反馈在上面。");
+          await loadRubric(current.id);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("start").addEventListener("click", startSession);
+      askButton.addEventListener("click", ask);
+      askInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          ask();
+        }
+      });
+      submitButton.addEventListener("click", submitAnswer);
+
+      const goal = currentGoal();
+      if (goal) {
+        document.getElementById("point-id").value = goal;
+      }
+    </script>
+  </body>
+</html>

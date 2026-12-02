@@ -52,6 +52,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from agent_learning_coach.core.application.submission import ExerciseNotFoundError
 from agent_learning_coach.core.application.workflow import NotFoundError, WorkflowError
 from agent_learning_coach.core.learning.domain import DomainError
 from agent_learning_coach.core.storage.errors import ConflictError
@@ -145,6 +146,25 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(NotFoundError)
     async def _not_found(request: Request, exc: NotFoundError) -> JSONResponse:
         """引用的记录不存在 ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 应用异常 ✓✓。
+
+        Returns:
+            404 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=404,
+            content=_error_body(NOT_FOUND, str(exc)),
+        )
+
+    @app.exception_handler(ExerciseNotFoundError)
+    async def _exercise_not_found(
+        request: Request,
+        exc: ExerciseNotFoundError,
+    ) -> JSONResponse:
+        """**引用的练习不存在** ✓✓--**它跟「记录不存在」是一回事** ✓✓ ✓✓。
 
         Args:
             request: 请求 ✓✓。

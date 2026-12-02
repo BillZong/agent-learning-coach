@@ -37,8 +37,10 @@ from agent_learning_coach.api.schemas import (
     CourseResponse,
     DiagnosisCreate,
     DiagnosisResponse,
+    DiagnosticExerciseCreate,
     DiagnosticExerciseResponse,
-    ExerciseCreate,
+    ExerciseResponse,
+    FeedbackResponse,
     GoalCreate,
     GoalResponse,
     GoalTransitionRequest,
@@ -46,8 +48,14 @@ from agent_learning_coach.api.schemas import (
     KnowledgeRelationInput,
     LearnerCreate,
     LearnerResponse,
+    MessageCreate,
     PlanVersionResponse,
+    PracticeExerciseCreate,
     ProgressResponse,
+    RubricResponse,
+    SessionCreate,
+    SessionResponse,
+    SubmissionCreate,
     TaskAnswerRequest,
     TaskCancelRequest,
     TaskCreate,
@@ -55,14 +63,19 @@ from agent_learning_coach.api.schemas import (
     course_to_response,
     diagnosis_to_response,
     evidence_input_to_domain,
+    exercise_to_response,
+    feedback_to_response,
     goal_to_response,
     learner_to_response,
     plan_version_to_response,
     progress_to_response,
+    rubric_to_response,
+    session_to_response,
     task_event_to_response,
     task_to_response,
     verdict_input_to_domain,
 )
+from agent_learning_coach.core.application.tutor import TutorRequest
 from agent_learning_coach.core.application.workflow import NotFoundError
 from agent_learning_coach.core.learning.domain import (
     CourseId,
@@ -73,11 +86,19 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgeRelation,
     LearnerId,
 )
+from agent_learning_coach.core.learning.exercise import (
+    Exercise,
+    ExerciseChoice,
+    KnowledgeMapping,
+    derive_exercise_id,
+)
 from agent_learning_coach.core.learning.goal import (
     CapabilityRequirement,
     DailyEffort,
     TimeWindow,
 )
+from agent_learning_coach.core.learning.submission import SubmittedAnswer
+from agent_learning_coach.core.storage import Stored
 from agent_learning_coach.core.tasks.types import TaskId
 
 learner_router = APIRouter(prefix="/learners", tags=["学习者"])
@@ -108,6 +129,18 @@ _EVENT_POLL_SECONDS = 0.02
 **加一个就等于把推送机制塞进存储** ✗✗（**存储只负责存取** ✓✓）；
 **任务事件都在同一份记录里** ✓✓，**读一次切一刀就够了** ✓✓ ✓✓。
 """
+
+session_router = APIRouter(prefix="/sessions", tags=["学习会话"])
+"""**学习会话的路由** ✓✓--**一场会话围绕一个知识点** ✓✓ ✓✓。"""
+
+exercise_router = APIRouter(prefix="/exercises", tags=["练习"])
+"""**练习的路由** ✓✓。"""
+
+submission_router = APIRouter(prefix="/submissions", tags=["作答"])
+"""**作答的路由** ✓✓--**提交与反馈一次走完** ✓✓ ✓✓。"""
+
+rubric_router = APIRouter(prefix="/rubrics", tags=["评分标准"])
+"""**评分标准的路由** ✓✓--**学习者要看得见标准** ✓✓ ✓✓。"""
 
 progress_router = APIRouter(prefix="/progress", tags=["学习进度"])
 """**学习进度的路由** ✓✓。
@@ -489,7 +522,7 @@ async def read_diagnosis(
 )
 async def register_exercise(
     request: Request,
-    body: ExerciseCreate,
+    body: DiagnosticExerciseCreate,
     goal_id: Annotated[str, Path(description="目标标识")],
 ) -> DiagnosticExerciseResponse:
     """**给目标加一道诊断题** ✓✓。
@@ -709,6 +742,285 @@ async def read_progress(
         CourseId(course_id),
     )
     return progress_to_response(progress)
+
+
+# --- 学习会话、练习与作答 -------------------------------------------------
+
+
+@session_router.post(
+    "",
+    response_model=SessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="开始一场学习会话",
+)
+async def start_session(
+    request: Request,
+    body: SessionCreate,
+) -> SessionResponse:
+    """**开始一场会话** ✓✓--**围绕一个知识点** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+
+    Returns:
+        新建的会话 ✓✓。
+    """
+    service = _services(request).sessions
+    session = await service.start(
+        learner_id=LearnerId(body.learner_id),
+        course_id=CourseId(body.course_id),
+        focus_point_id=KnowledgePointId(body.focus_point_id),
+        mode=body.mode,
+        at=body.at,
+    )
+    # **开完要落库** ✓✓--**否则这场会话谁也读不到** ✗✗ ✓✓。
+    await service.save(session)
+    return session_to_response(session)
+
+
+@session_router.get(
+    "",
+    response_model=list[SessionResponse],
+    summary="列出会话",
+)
+async def list_sessions(
+    request: Request,
+    learner_id: Annotated[str, Query(description="学习者标识")],
+    course_id: Annotated[str, Query(description="课程标识")],
+) -> list[SessionResponse]:
+    """**列出一个学习者在一门课上的会话** ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+
+    Returns:
+        会话列表 ✓✓。
+    """
+    sessions = await _services(request).sessions.list_for_learner(LearnerId(learner_id))
+    return [
+        session_to_response(record.value)
+        for record in sessions
+        if str(record.value.course_id) == course_id
+    ]
+
+
+@session_router.get(
+    "/{session_id}",
+    response_model=SessionResponse,
+    summary="读取会话与消息",
+)
+async def read_session(
+    request: Request,
+    session_id: Annotated[str, Path(description="会话标识")],
+) -> SessionResponse:
+    """**读一场会话与它的消息** ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        session_id: 会话标识 ✓✓。
+
+    Returns:
+        会话 ✓✓--**带全部消息** ✓✓ ✓✓。
+
+    Raises:
+        NotFoundError: 没有这场会话 ✓✓。
+    """
+    session = await _services(request).sessions.get(session_id)
+    if session is None:
+        raise NotFoundError(f"会话 {session_id} 不存在")
+    return session_to_response(session)
+
+
+@session_router.post(
+    "/{session_id}/messages",
+    response_model=SessionResponse,
+    summary="学习者发一条消息",
+)
+async def post_message(
+    request: Request,
+    body: MessageCreate,
+    session_id: Annotated[str, Path(description="会话标识")],
+) -> SessionResponse:
+    """**学习者说一句话，教练回一句** ✓✓--**一轮对话** ✓✓ ✓✓。
+
+    **教练的答复来自模型** ✓✓--**今天接的是 mock 客户端** ✓✓
+    （**接真模型要配 API key** ✓✓）✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+        session_id: 会话标识 ✓✓。
+
+    Returns:
+        更新后的会话 ✓✓--**带新消息** ✓✓ ✓✓。
+
+    Raises:
+        NotFoundError: 没有这场会话 ✓✓。
+    """
+    service = _services(request)
+    session = await service.sessions.get(session_id)
+    if session is None:
+        raise NotFoundError(f"会话 {session_id} 不存在")
+    turn = await service.tutor.teach(
+        TutorRequest(
+            learner_id=session.learner_id,
+            course_id=session.course_id,
+            question=body.content,
+            session_id=session.session_id,
+            focus_point_id=KnowledgePointId(session.focus_point_id),
+            mode=session.mode,
+            at=body.at,
+        ),
+    )
+    return session_to_response(turn.session)
+
+
+@exercise_router.get(
+    "",
+    response_model=list[ExerciseResponse],
+    summary="列出练习",
+)
+async def list_exercises(
+    request: Request,
+    point_id: Annotated[str, Query(description="考哪个知识点")],
+) -> list[ExerciseResponse]:
+    """**列出考某个知识点的练习** ✓✓。
+
+    **响应里没有答案** ✓✓--**正确选项与参考答案不发给浏览器** ✗✗ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        point_id: 知识点标识 ✓✓。
+
+    Returns:
+        练习列表 ✓✓。
+    """
+    records = await _services(request).practice.list_for_point(KnowledgePointId(point_id))
+    return [exercise_to_response(record.value) for record in records]
+
+
+@exercise_router.post(
+    "",
+    response_model=ExerciseResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="登记一道练习",
+)
+async def register_practice_exercise(
+    request: Request,
+    body: PracticeExerciseCreate,
+) -> ExerciseResponse:
+    """**登记一道练习** ✓✓--**跟诊断题一样** ✓✓（Day 59 ✓✓）。
+
+    **生成要调模型** ✗✗，**而手写的题同样合法** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+
+    Returns:
+        练习 ✓✓。
+
+    Raises:
+        DomainError: 题目内容与题型不符 ✓✓。
+    """
+    exercise = Exercise(
+        id=derive_exercise_id(
+            course_id=CourseId(body.course_id),
+            exercise_type=body.type,
+            prompt=body.prompt,
+            choices=tuple(ExerciseChoice(id=item.id, text=item.text) for item in body.choices),
+            correct_choices=tuple(body.correct_choices),
+            expected_answer=body.expected_answer,
+            language=body.language,
+            starter_code=body.starter_code,
+            knowledge=tuple(
+                KnowledgeMapping(point_id=KnowledgePointId(item), weight=1.0 / len(body.point_ids))
+                for item in body.point_ids
+            ),
+        ),
+        course_id=CourseId(body.course_id),
+        type=body.type,
+        prompt=body.prompt,
+        difficulty=body.difficulty,
+        knowledge=tuple(
+            KnowledgeMapping(point_id=KnowledgePointId(item), weight=1.0 / len(body.point_ids))
+            for item in body.point_ids
+        ),
+        choices=tuple(ExerciseChoice(id=item.id, text=item.text) for item in body.choices),
+        correct_choices=tuple(body.correct_choices),
+        expected_answer=body.expected_answer,
+        language=body.language,
+        starter_code=body.starter_code,
+    )
+    record = await _services(request).practice.repository.save(Stored(value=exercise, revision=0))
+    return exercise_to_response(record.value)
+
+
+@submission_router.post(
+    "",
+    response_model=FeedbackResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="提交作答并拿反馈",
+)
+async def submit_answer(
+    request: Request,
+    body: SubmissionCreate,
+) -> FeedbackResponse:
+    """**提交一次作答，当场拿到反馈** ✓✓。
+
+    **四步在服务端一次走完** ✓✓--**提交 → 评估 → 证据 → 进度** ✓✓
+    （ADR-0027 ✓✓）✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+
+    Returns:
+        **评估反馈** ✓✓--**逐维度结果** ✓✓ ✓✓。
+
+    Raises:
+        ExerciseNotFoundError: 题目不存在 ✓✓。
+        DomainError: 答案与题型不符 ✓✓。
+    """
+    outcome = await _services(request).practice_workflow.submit_and_evaluate(
+        learner_id=LearnerId(body.learner_id),
+        exercise_id=body.exercise_id,
+        answer=SubmittedAnswer(
+            kind=body.kind,
+            choices=tuple(body.choices),
+            text=body.text,
+        ),
+        process=tuple(body.process),
+        at=body.at,
+    )
+    return feedback_to_response(outcome)
+
+
+@rubric_router.get(
+    "",
+    response_model=list[RubricResponse],
+    summary="列出评分标准",
+)
+async def list_rubrics(
+    request: Request,
+    exercise_id: Annotated[str, Query(description="题目标识")],
+) -> list[RubricResponse]:
+    """**列出某道题的评分标准** ✓✓。
+
+    **学习者要看得见标准** ✓✓--**不然判分就是黑箱** ✗✗ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        exercise_id: 题目标识 ✓✓。
+
+    Returns:
+        评分标准列表 ✓✓。
+    """
+    records = await _services(request).rubrics.list_for_exercise(exercise_id)
+    return [rubric_to_response(record.value) for record in records]
 
 
 # --- 异步任务 ------------------------------------------------------------
@@ -964,9 +1276,13 @@ def _requirement_to_domain(item: CapabilityRequirementInput) -> CapabilityRequir
 __all__ = [
     "course_router",
     "diagnosis_router",
+    "exercise_router",
     "goal_router",
     "learner_router",
     "plan_router",
     "progress_router",
+    "rubric_router",
+    "session_router",
+    "submission_router",
     "task_router",
 ]

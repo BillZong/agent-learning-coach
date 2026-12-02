@@ -123,7 +123,7 @@ class RegistrationService:
         courses: CourseRepository,
         goals: GoalRepository,
         diagnoses: DiagnosisRepository,
-        exercises: DiagnosticExerciseRepository,
+        diagnostic_exercises: DiagnosticExerciseRepository,
     ) -> None:
         """初始化服务。
 
@@ -132,13 +132,13 @@ class RegistrationService:
             courses: 课程仓储 ✓✓。
             goals: 目标仓储 ✓✓。
             diagnoses: 诊断仓储 ✓✓。
-            exercises: 诊断题仓储 ✓✓——**证据里的题目从这儿取** ✓✓。
+            diagnostic_exercises: 诊断题仓储 ✓✓——**证据里的题目从这儿取** ✓✓。
         """
         self._learners = learners
         self._courses = courses
         self._goals = goals
         self._diagnoses = diagnoses
-        self._exercises = exercises
+        self._exercises = diagnostic_exercises
 
     async def register_learner(
         self,

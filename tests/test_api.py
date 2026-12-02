@@ -29,13 +29,19 @@ from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.storage import (
     ConflictError,
+    InMemoryAssessmentRepository,
     InMemoryCourseRepository,
     InMemoryDiagnosisRepository,
     InMemoryDiagnosticExerciseRepository,
+    InMemoryEvidenceRepository,
+    InMemoryExerciseRepository,
     InMemoryGoalRepository,
     InMemoryLearnerRepository,
+    InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryRubricRepository,
+    InMemorySubmissionRepository,
     InMemoryTaskRepository,
     Stored,
 )
@@ -57,7 +63,13 @@ def _repositories() -> Repositories:
         progresses=InMemoryProgressRepository(),
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
-        exercises=InMemoryDiagnosticExerciseRepository(),
+        diagnostic_exercises=InMemoryDiagnosticExerciseRepository(),
+        exercises=InMemoryExerciseRepository(),
+        rubrics=InMemoryRubricRepository(),
+        submissions=InMemorySubmissionRepository(),
+        assessments=InMemoryAssessmentRepository(),
+        evidences=InMemoryEvidenceRepository(),
+        sessions=InMemoryLearningSessionRepository(),
         tasks=InMemoryTaskRepository(),
     )
 
@@ -162,7 +174,7 @@ def _seed_exercise(repositories: Repositories, point_id: str | None = "k1") -> s
         expected_answer="全局",
     )
     asyncio.run(
-        repositories.exercises.save(Stored(value=exercise, revision=0)),
+        repositories.diagnostic_exercises.save(Stored(value=exercise, revision=0)),
     )
     return exercise.id
 
@@ -595,8 +607,14 @@ def test_optimistic_lock_conflict_returns_409(client: TestClient) -> None:
         progresses=repositories.progresses,
         diagnoses=repositories.diagnoses,
         plans=repositories.plans,
-        exercises=repositories.exercises,
+        diagnostic_exercises=repositories.diagnostic_exercises,
         tasks=repositories.tasks,
+        exercises=repositories.exercises,
+        rubrics=repositories.rubrics,
+        submissions=repositories.submissions,
+        assessments=repositories.assessments,
+        evidences=repositories.evidences,
+        sessions=repositories.sessions,
     )
     client = TestClient(create_app_with(conflicting))
     learner_id = _register_learner(client)
@@ -622,8 +640,14 @@ def test_plan_version_conflict_returns_409(client: TestClient) -> None:
         progresses=repositories.progresses,
         diagnoses=repositories.diagnoses,
         plans=_ConflictingPlanRepository(),
-        exercises=repositories.exercises,
+        diagnostic_exercises=repositories.diagnostic_exercises,
         tasks=repositories.tasks,
+        exercises=repositories.exercises,
+        rubrics=repositories.rubrics,
+        submissions=repositories.submissions,
+        assessments=repositories.assessments,
+        evidences=repositories.evidences,
+        sessions=repositories.sessions,
     )
     client = TestClient(create_app_with(conflicting))
     learner_id = _register_learner(client)

@@ -24,6 +24,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from agent_learning_coach.core.application.practice import PracticeOutcome
 from agent_learning_coach.core.application.registration import EvidenceInput, VerdictInput
 from agent_learning_coach.core.learning.diagnosis import (
     Diagnosis,
@@ -38,9 +39,12 @@ from agent_learning_coach.core.learning.domain import (
     Learner,
     RelationKind,
 )
+from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.planning import LearningPlan, LearningUnit
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.rubric import Rubric
+from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.tasks.types import Task, TaskEvent
 
@@ -889,7 +893,7 @@ def progress_to_response(progress: LearningProgress) -> ProgressResponse:
     )
 
 
-class ExerciseCreate(BaseModel):
+class DiagnosticExerciseCreate(BaseModel):
     """登记一道诊断题的请求体 ✓✓。
 
     **题目是登记进来的** ✓✓--**不是当场生成的** ✓✓（**生成要调模型** ✗✗，
@@ -918,6 +922,461 @@ class ExerciseCreate(BaseModel):
     """**出题理由** ✓✓--**让人能审** ✓✓ ✓✓。"""
 
 
+# --- 学习会话、练习与作答 -------------------------------------------------
+
+
+class MessageResponse(BaseModel):
+    """会话里的一条消息 ✓✓。"""
+
+    message_id: str = Field(description="消息标识")
+    """**消息标识** ✓✓。"""
+
+    role: str = Field(description="谁说的：learner / coach")
+    """**谁说的** ✓✓。"""
+
+    content: str = Field(description="说了什么")
+    """**说了什么** ✓✓。"""
+
+    at: float = Field(description="什么时候说的")
+    """**什么时候说的** ✓✓。"""
+
+    citations: list[str] = Field(default_factory=list, description="引用了哪些材料")
+    """**引用了哪些材料** ✓✓。"""
+
+
+class SessionResponse(BaseModel):
+    """学习会话的响应体 ✓✓。"""
+
+    session_id: str = Field(description="会话标识")
+    """**会话标识** ✓✓。"""
+
+    learner_id: str = Field(description="学习者标识")
+    """**学习者标识** ✓✓。"""
+
+    course_id: str = Field(description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    focus_point_id: str = Field(description="这次会话围绕的知识点")
+    """**焦点知识点** ✓✓。"""
+
+    mode: str = Field(description="教学模式")
+    """**教学模式** ✓✓。"""
+
+    created_at: float = Field(description="什么时候开始的")
+    """**什么时候开始的** ✓✓。"""
+
+    updated_at: float = Field(description="最后一条消息是什么时候")
+    """**最后一条消息是什么时候** ✓✓。"""
+
+    messages: list[MessageResponse] = Field(default_factory=list, description="消息")
+    """**消息** ✓✓。"""
+
+
+class SessionCreate(BaseModel):
+    """开始一场会话的请求体 ✓✓。"""
+
+    learner_id: str = Field(min_length=1, description="学习者标识")
+    """**学习者标识** ✓✓。"""
+
+    course_id: str = Field(min_length=1, description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    focus_point_id: str = Field(min_length=1, description="这次会话围绕的知识点")
+    """**焦点知识点** ✓✓。"""
+
+    mode: Literal["direct", "socratic"] = Field(default="direct", description="教学模式")
+    """**教学模式** ✓✓。"""
+
+    at: float = Field(description="开始时刻（epoch 秒）")
+    """**开始时刻** ✓✓。"""
+
+
+class MessageCreate(BaseModel):
+    """学习者发一条消息的请求体 ✓✓。"""
+
+    content: str = Field(min_length=1, description="说了什么")
+    """**说了什么** ✓✓。"""
+
+    at: float = Field(description="什么时候说的（epoch 秒）")
+    """**什么时候说的** ✓✓。"""
+
+
+class ExerciseChoiceResponse(BaseModel):
+    """一个选项 ✓✓。"""
+
+    id: str = Field(description="选项标识")
+    """**选项标识** ✓✓。"""
+
+    text: str = Field(description="选项文字")
+    """**选项文字** ✓✓。"""
+
+
+class ExerciseResponse(BaseModel):
+    """练习的响应体 ✓✓。
+
+    **它不带答案** ✓✓——**正确选项与参考答案不发给浏览器** ✗✗，
+    **那等于把题抄在客户端** ✗✗ ✓✓。
+    """
+
+    id: str = Field(description="题目标识")
+    """**题目标识** ✓✓。"""
+
+    course_id: str = Field(description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    type: str = Field(description="题型：choice / short_answer / code / open")
+    """**题型** ✓✓。"""
+
+    prompt: str = Field(description="题面")
+    """**题面** ✓✓。"""
+
+    difficulty: str = Field(description="难度")
+    """**难度** ✓✓。"""
+
+    choices: list[ExerciseChoiceResponse] = Field(default_factory=list, description="选项")
+    """**选项** ✓✓。"""
+
+    knowledge: list[str] = Field(default_factory=list, description="考哪些知识点")
+    """**考哪些知识点** ✓✓。"""
+
+    language: str = Field(default="", description="代码题的语言")
+    """**代码题的语言** ✓✓。"""
+
+    starter_code: str = Field(default="", description="代码题的起始代码")
+    """**代码题的起始代码** ✓✓。"""
+
+
+class ExerciseChoiceInput(BaseModel):
+    """一个选项的输入 ✓✓。"""
+
+    id: str = Field(min_length=1, description="选项标识")
+    """**选项标识** ✓✓。"""
+
+    text: str = Field(min_length=1, description="选项文字")
+    """**选项文字** ✓✓。"""
+
+
+class PracticeExerciseCreate(BaseModel):
+    """登记一道练习的请求体 ✓✓。
+
+    **练习是登记进来的** ✓✓——**跟诊断题一样** ✓✓（Day 59 ✓✓）：
+    **生成要调模型** ✗✗，**而手写的题同样合法** ✓✓ ✓✓。
+    """
+
+    course_id: str = Field(min_length=1, description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    type: Literal["choice", "short_answer", "code", "open"] = Field(
+        description="题型",
+    )
+    """**题型** ✓✓。"""
+
+    prompt: str = Field(min_length=1, description="题面")
+    """**题面** ✓✓。"""
+
+    difficulty: Literal["basic", "intermediate", "advanced"] = Field(
+        default="intermediate",
+        description="难度",
+    )
+    """**难度** ✓✓。"""
+
+    point_ids: list[str] = Field(min_length=1, description="考哪些知识点")
+    """**考哪些知识点** ✓✓——**至少一个** ✓✓ ✓✓。"""
+
+    choices: list[ExerciseChoiceInput] = Field(default_factory=list, description="选项")
+    """**选项** ✓✓。"""
+
+    correct_choices: list[str] = Field(default_factory=list, description="哪些选项是对的")
+    """**哪些选项是对的** ✓✓。"""
+
+    expected_answer: str = Field(default="", description="参考答案")
+    """**参考答案** ✓✓。"""
+
+    language: str = Field(default="", description="代码题的语言")
+    """**代码题的语言** ✓✓。"""
+
+    starter_code: str = Field(default="", description="代码题的起始代码")
+    """**代码题的起始代码** ✓✓。"""
+
+
+class SubmissionCreate(BaseModel):
+    """提交一次作答的请求体 ✓✓。"""
+
+    learner_id: str = Field(min_length=1, description="学习者标识")
+    """**学习者标识** ✓✓。"""
+
+    exercise_id: str = Field(min_length=1, description="题目标识")
+    """**题目标识** ✓✓。"""
+
+    kind: Literal["choices", "text"] = Field(description="答案的形态")
+    """**答案的形态** ✓✓。"""
+
+    choices: list[str] = Field(default_factory=list, description="选了哪些选项")
+    """**选了哪些选项** ✓✓。"""
+
+    text: str = Field(default="", description="写的答案")
+    """**写的答案** ✓✓。"""
+
+    process: list[str] = Field(default_factory=list, description="作答过程")
+    """**作答过程** ✓✓。"""
+
+    at: float = Field(description="提交时刻（epoch 秒）")
+    """**提交时刻** ✓✓。"""
+
+
+class CriterionFeedbackResponse(BaseModel):
+    """一个维度的评估结果 ✓✓。"""
+
+    criterion_id: str = Field(description="维度标识")
+    """**维度标识** ✓✓。"""
+
+    name: str = Field(default="", description="维度名称")
+    """**维度名称** ✓✓。"""
+
+    level_id: str = Field(description="落在哪一档")
+    """**落在哪一档** ✓✓。"""
+
+    score: float = Field(description="这一档的分数")
+    """**这一档的分数** ✓✓。"""
+
+    weight: float = Field(description="维度权重")
+    """**维度权重** ✓✓。"""
+
+    verdict: str = Field(description="判定")
+    """**判定** ✓✓。"""
+
+    feedback: str = Field(default="", description="给学习者的反馈")
+    """**给学习者的反馈** ✓✓——**用评分标准自己的话** ✓✓ ✓✓。"""
+
+    evidence: list[str] = Field(default_factory=list, description="依据")
+    """**依据** ✓✓——**逐字来自作答的片段** ✓✓ ✓✓。"""
+
+
+class FeedbackResponse(BaseModel):
+    """**一次作答的评估反馈** ✓✓——**界面要展示的就是它** ✓✓ ✓✓。"""
+
+    submission_id: str = Field(description="提交标识")
+    """**提交标识** ✓✓。"""
+
+    exercise_id: str = Field(description="题目标识")
+    """**题目标识** ✓✓。"""
+
+    attempt: int = Field(description="第几次尝试")
+    """**第几次尝试** ✓✓。"""
+
+    verdict: str = Field(description="判定：correct / incorrect / undecided")
+    """**判定** ✓✓。"""
+
+    score: float | None = Field(default=None, description="得分；判不了时为空")
+    """**得分** ✓✓——**判不了时是空的** ✓✓（**不是 0** ✓✓）✓✓。"""
+
+    feedback: str = Field(description="一句话反馈")
+    """**一句话反馈** ✓✓。"""
+
+    criteria: list[CriterionFeedbackResponse] = Field(
+        default_factory=list,
+        description="逐维度结果",
+    )
+    """**逐维度结果** ✓✓。"""
+
+
+class RubricLevelResponse(BaseModel):
+    """评分标准的一档 ✓✓。"""
+
+    id: str = Field(description="档位标识")
+    """**档位标识** ✓✓。"""
+
+    score: float = Field(description="这一档的分数")
+    """**这一档的分数** ✓✓。"""
+
+    descriptor: str = Field(default="", description="这一档长什么样")
+    """**这一档长什么样** ✓✓。"""
+
+    required: list[str] = Field(default_factory=list, description="必须出现的标记")
+    """**必须出现的标记** ✓✓。"""
+
+    forbidden: list[str] = Field(default_factory=list, description="不能出现的标记")
+    """**不能出现的标记** ✓✓。"""
+
+
+class RubricCriterionResponse(BaseModel):
+    """评分标准的一个维度 ✓✓。"""
+
+    id: str = Field(description="维度标识")
+    """**维度标识** ✓✓。"""
+
+    name: str = Field(description="维度名称")
+    """**维度名称** ✓✓。"""
+
+    description: str = Field(default="", description="维度说明")
+    """**维度说明** ✓✓。"""
+
+    weight: float = Field(description="权重")
+    """**权重** ✓✓。"""
+
+    levels: list[RubricLevelResponse] = Field(default_factory=list, description="档位")
+    """**档位** ✓✓。"""
+
+
+class RubricResponse(BaseModel):
+    """评分标准的响应体 ✓✓。
+
+    **学习者要看得见标准** ✓✓——**不然判分就是黑箱** ✗✗ ✓✓。
+    """
+
+    id: str = Field(description="标准标识")
+    """**标准标识** ✓✓。"""
+
+    course_id: str = Field(description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    exercise_id: str = Field(description="题目标识")
+    """**题目标识** ✓✓。"""
+
+    structure: str = Field(description="结构：analytic / holistic / atomic")
+    """**结构** ✓✓。"""
+
+    level: str = Field(description="评估层面：output / process")
+    """**评估层面** ✓✓。"""
+
+    criteria: list[RubricCriterionResponse] = Field(default_factory=list, description="维度")
+    """**维度** ✓✓。"""
+
+
+def session_to_response(session: LearningSession) -> SessionResponse:
+    """学习会话 → 响应体 ✓✓。
+
+    Args:
+        session: 会话 ✓✓。
+
+    Returns:
+        响应体 ✓✓--**带全部消息** ✓✓ ✓✓。
+    """
+    return SessionResponse(
+        session_id=session.session_id,
+        learner_id=str(session.learner_id),
+        course_id=str(session.course_id),
+        focus_point_id=session.focus_point_id,
+        mode=session.mode,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+        messages=[
+            MessageResponse(
+                message_id=message.identifier,
+                role=message.role,
+                content=message.content,
+                at=message.at,
+                citations=list(message.citations),
+            )
+            for message in session.messages
+        ],
+    )
+
+
+def exercise_to_response(exercise: Exercise) -> ExerciseResponse:
+    """练习 → 响应体 ✓✓。
+
+    **它不带答案** ✓✓--**正确选项与参考答案不发给浏览器** ✗✗，
+    **那等于把题抄在客户端** ✗✗ ✓✓。
+
+    Args:
+        exercise: 练习 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    return ExerciseResponse(
+        id=exercise.id,
+        course_id=str(exercise.course_id),
+        type=exercise.type,
+        prompt=exercise.prompt,
+        difficulty=exercise.difficulty,
+        choices=[
+            ExerciseChoiceResponse(id=choice.id, text=choice.text) for choice in exercise.choices
+        ],
+        knowledge=[str(point_id) for point_id in exercise.point_ids],
+        language=exercise.language,
+        starter_code=exercise.starter_code,
+    )
+
+
+def feedback_to_response(outcome: PracticeOutcome) -> FeedbackResponse:
+    """**一次练习的结果 → 反馈响应体** ✓✓。
+
+    Args:
+        outcome: 练习结果 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    evaluation = outcome.evaluation
+    judgement = outcome.judgement
+    criteria: list[CriterionFeedbackResponse] = []
+    verdict = "undecided"
+    if evaluation is not None:
+        criteria.extend(
+            CriterionFeedbackResponse(
+                criterion_id=item.criterion_id,
+                name=item.criterion_id,
+                level_id=item.level_id,
+                score=item.score,
+                weight=item.weight,
+                verdict=item.verdict,
+                feedback=item.feedback,
+                evidence=list(item.evidence),
+            )
+            for item in evaluation.criteria
+        )
+    if judgement is not None:
+        verdict = judgement.verdict
+    return FeedbackResponse(
+        submission_id=outcome.submission.id,
+        exercise_id=outcome.submission.exercise_id,
+        attempt=outcome.submission.attempt,
+        verdict=verdict,
+        score=outcome.score,
+        feedback=outcome.feedback,
+        criteria=criteria,
+    )
+
+
+def rubric_to_response(rubric: Rubric) -> RubricResponse:
+    """评分标准 → 响应体 ✓✓。
+
+    Args:
+        rubric: 评分标准 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    return RubricResponse(
+        id=rubric.id,
+        course_id=str(rubric.course_id),
+        exercise_id=rubric.exercise_id,
+        structure=rubric.structure,
+        level=rubric.level,
+        criteria=[
+            RubricCriterionResponse(
+                id=criterion.id,
+                name=criterion.name,
+                description=criterion.description,
+                weight=criterion.weight,
+                levels=[
+                    RubricLevelResponse(
+                        id=level.id,
+                        score=level.score,
+                        descriptor=level.descriptor,
+                        required=list(level.required),
+                        forbidden=list(level.forbidden),
+                    )
+                    for level in criterion.levels
+                ],
+            )
+            for criterion in rubric.criteria
+        ],
+    )
+
+
 __all__ = [
     "BindRequirementsRequest",
     "CapabilityRequirementInput",
@@ -927,10 +1386,10 @@ __all__ = [
     "DiagnosisCreate",
     "DiagnosisResponse",
     "DiagnosticEvidenceResponse",
+    "DiagnosticExerciseCreate",
     "DiagnosticExerciseResponse",
     "DiagnosticVerdictResponse",
     "EvidenceInputModel",
-    "ExerciseCreate",
     "GoalCreate",
     "GoalResponse",
     "GoalTransitionRequest",
@@ -946,6 +1405,7 @@ __all__ = [
     "PlanVersionResponse",
     "PointProgressResponse",
     "PointTransitionResponse",
+    "PracticeExerciseCreate",
     "ProgressResponse",
     "TaskAnswerRequest",
     "TaskCancelRequest",
@@ -959,11 +1419,15 @@ __all__ = [
     "course_to_response",
     "diagnosis_to_response",
     "evidence_input_to_domain",
+    "exercise_to_response",
+    "feedback_to_response",
     "goal_to_response",
     "learner_to_response",
     "plan_to_response",
     "plan_version_to_response",
     "progress_to_response",
+    "rubric_to_response",
+    "session_to_response",
     "task_event_to_response",
     "task_to_response",
     "unit_to_response",
