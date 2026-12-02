@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学习计划 · AI 学习教练</title>
+    <link rel="stylesheet" href="/ui/assets/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>AI 学习教练</h1>
+        <nav>
+          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/diagnosis.html">诊断</a>
+          <a href="/ui/plan.html" class="current">学习计划</a>
+          <a href="/ui/progress.html">学习进度</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div id="message"></div>
+
+      <section class="card">
+        <h2>哪个目标的计划</h2>
+        <div class="row">
+          <div class="field">
+            <label for="goal-id">目标标识</label>
+            <input id="goal-id" placeholder="goal-…" autocomplete="off" />
+          </div>
+          <div class="field" style="flex: 0 0 auto; align-self: end">
+            <div class="actions">
+              <button id="load" class="primary">看计划</button>
+              <button id="generate">生成一份计划</button>
+              <button id="replan">调整计划</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="adjust-card" hidden>
+        <h2>计划要改吗<span class="hint">改了承诺就要你点头——这是你的控制权</span></h2>
+        <div id="adjustment"></div>
+        <div class="actions">
+          <input
+            id="adjust-reason"
+            placeholder="这次为什么改"
+            style="flex: 1 1 220px"
+          />
+          <button id="adjust-submit" class="primary">让教练重新排一次</button>
+        </div>
+        <div class="events" id="events" style="margin-top: 12px"></div>
+        <div class="actions" id="confirm-actions" hidden>
+          <button id="approve" class="primary">就这样改</button>
+          <button id="reject">不改了</button>
+          <input id="reject-reason" placeholder="不改的理由" style="flex: 1 1 220px" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>当前计划<span class="hint" id="plan-meta"></span></h2>
+        <div id="plan"><p class="empty">先选一个目标。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>计划的历史<span class="hint" id="version-count"></span></h2>
+        <div id="versions"><p class="empty">先选一个目标。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>接下来</h2>
+        <p class="muted">
+          按计划走——学完一个单元就在<a href="/ui/progress.html">进度页</a>记一笔。
+        </p>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        api,
+        clear,
+        currentGoal,
+        el,
+        formatTime,
+        setCurrentGoal,
+        showError,
+        showNotice,
+        TASK_LABELS,
+      } from "/ui/assets/app.js";
+
+      const message = document.getElementById("message");
+      const planBox = document.getElementById("plan");
+      const planMeta = document.getElementById("plan-meta");
+      const versionBox = document.getElementById("versions");
+      const versionCount = document.getElementById("version-count");
+      const adjustCard = document.getElementById("adjust-card");
+      const adjustBox = document.getElementById("adjustment");
+      const eventBox = document.getElementById("events");
+      const confirmActions = document.getElementById("confirm-actions");
+      const goalInput = document.getElementById("goal-id");
+
+      let goalId = new URLSearchParams(location.search).get("goal") || currentGoal();
+      if (goalId) {
+        goalInput.value = goalId;
+      }
+      let taskId = "";
+      // 事件流重连时从哪儿接着收——**已经收到的最后一条序号** ✓✓。
+      let lastSequence = 0;
+
+      // 把计划画成一条时间线：一天一行，单元按估时排开。
+      function renderTimeline(plan) {
+        const days = new Map();
+        for (const unit of plan.units) {
+          const day = unit.day === null ? null : unit.day;
+          if (!days.has(day)) {
+            days.set(day, []);
+          }
+          days.get(day).push(unit);
+        }
+        const overload = plan.overload;
+        const capacity = overload ? overload.daily_capacity : 0;
+        const timeline = el("div", { class: "timeline" });
+        const keys = Array.from(days.keys()).sort((a, b) => (a === null ? 1 : b === null ? -1 : a - b));
+        for (const day of keys) {
+          const units = days.get(day);
+          const used = units.reduce((sum, unit) => sum + unit.estimated_minutes, 0);
+          const track = el("div", { class: "day-track" });
+          let offset = 0;
+          for (const unit of units) {
+            const width = capacity ? (unit.estimated_minutes / capacity) * 100 : 8;
+            track.append(
+              el("div", {
+                class: "unit-bar" + (capacity && used > capacity ? " over" : ""),
+                style: `left:${offset}%;width:${Math.max(width, 8)}%`,
+                title: `${unit.title} · ${unit.estimated_minutes} 分钟 · ${unit.reason}`,
+                text: unit.title,
+              }),
+            );
+            offset += width;
+          }
+          if (capacity) {
+            track.append(
+              el("div", {
+                class: "capacity",
+                text: `这天排了 ${used} 分钟，每日能装 ${capacity} 分钟`,
+              }),
+            );
+          }
+          timeline.append(
+            el("div", { class: "day" }, [
+              el("div", { class: "day-label", text: day === null ? "未排期" : `第 ${day + 1} 天` }),
+              track,
+            ]),
+          );
+        }
+        return timeline;
+      }
+
+      function renderPlan(version) {
+        clear(planBox);
+        planMeta.textContent = `第 ${version.number} 版 · ${formatTime(version.at)} · ${version.reason}`;
+        const plan = version.plan;
+        planBox.append(renderTimeline(plan));
+        if (plan.overload && plan.overload.required_days > plan.overload.available_days) {
+          planBox.append(
+            el("div", {
+              class: "notice warn",
+              text:
+                `装不下：需要 ${plan.overload.required_days} 天，可用 ${plan.overload.available_days} 天。` +
+                `加时间、延期限，还是砍范围——这是要人来定的事。`,
+            }),
+          );
+        }
+        if (plan.unmet_prerequisites.length) {
+          planBox.append(
+            el("div", {
+              class: "notice warn",
+              text: `还有前置没满足：${plan.unmet_prerequisites.join("、")}`,
+            }),
+          );
+        }
+        const table = el("table", {}, [
+          el("thead", {}, [
+            el("tr", {}, [
+              el("th", { text: "单元" }),
+              el("th", { text: "为什么在计划里" }),
+              el("th", { text: "前置" }),
+              el("th", { text: "估时" }),
+            ]),
+          ]),
+        ]);
+        const body = el("tbody");
+        for (const unit of plan.units) {
+          body.append(
+            el("tr", {}, [
+              el("td", {}, [
+                el("strong", { text: unit.title }),
+                el("div", { class: "muted small", text: unit.point_id }),
+              ]),
+              el("td", { class: "small", text: unit.reason }),
+              el("td", { class: "muted small", text: unit.depends_on.join("、") || "—" }),
+              el("td", { class: "small", text: `${unit.estimated_minutes} 分钟` }),
+            ]),
+          );
+        }
+        table.append(body);
+        planBox.append(el("h2", { text: "每个单元" }), table);
+      }
+
+      function renderVersions(versions) {
+        clear(versionBox);
+        versionCount.textContent = versions.length ? `共 ${versions.length} 版` : "";
+        if (!versions.length) {
+          versionBox.append(el("p", { class: "empty", text: "还没有计划。" }));
+          return;
+        }
+        const list = el("ul", { class: "plain" });
+        for (const version of versions) {
+          list.append(
+            el("li", {}, [
+              el("div", { class: "item-title" }, [
+                el("strong", { text: `第 ${version.number} 版` }),
+                el("span", { class: "muted small", text: formatTime(version.at) }),
+              ]),
+              el("div", { class: "muted small", text: version.reason }),
+              el("div", { class: "muted small" }, [
+                `新增 ${version.added.length} · 移除 ${version.removed.length} · 改动 ${version.changed.length}`,
+              ]),
+            ]),
+          );
+        }
+        versionBox.append(list);
+      }
+
+      async function load() {
+        if (!goalId) {
+          return;
+        }
+        setCurrentGoal(goalId);
+        try {
+          const versions = await api(`/goals/${encodeURIComponent(goalId)}/plan/versions`);
+          renderVersions(versions);
+          if (versions.length) {
+            renderPlan(versions[versions.length - 1]);
+          } else {
+            clear(planBox);
+            planBox.append(
+              el("p", { class: "empty", text: "还没有计划——先做一次诊断。" }),
+            );
+          }
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      // 提交一次自适应任务，然后听事件流。
+      async function submitAdjustment() {
+        const reason = document.getElementById("adjust-reason").value.trim();
+        if (!reason) {
+          showNotice(message, "先说这次为什么改。", "warn");
+          return;
+        }
+        try {
+          const task = await api("/tasks", {
+            method: "POST",
+            body: {
+              kind: "adaptation",
+              subject: goalId,
+              payload: { reason, time_commitments_changed: true },
+            },
+          });
+          taskId = task.id;
+          lastSequence = 0;
+          adjustBox.replaceChildren(
+            el("p", { class: "muted small", text: `任务 ${task.id} 已提交（${TASK_LABELS[task.state]}）。` }),
+          );
+          confirmActions.hidden = true;
+          clear(eventBox);
+          streamEvents();
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      // 服务端给每条事件都带名字（`event:` 字段）——所以要按名字听。
+      // **带名字的事件不会触发 onmessage** ✗✗，**只监听 onmessage 会一条都收不到**
+      // ✗✗ ✓✓。
+      const EVENT_KINDS = [
+        "queued",
+        "started",
+        "progress",
+        "waiting_confirmation",
+        "confirmed",
+        "rejected",
+        "cancelled",
+        "succeeded",
+        "failed",
+      ];
+
+      function streamEvents() {
+        const source = new EventSource(
+          `${"/api/v1"}/tasks/${encodeURIComponent(taskId)}/events?after=${lastSequence}`,
+        );
+        for (const kind of EVENT_KINDS) {
+          source.addEventListener(kind, async (event) => {
+            const payload = JSON.parse(event.data);
+            lastSequence = payload.sequence;
+            eventBox.append(
+              el("p", {}, [
+                el("span", { class: "seq", text: `#${payload.sequence}` }),
+                `${payload.kind} · ${payload.message}`,
+              ]),
+            );
+            eventBox.scrollTop = eventBox.scrollHeight;
+            if (kind === "waiting_confirmation") {
+              await refreshTask();
+            }
+            if (kind === "succeeded") {
+              source.close();
+              await refreshTask();
+              await load();
+            }
+            if (kind === "failed" || kind === "rejected") {
+              source.close();
+              await refreshTask();
+            }
+          });
+        }
+        source.onerror = () => source.close();
+      }
+
+      async function refreshTask() {
+        try {
+          const task = await api(`/tasks/${encodeURIComponent(taskId)}`);
+          if (task.state === "waiting_confirmation" && task.confirmation) {
+            const confirmation = task.confirmation;
+            adjustBox.replaceChildren(
+              el("p", {}, [
+                el("strong", { text: confirmation.summary }),
+              ]),
+              el("ul", { class: "plain" }, [
+                el("li", { class: "muted small", text: `为什么要问你：${confirmation.reason}` }),
+                ...confirmation.changes.map((change) =>
+                  el("li", { class: "muted small", text: `· ${change}` }),
+                ),
+              ]),
+            );
+            confirmActions.hidden = false;
+          } else if (task.state === "succeeded") {
+            adjustBox.replaceChildren(
+              el("p", { text: `改完了${task.result ? `（新版本 ${task.result.id}）` : ""}。` }),
+            );
+          }
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      async function answer(decision) {
+        const reason =
+          decision === "reject"
+            ? document.getElementById("reject-reason").value.trim()
+            : document.getElementById("adjust-reason").value.trim() || "可以";
+        try {
+          await api(`/tasks/${encodeURIComponent(taskId)}/confirmation`, {
+            method: "POST",
+            body: { decision, reason },
+          });
+          confirmActions.hidden = true;
+          showNotice(message, decision === "approve" ? "记下了，按新计划走。" : "记下了，这次不改。");
+          streamEvents();
+          load();
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("load").addEventListener("click", () => {
+        goalId = goalInput.value.trim();
+        load();
+      });
+      document.getElementById("generate").addEventListener("click", async () => {
+        goalId = goalInput.value.trim();
+        if (!goalId) {
+          showNotice(message, "先填目标标识。", "warn");
+          return;
+        }
+        try {
+          const version = await api(
+            `/goals/${encodeURIComponent(goalId)}/plan?reason=${encodeURIComponent("首次规划")}&at=${Date.now() / 1000}`,
+            { method: "POST" },
+          );
+          showNotice(message, `计划排好了（第 ${version.number} 版）。`);
+          await load();
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      document.getElementById("replan").addEventListener("click", () => {
+        goalId = goalInput.value.trim();
+        setCurrentGoal(goalId);
+        adjustCard.hidden = false;
+        document.getElementById("adjust-reason").focus();
+      });
+      document.getElementById("adjust-submit").addEventListener("click", submitAdjustment);
+      document.getElementById("approve").addEventListener("click", () => answer("approve"));
+      document.getElementById("reject").addEventListener("click", () => answer("reject"));
+
+      if (goalId) {
+        load();
+      }
+    </script>
+  </body>
+</html>

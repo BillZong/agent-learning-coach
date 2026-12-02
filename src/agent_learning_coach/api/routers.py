@@ -37,6 +37,8 @@ from agent_learning_coach.api.schemas import (
     CourseResponse,
     DiagnosisCreate,
     DiagnosisResponse,
+    DiagnosticExerciseResponse,
+    ExerciseCreate,
     GoalCreate,
     GoalResponse,
     GoalTransitionRequest,
@@ -45,6 +47,7 @@ from agent_learning_coach.api.schemas import (
     LearnerCreate,
     LearnerResponse,
     PlanVersionResponse,
+    ProgressResponse,
     TaskAnswerRequest,
     TaskCancelRequest,
     TaskCreate,
@@ -55,6 +58,7 @@ from agent_learning_coach.api.schemas import (
     goal_to_response,
     learner_to_response,
     plan_version_to_response,
+    progress_to_response,
     task_event_to_response,
     task_to_response,
     verdict_input_to_domain,
@@ -103,6 +107,12 @@ _EVENT_POLL_SECONDS = 0.02
 **为什么轮询而不是订阅** ✓✓——**存储层没有「订阅」这个口子** ✗✗，
 **加一个就等于把推送机制塞进存储** ✗✗（**存储只负责存取** ✓✓）；
 **任务事件都在同一份记录里** ✓✓，**读一次切一刀就够了** ✓✓ ✓✓。
+"""
+
+progress_router = APIRouter(prefix="/progress", tags=["学习进度"])
+"""**学习进度的路由** ✓✓。
+
+**它没有前缀下的资源** ✗✗--**进度的身份是一对** ✓✓，**所以用查询参数** ✓✓ ✓✓。
 """
 
 task_router = APIRouter(prefix="/tasks", tags=["异步任务"])
@@ -179,6 +189,30 @@ async def read_learner(
     """
     record = await _services(request).registration.get_learner(LearnerId(learner_id))
     return learner_to_response(record.value, record.revision)
+
+
+@learner_router.get(
+    "/{learner_id}/goals",
+    response_model=list[GoalResponse],
+    summary="列出学习者的目标",
+)
+async def list_learner_goals(
+    request: Request,
+    learner_id: Annotated[str, Path(description="学习者标识")],
+) -> list[GoalResponse]:
+    """**列出一个学习者的全部目标** ✓✓。
+
+    **没有它，界面只能一个一个猜 id** ✗✗ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+
+    Returns:
+        目标列表 ✓✓。
+    """
+    goals = await _services(request).registration.list_goals(LearnerId(learner_id))
+    return [goal_to_response(goal.value, goal.revision) for goal in goals]
 
 
 # --- 课程 -----------------------------------------------------------------
@@ -447,6 +481,110 @@ async def read_diagnosis(
 # --- 学习计划 -------------------------------------------------------------
 
 
+@diagnosis_router.post(
+    "/goals/{goal_id}/exercises",
+    response_model=DiagnosticExerciseResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="登记一道诊断题",
+)
+async def register_exercise(
+    request: Request,
+    body: ExerciseCreate,
+    goal_id: Annotated[str, Path(description="目标标识")],
+) -> DiagnosticExerciseResponse:
+    """**给目标加一道诊断题** ✓✓。
+
+    **题目是登记进来的** ✓✓--**生成一次就固定** ✓✓（ADR-0021 ✓✓）✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+        goal_id: 目标标识 ✓✓。
+
+    Returns:
+        题目 ✓✓。
+
+    Raises:
+        NotFoundError: 目标或课程不存在 ✓✓。
+        DomainError: 知识点不在这门课里 ✓✓。
+    """
+    record = await _services(request).registration.create_exercise(
+        GoalId(goal_id),
+        prompt=body.prompt,
+        point_id=KnowledgePointId(body.point_id) if body.point_id else None,
+        expected_answer=body.expected_answer,
+        difficulty=body.difficulty,
+        rationale=body.rationale,
+    )
+    exercise = record.value
+    return DiagnosticExerciseResponse(
+        id=str(exercise.id),
+        prompt=exercise.prompt,
+        point_id=str(exercise.point_id) if exercise.point_id is not None else None,
+        difficulty=exercise.difficulty,
+        expected_answer=exercise.expected_answer,
+    )
+
+
+@diagnosis_router.get(
+    "/goals/{goal_id}/diagnoses",
+    response_model=list[DiagnosisResponse],
+    summary="列出目标的诊断",
+)
+async def list_goal_diagnoses(
+    request: Request,
+    goal_id: Annotated[str, Path(description="目标标识")],
+) -> list[DiagnosisResponse]:
+    """**列出一个目标的全部诊断** ✓✓。
+
+    **诊断是活动** ✓✓--**同一个目标可以诊断多次** ✓✓（初诊、复诊）✓✓，
+    **所以要能列出来，而不是只留最新一份** ✗✗ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        goal_id: 目标标识 ✓✓。
+
+    Returns:
+        诊断列表 ✓✓--**按发生时间升序** ✓✓ ✓✓。
+    """
+    records = await _services(request).registration.list_diagnoses(GoalId(goal_id))
+    ordered = sorted(records, key=lambda record: record.value.at)
+    return [diagnosis_to_response(record.value, record.revision) for record in ordered]
+
+
+@diagnosis_router.get(
+    "/goals/{goal_id}/exercises",
+    response_model=list[DiagnosticExerciseResponse],
+    summary="列出目标的诊断题",
+)
+async def list_goal_exercises(
+    request: Request,
+    goal_id: Annotated[str, Path(description="目标标识")],
+) -> list[DiagnosticExerciseResponse]:
+    """**列出一个目标的诊断题** ✓✓。
+
+    **题目是生成一次就固定的东西** ✓✓（ADR-0021 ✓✓）✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        goal_id: 目标标识 ✓✓。
+
+    Returns:
+        题目列表 ✓✓。
+    """
+    records = await _services(request).registration.list_exercises(GoalId(goal_id))
+    return [
+        DiagnosticExerciseResponse(
+            id=str(record.value.id),
+            prompt=record.value.prompt,
+            point_id=(str(record.value.point_id) if record.value.point_id is not None else None),
+            difficulty=record.value.difficulty,
+            expected_answer=record.value.expected_answer,
+        )
+        for record in records
+    ]
+
+
 @plan_router.post(
     "/{goal_id}/plan",
     response_model=PlanVersionResponse,
@@ -535,6 +673,42 @@ async def read_plan_history(
     """
     versions = await _services(request).workflow.plan_history(GoalId(goal_id))
     return [plan_version_to_response(version) for version in versions]
+
+
+# --- 学习进度 ------------------------------------------------------------
+
+
+@progress_router.get(
+    "",
+    response_model=ProgressResponse,
+    summary="读取学习进度",
+)
+async def read_progress(
+    request: Request,
+    learner_id: Annotated[str, Query(description="学习者标识")],
+    course_id: Annotated[str, Query(description="课程标识")],
+) -> ProgressResponse:
+    """**读某学习者在某门课上的进度** ✓✓。
+
+    **进度的身份是 ``(learner_id, course_id)`` 这一对** ✓✓（ADR-0018 ✓✓）——
+    **所以用两个查询参数** ✓✓，**不是一个路径段** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+
+    Returns:
+        学习进度 ✓✓--**给的是迁移历史，状态由它派生** ✓✓ ✓✓。
+
+    Raises:
+        NotFoundError: 还没有记录过进度 ✓✓。
+    """
+    progress = await _services(request).workflow.progress(
+        LearnerId(learner_id),
+        CourseId(course_id),
+    )
+    return progress_to_response(progress)
 
 
 # --- 异步任务 ------------------------------------------------------------
@@ -793,5 +967,6 @@ __all__ = [
     "goal_router",
     "learner_router",
     "plan_router",
+    "progress_router",
     "task_router",
 ]

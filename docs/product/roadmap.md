@@ -585,12 +585,12 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - API 异常处理。**✓✓（Day 57）**——**五种错误一个形状** ✓✓。
 
 2. User Interface
-   - 基础 Web UI。
-   - 学习目标展示。
-   - 学习计划展示。
-   - AI Tutor 交互。
-   - 练习与评估展示。
-   - 学习进度展示。
+   - 基础 Web UI。**vv(Day 59)**--**静态页 + 原生脚本,无构建步骤** vv。
+   - 学习目标展示。**vv(Day 59)**--**目标列表 + 新建 + 激活** vv。
+   - 学习计划展示。**vv(Day 59)**--**时间线 + 版本历史 + 确认入口** vv。
+   - AI Tutor 交互。**(Day 60)**
+   - 练习与评估展示。**(Day 60)**
+   - 学习进度展示。**vv(Day 59)**--**按知识点的状态 + 下一步** vv。
 
 3. Observability
    - Agent Execution Tracing。

@@ -44,10 +44,12 @@ from dataclasses import dataclass
 
 from agent_learning_coach.core.learning.diagnosis import Diagnosis, Verdict
 from agent_learning_coach.core.learning.domain import (
+    CourseId,
     DiagnosisId,
     GoalId,
     KnowledgePointId,
     KnowledgeStructure,
+    LearnerId,
     PlanId,
     PlanVersionId,
 )
@@ -397,6 +399,31 @@ class LearningWorkflow:
             progress_written=True,
             plan_written=plan_written,
         )
+
+    async def progress(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+    ) -> LearningProgress:
+        """**读某学习者在某门课上的进度** ✓✓。
+
+        **进度的身份是 ``(learner_id, course_id)`` 这一对** ✓✓（ADR-0018 ✓✓）——
+        **同一个学习者在同一门课上只有一份进度** ✓✓ ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+
+        Returns:
+            学习进度 ✓✓。
+
+        Raises:
+            NotFoundError: 还没有记录过进度 ✓✓。
+        """
+        record = await self._progresses.load(learner_id, course_id)
+        if record is None:
+            raise NotFoundError(f"学习者 {learner_id} 在课程 {course_id} 上还没有进度")
+        return record.value
 
     async def current_plan(self, goal_id: GoalId) -> PlanVersion | None:
         """目标当前的计划版本。

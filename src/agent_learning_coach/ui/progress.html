@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学习进度 · AI 学习教练</title>
+    <link rel="stylesheet" href="/ui/assets/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>AI 学习教练</h1>
+        <nav>
+          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/diagnosis.html">诊断</a>
+          <a href="/ui/plan.html">学习计划</a>
+          <a href="/ui/progress.html" class="current">学习进度</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div id="message"></div>
+
+      <section class="card">
+        <h2>看谁的进度</h2>
+        <div class="row">
+          <div class="field">
+            <label for="learner-id">学习者标识</label>
+            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="course-id">课程标识</label>
+            <input id="course-id" placeholder="course-…" autocomplete="off" />
+          </div>
+          <div class="field" style="flex: 0 0 auto; align-self: end">
+            <div class="actions">
+              <button id="load" class="primary">看进度</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>学到哪儿了<span class="hint" id="progress-meta"></span></h2>
+        <div id="progress"><p class="empty">先填学习者与课程。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>接下来</h2>
+        <div id="next-step" class="muted">还没有进度记录。</div>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        api,
+        clear,
+        currentLearner,
+        el,
+        formatTime,
+        showError,
+        STATE_LABELS,
+      } from "/ui/assets/app.js";
+
+      const message = document.getElementById("message");
+      const progressBox = document.getElementById("progress");
+      const progressMeta = document.getElementById("progress-meta");
+      const nextStep = document.getElementById("next-step");
+      const learnerInput = document.getElementById("learner-id");
+      const courseInput = document.getElementById("course-id");
+
+      learnerInput.value = currentLearner();
+
+      function tagClass(state) {
+        if (state === "learned") {
+          return "tag on";
+        }
+        return "tag";
+      }
+
+      function renderProgress(progress) {
+        clear(progressBox);
+        const done = progress.points.filter((item) => item.state === "learned").length;
+        progressMeta.textContent = progress.points.length
+          ? `${done} / ${progress.points.length} 个知识点已学会`
+          : "";
+        if (!progress.points.length) {
+          progressBox.append(el("p", { class: "empty", text: "还没有记录过学习进度。" }));
+          return;
+        }
+        const table = el("table", {}, [
+          el("thead", {}, [
+            el("tr", {}, [
+              el("th", { text: "知识点" }),
+              el("th", { text: "状态" }),
+              el("th", { text: "经过" }),
+            ]),
+          ]),
+        ]);
+        const body = el("tbody");
+        for (const point of progress.points) {
+          const history = point.transitions.length
+            ? point.transitions
+                .map(
+                  (transition) =>
+                    `${formatTime(transition.at)} ${STATE_LABELS[transition.source] || transition.source} → ${
+                      STATE_LABELS[transition.target] || transition.target
+                    }（${transition.reason}）`,
+                )
+                .join("；")
+            : "还没有记录";
+          body.append(
+            el("tr", {}, [
+              el("td", { text: point.point_id }),
+              el("td", {}, [
+                el("span", { class: tagClass(point.state), text: STATE_LABELS[point.state] || point.state }),
+              ]),
+              el("td", { class: "muted small", text: history }),
+            ]),
+          );
+        }
+        table.append(body);
+        progressBox.append(table);
+      }
+
+      function renderNextStep(progress) {
+        clear(nextStep);
+        const pending = progress.points.filter((item) => item.state !== "learned");
+        if (!pending.length) {
+          nextStep.append(el("span", { text: "这门课的知识点都学会了——可以定下一个目标了。" }));
+          return;
+        }
+        nextStep.append(
+          el("span", {
+            text: `还差 ${pending.length} 个：${pending
+              .map((item) => item.point_id)
+              .join("、")}。去计划页看它们排在第几天。`,
+          }),
+        );
+      }
+
+      async function load() {
+        const learnerId = learnerInput.value.trim();
+        const courseId = courseInput.value.trim();
+        if (!learnerId || !courseId) {
+          showError(message, { message: "学习者与课程都要填。" });
+          return;
+        }
+        try {
+          const progress = await api(
+            `/progress?learner_id=${encodeURIComponent(learnerId)}&course_id=${encodeURIComponent(courseId)}`,
+          );
+          renderProgress(progress);
+          renderNextStep(progress);
+          clear(message);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("load").addEventListener("click", load);
+    </script>
+  </body>
+</html>

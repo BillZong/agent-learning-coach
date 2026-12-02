@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>诊断 · AI 学习教练</title>
+    <link rel="stylesheet" href="/ui/assets/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>AI 学习教练</h1>
+        <nav>
+          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/diagnosis.html" class="current">诊断</a>
+          <a href="/ui/plan.html">学习计划</a>
+          <a href="/ui/progress.html">学习进度</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div id="message"></div>
+
+      <section class="card">
+        <h2>诊断哪个目标</h2>
+        <div class="row">
+          <div class="field">
+            <label for="goal-id">目标标识</label>
+            <input id="goal-id" placeholder="goal-…" autocomplete="off" />
+          </div>
+          <div class="field" style="flex: 0 0 auto; align-self: end">
+            <div class="actions">
+              <button id="load" class="primary">看这个目标的诊断</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <details>
+          <summary><strong>加一道诊断题</strong>（题目生成一次就固定下来）</summary>
+          <div class="row">
+            <div class="field">
+              <label for="ex-point">考哪个知识点（可以留空）</label>
+              <input id="ex-point" placeholder="k1" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="ex-difficulty">难度</label>
+              <select id="ex-difficulty">
+                <option value="basic">基础</option>
+                <option value="intermediate" selected>中等</option>
+                <option value="advanced">难</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="ex-prompt">题面</label>
+            <input id="ex-prompt" placeholder="下面这段代码里的 x 是什么作用域？" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="ex-answer">参考答案</label>
+            <input id="ex-answer" placeholder="全局作用域" autocomplete="off" />
+          </div>
+          <div class="actions">
+            <button id="create-exercise">加题</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>做一次诊断</h2>
+        <p class="muted small">
+          下面是这道题——**题面是固定的**（生成一次就固定下来了）。
+          答完自己标一下判官结论：对、错、或者判不了。
+        </p>
+        <div id="exercises"><p class="empty">先选一个目标。</p></div>
+        <div class="actions">
+          <button id="record" class="primary" disabled>提交诊断</button>
+          <span id="exercise-count" class="muted small"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>已有的诊断<span class="hint" id="diagnosis-count"></span></h2>
+        <div id="diagnoses"><p class="empty">先选一个目标。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>接下来</h2>
+        <p class="muted">
+          诊断做完就去<a href="/ui/plan.html">计划页</a>——那里会按诊断结果排出一份计划。
+        </p>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        api,
+        clear,
+        currentGoal,
+        el,
+        formatTime,
+        setCurrentGoal,
+        showError,
+        showNotice,
+      } from "/ui/assets/app.js";
+
+      const message = document.getElementById("message");
+      const exerciseBox = document.getElementById("exercises");
+      const exerciseCount = document.getElementById("exercise-count");
+      const diagnosisBox = document.getElementById("diagnoses");
+      const diagnosisCount = document.getElementById("diagnosis-count");
+      const recordButton = document.getElementById("record");
+      const goalInput = document.getElementById("goal-id");
+
+      // 判定分三层：判官说对不对（grading）、这个点会��会（verdict）。
+      const VERDICT_LABELS = { known: "会", gap: "不会", unknown: "未判定" };
+      const GRADING_LABELS = { correct: "对", incorrect: "错", undecided: "判不了" };
+      // 判官结论 → 这个点会不��。
+      const VERDICT_BY_GRADING = { correct: "known", incorrect: "gap", undecided: "unknown" };
+
+      let goalId = new URLSearchParams(location.search).get("goal") || currentGoal();
+      // 题目与它的输入框放在一起——提交时不用再回头找 DOM。
+      let answered = [];
+      if (goalId) {
+        goalInput.value = goalId;
+      }
+
+      function renderExercises(exercises) {
+        clear(exerciseBox);
+        exerciseCount.textContent = exercises.length ? `${exercises.length} 道题` : "";
+        recordButton.disabled = exercises.length === 0;
+        if (!exercises.length) {
+          exerciseBox.append(
+            el("p", {
+              class: "empty",
+              text: "这个目标还没有题目——题目要等教练生成，生成一次就固定。",
+            }),
+          );
+          return;
+        }
+        const table = el("table", {}, [
+          el("thead", {}, [
+            el("tr", {}, [
+              el("th", { text: "题目" }),
+              el("th", { text: "知识点" }),
+              el("th", { text: "你的作答" }),
+              el("th", { text: "判官结论" }),
+            ]),
+          ]),
+        ]);
+        const body = el("tbody");
+        answered = [];
+        for (const exercise of exercises) {
+          const answer = el("input", { placeholder: "写下你的答案" });
+          const grading = el("select", {});
+          for (const [value, label] of Object.entries(GRADING_LABELS)) {
+            grading.append(el("option", { value, text: label }));
+          }
+          body.append(
+            el("tr", {}, [
+              el("td", { text: exercise.prompt }),
+              el("td", { class: "muted small", text: exercise.point_id || "—" }),
+              el("td", {}, [answer]),
+              el("td", {}, [grading]),
+            ]),
+          );
+          answered.push({ exercise, answer, grading });
+        }
+        table.append(body);
+        exerciseBox.append(table);
+      }
+
+      function renderDiagnoses(diagnoses) {
+        clear(diagnosisBox);
+        diagnosisCount.textContent = diagnoses.length ? `共 ${diagnoses.length} 次` : "";
+        if (!diagnoses.length) {
+          diagnosisBox.append(el("p", { class: "empty", text: "还没有诊断。" }));
+          return;
+        }
+        const list = el("ul", { class: "plain" });
+        for (const diagnosis of diagnoses) {
+          const items = diagnosis.verdicts.map((verdict) =>
+            el("li", {}, [
+              el("div", { class: "item-title" }, [
+                el("strong", { text: verdict.point_id }),
+                el("span", {
+                  class:
+                    "tag" +
+                    (verdict.verdict === "known" ? " on" : verdict.verdict === "gap" ? " warn" : ""),
+                  text: VERDICT_LABELS[verdict.verdict] || verdict.verdict,
+                }),
+              ]),
+              el("div", { class: "muted small", text: verdict.reason }),
+            ]),
+          );
+          list.append(
+            el("li", {}, [
+              el("div", { class: "item-title" }, [
+                el("strong", { text: formatTime(diagnosis.at) }),
+                el("span", { class: "muted small", text: diagnosis.id }),
+              ]),
+              el("ul", { class: "plain" }, items),
+            ]),
+          );
+        }
+        diagnosisBox.append(list);
+      }
+
+      async function load() {
+        if (!goalId) {
+          clear(exerciseBox);
+          exerciseBox.append(el("p", { class: "empty", text: "先选一个目标。" }));
+          return;
+        }
+        setCurrentGoal(goalId);
+        try {
+          const [exercises, diagnoses] = await Promise.all([
+            api(`/goals/${encodeURIComponent(goalId)}/exercises`),
+            api(`/goals/${encodeURIComponent(goalId)}/diagnoses`),
+          ]);
+          renderExercises(exercises);
+          renderDiagnoses(diagnoses);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      recordButton.addEventListener("click", async () => {
+        const verdicts = [];
+        for (const item of answered) {
+          const answer = item.answer.value.trim();
+          const grading = item.grading.value;
+          const pointId = item.exercise.point_id;
+          if (!answer || !pointId) {
+            continue;
+          }
+          verdicts.push({
+            point_id: pointId,
+            verdict: VERDICT_BY_GRADING[grading],
+            reason: `自评：${GRADING_LABELS[grading]}`,
+            evidence: [{ exercise_id: item.exercise.id, answer, grading }],
+          });
+        }
+        if (!verdicts.length) {
+          showNotice(message, "至少答一道题。", "warn");
+          return;
+        }
+        try {
+          const diagnosis = await api(`/goals/${encodeURIComponent(goalId)}/diagnoses`, {
+            method: "POST",
+            body: { at: Date.now() / 1000, verdicts, unmapped_evidence: [] },
+          });
+          showNotice(message, `诊断记下了（${diagnosis.id}），去计划页排计划。`);
+          await load();
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      document.getElementById("create-exercise").addEventListener("click", async () => {
+        const prompt = document.getElementById("ex-prompt").value.trim();
+        if (!prompt) {
+          showNotice(message, "先写题面。", "warn");
+          return;
+        }
+        try {
+          await api(`/goals/${encodeURIComponent(goalId)}/exercises`, {
+            method: "POST",
+            body: {
+              prompt,
+              point_id: document.getElementById("ex-point").value.trim() || null,
+              expected_answer: document.getElementById("ex-answer").value.trim(),
+              difficulty: document.getElementById("ex-difficulty").value,
+            },
+          });
+          showNotice(message, "题加好了——答一答，再提交诊断。");
+          await load();
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      document.getElementById("load").addEventListener("click", () => {
+        goalId = goalInput.value.trim();
+        load();
+      });
+
+      load();
+    </script>
+  </body>
+</html>

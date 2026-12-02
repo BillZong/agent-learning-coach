@@ -32,10 +32,12 @@ Topic 20 的工程问题是：**诊断流程的输入、输出与准入条件是
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Literal
 
 from agent_learning_coach.core.learning.domain import (
+    CourseId,
     DiagnosisId,
     DomainError,
     GoalId,
@@ -85,6 +87,36 @@ _EXERCISE_DIFFICULTIES: tuple[str, ...] = ("basic", "intermediate", "advanced")
 放在领域模型里而不是生成器里：难度是**题目自身的属性**，任何来源的题目都要
 受同一套约束——包括从存储里读出来的历史题目。
 """
+
+
+def derive_diagnostic_exercise_id(
+    course_id: CourseId,
+    prompt: str,
+    point_id: KnowledgePointId | None,
+    expected_answer: str,
+) -> str:
+    """**推导诊断题的标识** ✓✓。
+
+    **它由内容推导** ✓✓--**同一门课里同一道题就是同一道题** ✓✓
+    （**题目只增不改** ✓✓，ADR-0021 ✓✓）。
+
+    Args:
+        course_id: 课程标识 ✓✓。
+        prompt: 题面 ✓✓。
+        point_id: 考哪个知识点 ✓✓。
+        expected_answer: 参考答案 ✓✓。
+
+    Returns:
+        题目标识 ✓✓。
+    """
+    parts = [
+        str(course_id),
+        prompt.strip(),
+        str(point_id) if point_id is not None else "",
+        expected_answer.strip(),
+    ]
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    return f"dex-{digest[:12]}"
 
 
 @dataclass(frozen=True)

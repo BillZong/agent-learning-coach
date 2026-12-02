@@ -17,7 +17,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from agent_learning_coach.api.dependencies import Repositories, Services, build_services
 from agent_learning_coach.api.errors import install_error_handlers
@@ -27,6 +31,7 @@ from agent_learning_coach.api.routers import (
     goal_router,
     learner_router,
     plan_router,
+    progress_router,
     task_router,
 )
 from agent_learning_coach.core.storage import (
@@ -43,6 +48,18 @@ from agent_learning_coach.core.storage import (
 API_PREFIX = "/api/v1"
 """接口前缀 ✓✓——**带版本号** ✓✓：**接口一发布就改不动** ✗✗，
 **改不动的东西必须一开始就带版本** ✓✓ ✓✓。"""
+
+UI_PREFIX = "/ui"
+"""**界面挂载点** ✓✓——**与接口分开** ✓✓。
+
+**为什么不用一个前缀装下全部** ✗✗——**接口一发布就改不动** ✗✗，
+**界面随时能改** ✓✓，**两者混在一个前缀里，改界面就像在改接口** ✗✗ ✓✓。
+
+**同源** ✓✓——**界面与接口在同一个应用里** ✓✓，**所以不需要 CORS** ✓✓ ✓✓。
+"""
+
+UI_DIR = Path(__file__).resolve().parent.parent / "ui"
+"""**界面资源目录** ✓✓——**跟着包走** ✓✓（**打包时一并带进去** ✓✓）✓✓。"""
 
 
 def _memory_repositories() -> Repositories:
@@ -95,7 +112,19 @@ def create_app_with(
     app.include_router(goal_router, prefix=API_PREFIX)
     app.include_router(diagnosis_router, prefix=API_PREFIX)
     app.include_router(plan_router, prefix=API_PREFIX)
+    app.include_router(progress_router, prefix=API_PREFIX)
     app.include_router(task_router, prefix=API_PREFIX)
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        """**根路径跳到界面** ✓✓——**打开就是能看的东西** ✓✓。
+
+        Returns:
+            重定向 ✓✓。
+        """
+        return RedirectResponse(url=f"{UI_PREFIX}/index.html")
+
+    app.mount(UI_PREFIX, StaticFiles(directory=UI_DIR, html=True), name="ui")
 
     @app.get("/health", tags=["运维"], summary="健康检查")
     async def health() -> dict[str, str]:
@@ -126,6 +155,8 @@ def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:
 
 __all__ = [
     "API_PREFIX",
+    "UI_DIR",
+    "UI_PREFIX",
     "create_app",
     "create_app_with",
 ]

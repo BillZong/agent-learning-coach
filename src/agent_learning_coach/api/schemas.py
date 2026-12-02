@@ -40,6 +40,7 @@ from agent_learning_coach.core.learning.domain import (
 )
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.planning import LearningPlan, LearningUnit
+from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.versions import PlanVersion
 from agent_learning_coach.core.tasks.types import Task, TaskEvent
 
@@ -805,6 +806,118 @@ def task_to_response(task: Task, revision: int) -> TaskResponse:
     )
 
 
+# --- 列表与学习进度 -------------------------------------------------------
+
+
+class PointTransitionResponse(BaseModel):
+    """知识点学习状态的一次迁移 ✓✓。
+
+    **它是历史** ✓✓--**状态由迁移折叠出来** ✓✓（ADR-0018 ✓✓），
+    **所以进度响应里给的是历史，不是状态** ✓✓ ✓✓。
+    """
+
+    source: str = Field(description="从哪个状态来")
+    """**从哪个状态来** ✓✓。"""
+
+    target: str = Field(description="到哪个状态去")
+    """**到哪个状态去** ✓✓。"""
+
+    at: float = Field(description="什么时候发生的")
+    """**什么时候发生的** ✓✓。"""
+
+    reason: str = Field(description="为什么")
+    """**为什么** ✓✓。"""
+
+
+class PointProgressResponse(BaseModel):
+    """某个知识点的学习进度 ✓✓。"""
+
+    point_id: str = Field(description="知识点标识")
+    """**知识点标识** ✓✓。"""
+
+    state: str = Field(description="当前学习状态")
+    """**当前学习状态** ✓✓--**由迁移历史派生** ✓✓ ✓✓。"""
+
+    transitions: list[PointTransitionResponse] = Field(
+        default_factory=list,
+        description="状态迁移历史",
+    )
+    """**状态迁移历史** ✓✓。"""
+
+
+class ProgressResponse(BaseModel):
+    """学习进度的响应体 ✓✓。"""
+
+    learner_id: str = Field(description="学习者标识")
+    """**学习者标识** ✓✓。"""
+
+    course_id: str = Field(description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    points: list[PointProgressResponse] = Field(default_factory=list, description="各知识点的进度")
+    """**各知识点的进度** ✓✓。"""
+
+
+def progress_to_response(progress: LearningProgress) -> ProgressResponse:
+    """学习进度 → 响应体 ✓✓。
+
+    Args:
+        progress: 学习进度 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    return ProgressResponse(
+        learner_id=str(progress.learner_id),
+        course_id=str(progress.course_id),
+        points=[
+            PointProgressResponse(
+                point_id=str(item.point_id),
+                state=item.state,
+                transitions=[
+                    PointTransitionResponse(
+                        source=transition.source,
+                        target=transition.target,
+                        at=transition.at,
+                        reason=transition.reason,
+                    )
+                    for transition in item.transitions
+                ],
+            )
+            for item in progress.points
+        ],
+    )
+
+
+class ExerciseCreate(BaseModel):
+    """登记一道诊断题的请求体 ✓✓。
+
+    **题目是登记进来的** ✓✓--**不是当场生成的** ✓✓（**生成要调模型** ✗✗，
+    **手写的题同样合法** ✓✓）✓✓。
+
+    **``point_id`` 可以不给** ✓✓--**映射缺失必须能被表达** ✓✓
+    （ADR-0023 ✓✓）✓✓。
+    """
+
+    prompt: str = Field(min_length=1, description="题面")
+    """**题面** ✓✓。"""
+
+    point_id: str | None = Field(default=None, description="考哪个知识点")
+    """**考哪个知识点** ✓✓--**不给就是映射缺失** ✓✓ ✓✓。"""
+
+    expected_answer: str = Field(default="", description="参考答案")
+    """**参考答案** ✓✓--**判定对错的标准** ✓✓ ✓✓。"""
+
+    difficulty: Literal["basic", "intermediate", "advanced"] = Field(
+        default="intermediate",
+        description="难度",
+    )
+    """**难度** ✓✓。"""
+
+    rationale: str = Field(default="", description="出题理由")
+    """**出题理由** ✓✓--**让人能审** ✓✓ ✓✓。"""
+
+
 __all__ = [
     "BindRequirementsRequest",
     "CapabilityRequirementInput",
@@ -817,6 +930,7 @@ __all__ = [
     "DiagnosticExerciseResponse",
     "DiagnosticVerdictResponse",
     "EvidenceInputModel",
+    "ExerciseCreate",
     "GoalCreate",
     "GoalResponse",
     "GoalTransitionRequest",
@@ -830,6 +944,9 @@ __all__ = [
     "LearningUnitResponse",
     "PlanOverloadResponse",
     "PlanVersionResponse",
+    "PointProgressResponse",
+    "PointTransitionResponse",
+    "ProgressResponse",
     "TaskAnswerRequest",
     "TaskCancelRequest",
     "TaskConfirmationResponse",
@@ -846,6 +963,7 @@ __all__ = [
     "learner_to_response",
     "plan_to_response",
     "plan_version_to_response",
+    "progress_to_response",
     "task_event_to_response",
     "task_to_response",
     "unit_to_response",

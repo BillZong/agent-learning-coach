@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学习目标 · AI 学习教练</title>
+    <link rel="stylesheet" href="/ui/assets/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>AI 学习教练</h1>
+        <nav>
+          <a href="/ui/index.html" class="current">学习目标</a>
+          <a href="/ui/diagnosis.html">诊断</a>
+          <a href="/ui/plan.html">学习计划</a>
+          <a href="/ui/progress.html">学习进度</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div id="message"></div>
+
+      <section class="card">
+        <h2>你是谁<span class="hint">先登记一个学习者，后面都归在它名下</span></h2>
+        <div class="row">
+          <div class="field">
+            <label for="learner-name">新学习者的名字</label>
+            <input id="learner-name" placeholder="小林" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="learner-id">已有的学习者标识</label>
+            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
+          </div>
+        </div>
+        <div class="actions">
+          <button id="register-learner" class="primary">登记学习者</button>
+          <button id="switch-learner">切换到已有学习者</button>
+          <span id="current-learner" class="muted small"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>学习目标<span class="hint" id="goal-count"></span></h2>
+        <div id="goals"><p class="empty">还没有目标。</p></div>
+      </section>
+
+      <section class="card">
+        <details>
+          <summary><strong>先建一门课</strong>（目标得挂在课程上）</summary>
+          <p class="muted small">
+            知识点一行一条：标识 | 名称 | 一句话说明。依赖一行一条：谁依赖谁 | 先学哪个
+            （<em>例：<code>k3 | k2</code> 表示 k3 得先会 k2</em>）。
+          </p>
+          <div class="field">
+            <label for="course-title">课程名称</label>
+            <input id="course-title" placeholder="Python 基础" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="course-points">知识点（一行一条：标识 | 名称 | 说明）</label>
+            <textarea id="course-points" placeholder="k1 | 作用域 | 会解释作用域&#10;k2 | 闭包 | 会解释闭包"></textarea>
+          </div>
+          <div class="field">
+            <label for="course-relations">依赖（一行一条：谁依赖谁 | 先学哪个）</label>
+            <textarea id="course-relations" placeholder="k3 | k2"></textarea>
+          </div>
+          <div class="actions">
+            <button id="create-course">建课程</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>新建目标</h2>
+        <div class="row">
+          <div class="field">
+            <label for="course-id">课程标识</label>
+            <input id="course-id" placeholder="course-…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="goal-statement">目标陈述</label>
+            <input id="goal-statement" placeholder="掌握作用域" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="goal-outcomes">可验证的学习结果（一行一条）</label>
+          <textarea id="goal-outcomes" placeholder="能解释作用域&#10;能写出闭包"></textarea>
+        </div>
+        <div class="field">
+          <label for="goal-requirements">要求掌握的知识点（一行一条：知识点标识 | 支撑哪条结果）</label>
+          <textarea id="goal-requirements" placeholder="k1 | 能解释作用域"></textarea>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="goal-start">开始日期</label>
+            <input id="goal-start" type="date" />
+          </div>
+          <div class="field">
+            <label for="goal-end">结束日期</label>
+            <input id="goal-end" type="date" />
+          </div>
+          <div class="field">
+            <label for="goal-effort">每天投入（分钟）</label>
+            <input id="goal-effort" type="number" min="1" value="30" />
+          </div>
+        </div>
+        <div class="actions">
+          <button id="create-goal" class="primary">创建目标</button>
+          <span class="muted small">目标建好后是「草稿」，要绑定要求、再激活。</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>接下来</h2>
+        <p class="muted" id="next-step">
+          选一个目标，去<a href="/ui/diagnosis.html">诊断页</a>看看它现在缺什么。
+        </p>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        api,
+        clear,
+        currentGoal,
+        currentLearner,
+        el,
+        setCurrentGoal,
+        setCurrentLearner,
+        showError,
+        showNotice,
+      } from "/ui/assets/app.js";
+
+      const message = document.getElementById("message");
+      const goalList = document.getElementById("goals");
+      const goalCount = document.getElementById("goal-count");
+      const currentLabel = document.getElementById("current-learner");
+      const nextStep = document.getElementById("next-step");
+
+      const STATUS_LABELS = {
+        draft: "草稿",
+        active: "进行中",
+        completed: "已完成",
+        abandoned: "已放弃",
+      };
+
+      function renderCurrent() {
+        const id = currentLearner();
+        currentLabel.textContent = id ? `当前学习者：${id}` : "还没有选学习者";
+      }
+
+      function renderGoals(goals) {
+        clear(goalList);
+        goalCount.textContent = goals.length ? `共 ${goals.length} 个` : "";
+        if (!goals.length) {
+          goalList.append(el("p", { class: "empty", text: "还没有目标。" }));
+          return;
+        }
+        const list = el("ul", { class: "plain" });
+        for (const goal of goals) {
+          list.append(
+            el("li", {}, [
+              el("div", { class: "item-title" }, [
+                el("strong", { text: goal.statement }),
+                el("span", { class: "tag" + (goal.status === "active" ? " on" : ""), text: STATUS_LABELS[goal.status] || goal.status }),
+                el("span", { class: "muted small", text: goal.id }),
+              ]),
+              el("div", { class: "muted small" }, [
+                `课程 ${goal.course_id} · 要求掌握 ${goal.requirements.length} 个知识点`,
+              ]),
+              el("div", { class: "actions" }, [
+                goal.status === "draft"
+                  ? el("button", {
+                      text: "激活它",
+                      onclick: () => transition(goal, "activate"),
+                    })
+                  : null,
+                goal.status === "active"
+                  ? el("button", {
+                      text: "暂停",
+                      onclick: () => transition(goal, "suspend"),
+                    })
+                  : null,
+                el("button", {
+                  text: "看诊断",
+                  onclick: () => {
+                    setCurrentGoal(goal.id);
+                    location.href = `/ui/diagnosis.html?goal=${encodeURIComponent(goal.id)}`;
+                  },
+                }),
+                el("button", {
+                  text: "看计划",
+                  onclick: () => {
+                    setCurrentGoal(goal.id);
+                    location.href = `/ui/plan.html?goal=${encodeURIComponent(goal.id)}`;
+                  },
+                }),
+                el("button", {
+                  text: "看进度",
+                  onclick: () => {
+                    setCurrentGoal(goal.id);
+                    location.href = `/ui/progress.html?goal=${encodeURIComponent(goal.id)}`;
+                  },
+                }),
+              ]),
+            ]),
+          );
+        }
+        goalList.append(list);
+      }
+
+      async function loadGoals() {
+        const learnerId = currentLearner();
+        if (!learnerId) {
+          clear(goalList);
+          goalList.append(el("p", { class: "empty", text: "先在上面选一个学习者。" }));
+          return;
+        }
+        try {
+          const goals = await api(`/learners/${encodeURIComponent(learnerId)}/goals`);
+          renderGoals(goals);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("register-learner").addEventListener("click", async () => {
+        const name = document.getElementById("learner-name").value.trim();
+        if (!name) {
+          showNotice(message, "先写个名字。", "warn");
+          return;
+        }
+        try {
+          const learner = await api("/learners", { method: "POST", body: { name } });
+          setCurrentLearner(learner.id);
+          renderCurrent();
+          await loadGoals();
+          showNotice(message, `学习者 ${learner.name} 登记好了，标识 ${learner.id}。`);
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      document.getElementById("switch-learner").addEventListener("click", async () => {
+        const id = document.getElementById("learner-id").value.trim();
+        if (!id) {
+          showNotice(message, "先填学习者标识。", "warn");
+          return;
+        }
+        try {
+          const learner = await api(`/learners/${encodeURIComponent(id)}`);
+          setCurrentLearner(learner.id);
+          renderCurrent();
+          await loadGoals();
+          showNotice(message, `切到 ${learner.name} 了。`);
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      document.getElementById("create-course").addEventListener("click", async () => {
+        const title = document.getElementById("course-title").value.trim();
+        const points = document
+          .getElementById("course-points")
+          .value.split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const [id, pointTitle, summary] = line.split("|").map((part) => part.trim());
+            return { id, title: pointTitle, summary: summary || "" };
+          });
+        const relations = document
+          .getElementById("course-relations")
+          .value.split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const [source, target] = line.split("|").map((part) => part.trim());
+            return { kind: "requires", source, target };
+          });
+        if (!title || !points.length) {
+          showNotice(message, "课程名称与知识点都要填。", "warn");
+          return;
+        }
+        try {
+          const course = await api("/courses", {
+            method: "POST",
+            body: { title, points, relations },
+          });
+          document.getElementById("course-id").value = course.id;
+          showNotice(message, `课程建好了，标识 ${course.id}——填到下面的「课程标识」里。`);
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      async function transition(goal, action) {
+        const reason =
+          action === "activate" ? "诊断已完成，开始学" : "先停一停";
+        try {
+          await api(`/goals/${encodeURIComponent(goal.id)}/transitions`, {
+            method: "POST",
+            body: { action, reason, at: Date.now() / 1000 },
+          });
+          await loadGoals();
+          showNotice(message, `目标 ${goal.statement} 的状态改了。`);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("create-goal").addEventListener("click", async () => {
+        const learnerId = currentLearner();
+        const courseId = document.getElementById("course-id").value.trim();
+        const statement = document.getElementById("goal-statement").value.trim();
+        const outcomes = document
+          .getElementById("goal-outcomes")
+          .value.split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const requirements = document
+          .getElementById("goal-requirements")
+          .value.split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const [pointId, outcome] = line.split("|").map((part) => part.trim());
+            return { point_id: pointId, outcome };
+          });
+        const start = document.getElementById("goal-start").value;
+        const end = document.getElementById("goal-end").value;
+        const effort = Number(document.getElementById("goal-effort").value);
+
+        if (!learnerId) {
+          showNotice(message, "先选一个学习者。", "warn");
+          return;
+        }
+        if (!courseId || !statement || !outcomes.length) {
+          showNotice(message, "课程标识、目标陈述、学习结果都要填。", "warn");
+          return;
+        }
+        const body = {
+          learner_id: learnerId,
+          course_id: courseId,
+          statement,
+          outcomes,
+          requirements,
+        };
+        if (start && end) {
+          body.time_window = { start, end };
+        }
+        if (effort > 0) {
+          body.daily_effort = { minutes_per_day: effort };
+        }
+        try {
+          const goal = await api("/goals", { method: "POST", body });
+          setCurrentGoal(goal.id);
+          await loadGoals();
+          showNotice(
+            message,
+            `目标建好了（${goal.id}）。它现在是草稿——去诊断页做一次诊断，再激活它。`,
+          );
+        } catch (error) {
+          showError(message, error);
+        }
+      });
+
+      renderCurrent();
+      loadGoals();
+      if (currentGoal()) {
+        nextStep.innerHTML = `当前目标 <code>${currentGoal()}</code>，去<a href="/ui/diagnosis.html">诊断页</a>看看它现在缺什么。`;
+      }
+    </script>
+  </body>
+</html>

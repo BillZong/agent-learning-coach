@@ -42,6 +42,7 @@ from agent_learning_coach.core.learning.diagnosis import (
     DiagnosticVerdict,
     Grading,
     Verdict,
+    derive_diagnostic_exercise_id,
 )
 from agent_learning_coach.core.learning.domain import (
     Course,
@@ -56,6 +57,7 @@ from agent_learning_coach.core.learning.domain import (
     Learner,
     LearnerId,
 )
+from agent_learning_coach.core.learning.exercise import Difficulty
 from agent_learning_coach.core.learning.goal import (
     CapabilityRequirement,
     DailyEffort,
@@ -289,6 +291,115 @@ class RegistrationService:
         if issues:
             raise DomainError("目标与课程不一致：" + "；".join(issue.message for issue in issues))
         return await self._goals.save(Stored(value=goal, revision=0))
+
+    async def list_goals(self, learner_id: LearnerId) -> tuple[Stored[LearningGoal], ...]:
+        """**列出一个学习者的全部目标** ✓✓。
+
+        **为什么需要它** ✓✓--**界面要列目标** ✓✓，**没有它就只能一个一个猜 id**
+        ✗✗ ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+
+        Returns:
+            记录元组 ✓✓。
+        """
+        return await self._goals.list_for_learner(learner_id)
+
+    async def create_exercise(
+        self,
+        goal_id: GoalId,
+        *,
+        prompt: str,
+        point_id: KnowledgePointId | None = None,
+        expected_answer: str = "",
+        difficulty: Difficulty = "intermediate",
+        rationale: str = "",
+    ) -> Stored[DiagnosticExercise]:
+        """**给目标加一道诊断题** ✓✓。
+
+        **题目是登记进来的** ✓✓——**不是当场生成的** ✓✓：
+        **生成属于「调模型」那一档** ✗✗，**而手写的题同样合法** ✓✓
+        （**老师出的题** ✓✓）。**题目生成一次就固定** ✓✓（ADR-0021 ✓✓）✓✓。
+
+        **考哪个知识点要在这门课里** ✓✓——**跨课程一致性当场生效** ✓✓
+        （**与登记目标时同一把尺子** ✓✓）✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+            prompt: 题面 ✓✓。
+            point_id: 考哪个知识点 ✓✓——**可以不给** ✓✓（**映射缺失必须能被表达**
+                ✓✓，ADR-0023 ✓✓）。
+            expected_answer: 参考答案 ✓✓。
+            difficulty: 难度 ✓✓。
+            rationale: 出题理由 ✓✓。
+
+        Returns:
+            题目记录 ✓✓。
+
+        Raises:
+            NotFoundError: 目标或课程不存在 ✓✓。
+            DomainError: 知识点不在这门课里 ✓✓。
+        """
+        goal = await self.get_goal(goal_id)
+        course = await self.get_course(goal.value.course_id)
+        known = {point.id for point in course.value.structure.points}
+        if point_id is not None and point_id not in known:
+            raise DomainError(f"知识点 {point_id} 不在课程 {goal.value.course_id} 里")
+        exercise = DiagnosticExercise(
+            id=derive_diagnostic_exercise_id(
+                goal.value.course_id,
+                prompt,
+                point_id,
+                expected_answer,
+            ),
+            prompt=prompt,
+            point_id=point_id,
+            expected_answer=expected_answer,
+            difficulty=difficulty,
+            rationale=rationale,
+        )
+        return await self._exercises.save(Stored(value=exercise, revision=0))
+
+    async def list_diagnoses(self, goal_id: GoalId) -> tuple[Stored[Diagnosis], ...]:
+        """**列出一个目标的全部诊断** ✓✓。
+
+        **诊断是活动** ✓✓--**同一个目标可以诊断多次** ✓✓（初诊、复诊）✓✓，
+        **所以要能列出来，而不是只留最新一份** ✗✗ ✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+
+        Returns:
+            记录元组 ✓✓。
+
+        Raises:
+            NotFoundError: 目标不存在 ✓✓——**空列表会让人以为「没诊断过」** ✗✗，
+                **而真相是「目标都不存在」** ✗✗ ✓✓。
+        """
+        await self.get_goal(goal_id)
+        return await self._diagnoses.list_for_goal(goal_id)
+
+    async def list_exercises(self, goal_id: GoalId) -> tuple[Stored[DiagnosticExercise], ...]:
+        """**列出一个目标的诊断题** ✓✓。
+
+        **题目挂在知识点上** ✓✓--**所以要按目标要求的点去取** ✓✓，
+        **再按点的主键升序排** ✓✓（**同一个点有多道题** ✓✓）✓✓。
+
+        **题目是生成一次就固定的东西** ✓✓（ADR-0021 ✓✓）✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+
+        Returns:
+            记录元组 ✓✓。
+        """
+        goal = await self.get_goal(goal_id)
+        exercises: list[Stored[DiagnosticExercise]] = []
+        for requirement in goal.value.requirements:
+            found = await self._exercises.list_for_point(requirement.point_id)
+            exercises.extend(found)
+        return tuple(sorted(exercises, key=lambda record: str(record.value.id)))
 
     async def get_goal(self, goal_id: GoalId) -> Stored[LearningGoal]:
         """读取一个目标 ✓✓。
