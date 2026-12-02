@@ -119,7 +119,7 @@
 - `src/agent_learning_coach/core/application/registration.py`——列表与登记题目 ✓✓
 - `src/agent_learning_coach/core/application/workflow.py`——读进度 ✓✓
 - `tests/test_ui.py`（5 个）✓✓
-- `examples/ui_demo.py`——起服务看界面 ✓✓
+- `examples/ui_demo.py`——起服务并自检一遍（`--forever` 才一直跑）✓✓
 
 ## 关联
 
