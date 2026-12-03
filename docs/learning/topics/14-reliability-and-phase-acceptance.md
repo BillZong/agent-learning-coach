@@ -77,7 +77,7 @@
       自带最小工具集（`echo` / `boom`）。
   - **`AgentStep.think_ms`**：运行时的唯一新增插桩——模型调用耗时无法从已有
     事实推导，因此必须测。
-  - **`evals/phase0.json`**：7 条基础用例，覆盖成功、工具失败自愈、未知工具、
+  - **`evals/agent.json` 的 `runtime` 套件**：7 条基础用例，覆盖成功、工具失败自愈、未知工具、
     步数兜底、原地打转、连续失败。
   - **`examples/reliability_report.py`**：Trace → Metrics → 诊断 → 评估套件
     的可运行报告；套件不通过时非零退出，可直接当门禁。
@@ -137,7 +137,7 @@
   - `src/agent_learning_coach/core/agent/types.py`（`AgentStep.think_ms`）
   - `src/agent_learning_coach/core/agent/runtime.py`（测量模型耗时）
   - `examples/reliability_report.py`
-  - `evals/phase0.json`
+  - `evals/agent.json` 的 `runtime` 套件
 - Tests: `tests/test_observability.py`（9）、`tests/test_evaluation.py`（8）；
   全量 594 passed，ruff / mypy 全绿
 - ADR: [ADR-0014](../../architecture/decisions/0014-observability-and-evaluation.md)

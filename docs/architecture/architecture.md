@@ -365,7 +365,7 @@ ReAct 执行循环 + 运行时状态，位于 `src/agent_learning_coach/core/age
   - `compute_metrics`：成功率、停止原因分布、工具失败率、步数与耗时百分位、token 与成本
   - `diagnose`：停止原因 → 检查方向 + 证据（失败工具、重复动作）
 - 行为评估：`src/agent_learning_coach/core/agent/evaluation.py`
-  - `EvalCase` / `ScriptedTurn`：用例是数据（JSON 数据集 `evals/phase0.json`）
+  - `EvalCase` / `ScriptedTurn`：用例是数据（JSON 数据集 `evals/agent.json`）
   - `EvalHarness` / `EvalReport`：在固定工具集上确定性执行并逐条断言
   - `ScriptedLLMClient`：确定性驱动器，测试复用同一实现
 

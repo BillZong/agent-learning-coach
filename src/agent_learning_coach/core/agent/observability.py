@@ -25,6 +25,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from agent_learning_coach.core.agent.types import AgentResult, AgentStatus, AgentStep
 from agent_learning_coach.core.llm.models import LLMUsage
@@ -49,6 +50,14 @@ class ToolSpan:
 
     error: str | None = None
     """错误描述；成功时为 None。"""
+
+    arguments: Mapping[str, Any] = field(default_factory=dict)
+    """**这次调用用了什么参数** ✓✓。
+
+    **它进 Trace 是因为「调用了哪个工具」不够** ✓✓--**用错了参数也是错** ✓✓
+    （**检索工具查了错的关键字** ✗✗，**外部调用改了错的东西** ✗✗）✓✓。
+    **Trace 是执行的投影** ✓✓--**参数是执行的一部分** ✓✓ ✓✓。
+    """
 
     @property
     def failed(self) -> bool:
@@ -210,8 +219,11 @@ def _trace_step(step: AgentStep) -> StepTrace:
                 status=outcome.status,
                 duration_ms=outcome.duration_ms,
                 error=outcome.error,
+                arguments=dict(step.tool_calls[index].arguments)
+                if index < len(step.tool_calls)
+                else {},
             )
-            for outcome in step.outcomes
+            for index, outcome in enumerate(step.outcomes)
         ),
         text="\n".join(texts) or None,
     )

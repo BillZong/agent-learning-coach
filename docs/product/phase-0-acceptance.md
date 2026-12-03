@@ -18,7 +18,7 @@ M2 部分（学习领域与计划）在 Phase 1 验收。
 | 4 | 工具执行异常能够得到合理处理 | `tests/test_tool_system.py`、`tests/test_runtime.py`；评估用例「工具失败被归一化后自愈」「未知工具不炸掉运行」「连续工具失败被识别」 | 通过 |
 | 5 | 关键执行过程能够追踪 | `tests/test_observability.py`；`uv run python examples/reliability_report.py`；ADR-0014 | 通过 |
 | 6 | 具备基本的工具安全控制 | `tests/test_runtime_security.py`、`tests/test_hitl.py`；`examples/hitl_approval.py`；ADR-0007 | 通过 |
-| 7 | 能够通过评估用例验证基础 Agent 行为 | `tests/test_evaluation.py`；`evals/phase0.json` **7/7 通过** | 通过 |
+| 7 | 能够通过评估用例验证基础 Agent 行为 | `tests/test_evaluation.py`；`evals/agent.json` 的 `runtime` 套件 **7/7 通过** | 通过 |
 
 ## 2. 交付物
 
@@ -31,7 +31,7 @@ M2 部分（学习领域与计划）在 Phase 1 验收。
 | 基础 Memory 与 RAG 能力 | `core/memory/`、`core/rag/`、ADR-0010、ADR-0011 | 完成 |
 | 工具权限与安全策略 | `core/tools/permissions.py`、ADR-0007 | 完成 |
 | 基础执行追踪能力 | `core/agent/observability.py`、ADR-0014 | 完成 |
-| 基础 Agent Evaluation | `core/agent/evaluation.py`、`evals/phase0.json`、ADR-0014 | 完成 |
+| 基础 Agent Evaluation | `core/agent/evaluation.py`、`evals/agent.json` 的 `runtime` 套件、ADR-0014 | 完成 |
 | Agent Runtime Architecture 文档 | `docs/architecture/architecture.md` | 完成 |
 | 关键架构决策记录（ADR） | `docs/architecture/decisions/`（0001–0014） | 完成 |
 
@@ -44,7 +44,7 @@ M2 部分（学习领域与计划）在 Phase 1 验收。
 | 学习主题 | 14 篇 | `docs/learning/topics/` |
 | ADR | 14 篇 | `docs/architecture/decisions/` |
 | 可运行示例 | 11 个 | `examples/`，全部无凭证可跑 |
-| 评估用例 | 7 条 | `evals/phase0.json`，覆盖成功与四类失败路径 |
+| 评估用例 | 7 条 | `evals/agent.json` 的 `runtime` 套件，覆盖成功与四类失败路径 |
 
 ## 4. 未覆盖的边界（不假装完成）
 

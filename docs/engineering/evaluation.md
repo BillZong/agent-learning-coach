@@ -26,43 +26,68 @@
 
 ## 2. 数据集构建
 
-用例是**数据**，住在 `evals/phase0.json`：
+用例是**数据**，住在 `evals/agent.json`，**按套件分组**（Day 62 ✓✓）：
 
 ```json
 {
-  "cases": [
+  "version": 2,
+  "suites": [
     {
-      "name": "工具失败被归一化后自愈",
-      "prompt": "调用 boom 工具；如果它失败，就说明情况并给出替代方案。",
-      "turns": [
-        { "tool": "boom", "arguments": {} },
-        { "text": "工具不可用，我改用讲解的方式回答。" }
-      ],
-      "expected_tools": ["boom"],
-      "expected_tool_errors": ["boom"],
-      "expected_output_contains": "工具不可用"
+      "name": "runtime",
+      "cases": [
+        {
+          "name": "工具失败被归一化后自愈",
+          "prompt": "调用 boom 工具；如果它失败，就说明情况并给出替代方案。",
+          "turns": [
+            { "tool": "boom", "arguments": {} },
+            { "text": "工具不可用，我改用讲解的方式回答。" }
+          ],
+          "expected_tool_calls": [{ "name": "boom", "status": "error" }],
+          "expected_output_contains": "工具不可用"
+        }
+      ]
     }
   ]
 }
 ```
+
+**为什么按套件分组** ✓✓--**不同套件要跑在不同的工具集上** ✓✓（**运行时的用例用
+echo/boom** ✓✓，**检索的用例用检索工具** ✓✓），**而报告要能按类分组** ✓✓ ✓✓。
 
 | 字段 | 含义 |
 | ---- | ---- |
 | `name` | 用例名，报告里用它定位 |
 | `prompt` | 用户输入 |
 | `turns` | 脚本化的模型响应：`text`（回答）或 `tool`（工具调用），二选一 |
+| `input_tokens` / `output_tokens` | 这一步的 token 用量（默认 0）——**要断预算就得有数** |
 | `expected_stop_reason` | 期望的停止原因，默认 `completed` |
-| `expected_tools` | 期望按顺序执行的工具名 |
-| `expected_tool_errors` | 期望失败的工具名（按顺序） |
 | `expected_output_contains` | 期望输出包含的子串 |
+| `expected_tool_calls` | 期望按顺序发生的工具调用：`name`、`arguments`（可选）、`status`（可选，默认 `success`） |
+| `expected_steps` | 期望的步数（走多远） |
+| `max_tokens` / `max_cost` | token 与成本的**上限**（断言用） |
+| `budget_tokens` / `budget_cost` | 给运行时的**预算**（到哪儿就停） |
+| `expected_outcome` | 期望的**环境结果**（当前支持 `memories`） |
 | `max_steps` | 本次运行的步数上限 |
+
+**三层断言** ✓✓：
+
+- **结果层** ✓✓--**停止原因** ✓✓、**最终输出** ✓✓；
+- **轨迹层** ✓✓--**调了哪些工具、用了什么参数、走了几步** ✓✓、**token 与成本
+  的上限** ✓✓；
+- **环境层** ✓✓--**「模型说记住了」不等于「真的记住了」** ✓✓--**要看世界最后
+  长什么样** ✓✓ ✓✓。
+
+**`max_tokens` 与 `budget_tokens` 是两件事** ✓✓--**一个是「不许超过」** ✓✓，
+**一个是「到这儿就停」** ✓✓ ✓✓。
 
 **为什么用脚本化模型**：行为断言需要确定性。脚本化响应让「模型做了什么」变成
 输入的一部分——用例失败时，失败原因只可能来自运行时，不来自模型的随机性。
 这也意味着数据集可以进 CI，不消耗额度、不需要凭证。
 
-**脚本驱动的工具**：数据集自带最小工具集 `build_eval_tools()`（`echo` 成功、
-`boom` 故意失败），因此用例不依赖网络、文件或任何外部环境。
+**脚本驱动的工具**：数据集自带最小工具集 `build_eval_tools(world)`（`echo` 成功、
+`boom` 故意失败、`remember` **写进世界** ✓✓），因此用例不依赖网络、文件或任何
+外部环境 ✓✓。**检索套件用真的检索工具** ✓✓--**哈希嵌入 + 内存向量库** ✓✓，
+**照样离线且确定** ✓✓ ✓✓。
 
 ## 3. 指标体系
 
@@ -116,8 +141,11 @@ S/TID/DTZ`，每条豁免都在 `pyproject.toml` 里写了理由——最重要�
 `Sequence[ContentItem]` 的参数会报错——但函数明明只读。放宽签名是**API 质量**，
 不是绕过检查。
 
-加一条用例：往 `evals/phase0.json` 的 `cases` 里加一项，跑一次评估套件。不需要
-改代码——这是「用例是数据」的意义。
+加一条用例：往 `evals/agent.json` 的某个套件的 `cases` 里加一项，跑一次评估套件。
+不需要改代码——这是「用例是数据」的意义。
+
+**套件要跑在对的工具集上** ✓✓--**检索的用例要真的去查语料** ✓✓，
+**所以每个套件有自己的环境** ✓✓ ✓✓。
 
 **失败报告要能定位**：`EvalResult.failures` 逐条给出「期望 vs 实际」，例如:
 

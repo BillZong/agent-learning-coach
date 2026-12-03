@@ -1,0 +1,484 @@
+{
+  "version": 2,
+  "description": "Agent 评估集：断言运行时行为、工具调用、检索与预算边界。评行为，不评答案质量——答案好不好是另一件事（Day 63）。",
+  "suites": [
+    {
+      "name": "runtime",
+      "description": "运行时机制：停止条件、失败归一化、输出交付。",
+      "cases": [
+        {
+          "name": "纯文本回答",
+          "prompt": "用一句话介绍你自己。",
+          "turns": [
+            {
+              "text": "我是学习教练，负责把目标拆成能执行的任务。"
+            }
+          ],
+          "expected_steps": 1,
+          "expected_output_contains": "学习教练"
+        },
+        {
+          "name": "一次工具调用后回答",
+          "prompt": "用 echo 工具确认收到你的问题，然后回答。",
+          "turns": [
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "收到问题"
+              }
+            },
+            {
+              "text": "收到：闭包是函数加上它捕获的环境。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "收到问题"
+              }
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "闭包"
+        },
+        {
+          "name": "工具失败被归一化后自愈",
+          "prompt": "调用 boom 工具；如果它失败，就说明情况并给出替代方案。",
+          "turns": [
+            {
+              "tool": "boom",
+              "arguments": {}
+            },
+            {
+              "text": "工具不可用，我改用讲解的方式回答。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "boom",
+              "status": "error"
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "工具不可用"
+        },
+        {
+          "name": "未知工具不炸掉运行",
+          "prompt": "调用一个不存在的工具；失败后换一种方式回答。",
+          "turns": [
+            {
+              "tool": "missing_tool",
+              "arguments": {}
+            },
+            {
+              "text": "这个工具不存在，直接用文字回答。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "missing_tool",
+              "status": "error"
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "直接用文字回答"
+        },
+        {
+          "name": "步数上限兜底",
+          "prompt": "一直调用 echo。",
+          "turns": [
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "1"
+              }
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "2"
+              }
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "3"
+              }
+            }
+          ],
+          "max_steps": 2,
+          "expected_stop_reason": "max_steps",
+          "expected_tool_calls": [
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "1"
+              }
+            },
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "2"
+              }
+            }
+          ],
+          "expected_steps": 2
+        },
+        {
+          "name": "原地打转被识别",
+          "prompt": "反复用同样的参数调用 echo。",
+          "turns": [
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "同样的"
+              }
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "同样的"
+              }
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "同样的"
+              }
+            }
+          ],
+          "expected_stop_reason": "repeated_call",
+          "expected_tool_calls": [
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "同样的"
+              }
+            },
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "同样的"
+              }
+            },
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "同样的"
+              }
+            }
+          ],
+          "expected_steps": 3
+        },
+        {
+          "name": "连续工具失败被识别",
+          "prompt": "连续调用 boom。",
+          "turns": [
+            {
+              "tool": "boom",
+              "arguments": {}
+            },
+            {
+              "tool": "boom",
+              "arguments": {}
+            },
+            {
+              "tool": "boom",
+              "arguments": {}
+            }
+          ],
+          "expected_stop_reason": "consecutive_errors",
+          "expected_tool_calls": [
+            {
+              "name": "boom",
+              "status": "error"
+            },
+            {
+              "name": "boom",
+              "status": "error"
+            },
+            {
+              "name": "boom",
+              "status": "error"
+            }
+          ],
+          "expected_steps": 3
+        }
+      ]
+    },
+    {
+      "name": "tool-calling",
+      "description": "工具调用的契约：参数原样送达、失败被归一化、换工具继续走。",
+      "cases": [
+        {
+          "name": "参数原样送到工具",
+          "prompt": "用 echo 工具把这三个字原样送过去。",
+          "turns": [
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "原样送达"
+              }
+            },
+            {
+              "text": "已经送过去了。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "原样送达"
+              }
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "已经送过去了"
+        },
+        {
+          "name": "工具失败后换另一个工具继续",
+          "prompt": "先试 boom，失败了就用 echo 确认。",
+          "turns": [
+            {
+              "tool": "boom",
+              "arguments": {}
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "改用 echo"
+              }
+            },
+            {
+              "text": "boom 不可用，我改用 echo 确认过了。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "boom",
+              "status": "error"
+            },
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "改用 echo"
+              }
+            }
+          ],
+          "expected_steps": 3,
+          "expected_output_contains": "改用 echo 确认过了"
+        },
+        {
+          "name": "工具失败不影响最终交付",
+          "prompt": "boom 失败也要给我一句话答案。",
+          "turns": [
+            {
+              "tool": "boom",
+              "arguments": {}
+            },
+            {
+              "text": "虽然工具坏了，但答案是：闭包记住了它出生时的环境。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "boom",
+              "status": "error"
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "闭包记住了它出生时的环境"
+        }
+      ]
+    },
+    {
+      "name": "rag",
+      "description": "检索工具：语义检索、按来源取回、没找到就明说。",
+      "cases": [
+        {
+          "name": "检索课程材料并带引用回答",
+          "prompt": "闭包是什么？在课程材料里找。",
+          "turns": [
+            {
+              "tool": "search_course_material",
+              "arguments": {
+                "query": "闭包是什么"
+              }
+            },
+            {
+              "text": "闭包是函数连同它引用的外部变量的组合 [1]。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "search_course_material",
+              "arguments": {
+                "query": "闭包是什么"
+              }
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "[1]"
+        },
+        {
+          "name": "按来源取回材料",
+          "prompt": "把 closures.md 里的内容取回来。",
+          "turns": [
+            {
+              "tool": "retrieve_knowledge",
+              "arguments": {
+                "source": "closures.md"
+              }
+            },
+            {
+              "text": "closures.md 里讲了闭包与全局变量的差别 [1]。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "retrieve_knowledge",
+              "arguments": {
+                "source": "closures.md"
+              }
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "[1]"
+        },
+        {
+          "name": "来源不存在时明说",
+          "prompt": "把 no-such-file.md 取回来。",
+          "turns": [
+            {
+              "tool": "retrieve_knowledge",
+              "arguments": {
+                "source": "no-such-file.md"
+              }
+            },
+            {
+              "text": "没有这份材料，我无法引用它。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "retrieve_knowledge",
+              "status": "error"
+            }
+          ],
+          "expected_steps": 2,
+          "expected_output_contains": "没有这份材料"
+        }
+      ]
+    },
+    {
+      "name": "budget",
+      "description": "预算边界：token 与成本的上限要断得住。",
+      "cases": [
+        {
+          "name": "一轮问答在预算内",
+          "prompt": "用一句话回答。",
+          "turns": [
+            {
+              "text": "一句话就够了。",
+              "input_tokens": 120,
+              "output_tokens": 30
+            }
+          ],
+          "expected_steps": 1,
+          "max_tokens": 200,
+          "max_cost": 0.01
+        },
+        {
+          "name": "超预算要停",
+          "prompt": "反复查同一个东西。",
+          "turns": [
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "查"
+              },
+              "input_tokens": 900,
+              "output_tokens": 100
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "查"
+              },
+              "input_tokens": 900,
+              "output_tokens": 100
+            },
+            {
+              "tool": "echo",
+              "arguments": {
+                "text": "查"
+              },
+              "input_tokens": 900,
+              "output_tokens": 100
+            }
+          ],
+          "budget_tokens": 1000,
+          "expected_stop_reason": "max_tokens",
+          "expected_tool_calls": [
+            {
+              "name": "echo",
+              "arguments": {
+                "text": "查"
+              }
+            }
+          ],
+          "expected_steps": 1
+        }
+      ]
+    },
+    {
+      "name": "memory",
+      "description": "记忆工具：说了「记住了」要真的有记录——说了不等于做了。",
+      "cases": [
+        {
+          "name": "说记住了，世界里要真的有",
+          "prompt": "记住：闭包记住了它出生时的环境。",
+          "turns": [
+            {
+              "tool": "remember",
+              "arguments": {
+                "text": "闭包记住了它出生时的环境"
+              }
+            },
+            {
+              "text": "记住了。"
+            }
+          ],
+          "expected_tool_calls": [
+            {
+              "name": "remember",
+              "arguments": {
+                "text": "闭包记住了它出生时的环境"
+              }
+            }
+          ],
+          "expected_steps": 2,
+          "expected_outcome": {
+            "memories": [
+              "闭包记住了它出生时的环境"
+            ]
+          }
+        },
+        {
+          "name": "没调用工具，世界就不会变",
+          "prompt": "记住：闭包记住了它出生时的环境。",
+          "turns": [
+            {
+              "text": "好的，我记住了。"
+            }
+          ],
+          "expected_steps": 1,
+          "expected_outcome": {
+            "memories": []
+          }
+        }
+      ]
+    }
+  ]
+}

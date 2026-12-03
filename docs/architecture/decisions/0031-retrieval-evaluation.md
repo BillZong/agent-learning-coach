@@ -17,7 +17,8 @@ Phase 0–1 已有的相关零件：
   `evaluate_retrieval`——命中率@1/3/5 与 MRR，**相关性以「来源」为粒度**；
 - `core.rag.chunking`（ADR-0029）：三种切分器 + 策略集合；
 - `core.rag.store`（Day 11/ADR-0030）：过滤与阈值下推、索引方案可选；
-- `evals/phase0.json`：Phase 0 的评估集（运行行为，不评答案质量）。
+- `evals/agent.json`：Agent 评估集（运行行为，不评答案质量）——**Day 62 起按套件分组**
+  ✓✓，**`runtime` 套件就是当年的 Phase 0 那 7 条** ✓✓。
 
 Plan.md 的 Day 30 清单：研究 RAG Evaluation / 研究 Recall、Precision、MRR / 研究
 Reranking / 建立 Retrieval Evaluation Dataset / 实现 Recall@K / 实现 MRR / 对比

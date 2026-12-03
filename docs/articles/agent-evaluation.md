@@ -106,6 +106,6 @@ pytest（机制 + 数据集）  →  examples/reliability_report.py（评估套�
 ## 相关文档
 
 - 接入说明：[评估（Evaluation）](../engineering/evaluation.md)、[可靠性（Reliability）](../engineering/reliability.md)
-- 数据集：[`evals/phase0.json`](../../evals/phase0.json)
+- 数据集：[`evals/agent.json`](../../evals/agent.json)
 - 决策依据：[ADR-0014](../architecture/decisions/0014-observability-and-evaluation.md)
 - 学习笔记：[Topic 14 · 可靠性与阶段验收](../learning/topics/14-reliability-and-phase-acceptance.md)

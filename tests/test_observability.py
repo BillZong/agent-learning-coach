@@ -17,6 +17,7 @@ import asyncio
 from agent_learning_coach.core.agent import (
     AgentConfig,
     AgentRuntime,
+    EvalWorld,
     build_eval_tools,
     build_trace,
     compute_metrics,
@@ -38,7 +39,7 @@ def make_runtime(client: object, *, max_steps: int = 4) -> AgentRuntime:
     """构造一个使用评估工具集的小运行时。"""
     return AgentRuntime(
         client,  # type: ignore[arg-type]
-        ToolDispatcher(build_eval_tools()),
+        ToolDispatcher(build_eval_tools(EvalWorld())),
         config=AgentConfig(model="mock-model", max_steps=max_steps),
     )
 

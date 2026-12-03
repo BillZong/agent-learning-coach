@@ -42,10 +42,11 @@ from agent_learning_coach.core.agent.evaluation import (
     EvalHarness,
     EvalReport,
     EvalResult,
+    EvalWorld,
     ScriptedLLMClient,
     ScriptedTurn,
     build_eval_tools,
-    load_cases,
+    load_suites,
 )
 from agent_learning_coach.core.agent.hooks import StateCollector
 from agent_learning_coach.core.agent.observability import (
@@ -125,6 +126,7 @@ __all__ = [
     "EvalHarness",
     "EvalReport",
     "EvalResult",
+    "EvalWorld",
     "Event",
     "ExecutionContext",
     "GoalSpec",
@@ -166,7 +168,7 @@ __all__ = [
     "build_update_plan_tool",
     "compute_metrics",
     "diagnose",
-    "load_cases",
+    "load_suites",
     "render_plan",
     "render_reflection",
 ]

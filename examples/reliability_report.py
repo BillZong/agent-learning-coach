@@ -12,7 +12,8 @@
    ``ToolOutcome.duration_ms``。
 2. **Metrics + 诊断**：多次运行聚合成成功率与停止原因分布；失败的运行给出
    基于证据的线索（哪个工具失败、哪个动作被重复）。
-3. **评估套件**：读 ``evals/phase0.json``，用脚本化模型确定性地验证运行行为
+3. **评估套件**：读 ``evals/agent.json`` 的 ``runtime`` 套件，用脚本化模型确定性地
+   验证运行行为
    ——工具调用、失败归一化、停止条件、输出交付。套件不通过时以非零码退出，
    因此可以直接当 CI 门禁。
 
@@ -33,6 +34,7 @@ from agent_learning_coach.core.agent import (  # noqa: E402
     AgentConfig,
     AgentRuntime,
     EvalHarness,
+    EvalWorld,
     RunTrace,
     ScriptedLLMClient,
     TokenPrice,
@@ -40,7 +42,7 @@ from agent_learning_coach.core.agent import (  # noqa: E402
     build_trace,
     compute_metrics,
     diagnose,
-    load_cases,
+    load_suites,
 )
 from agent_learning_coach.core.llm.models import (  # noqa: E402
     LLMResponse,
@@ -99,7 +101,7 @@ def print_trace(trace: RunTrace) -> None:
 
 async def collect_traces() -> list[RunTrace]:
     """跑三次行为不同的运行，各取一条 Trace。"""
-    registry = build_eval_tools()
+    registry = build_eval_tools(EvalWorld())
     scenarios: list[tuple[str, AgentConfig, ScriptedLLMClient]] = [
         (
             "正常完成",
@@ -139,8 +141,12 @@ async def collect_traces() -> list[RunTrace]:
 
 async def run_eval_suite() -> bool:
     """运行评估套件，返回是否全部通过。"""
-    cases = load_cases(ROOT / "evals" / "phase0.json")
-    harness = EvalHarness(build_eval_tools(), config=AgentConfig(model=DEMO_MODEL))
+    suites = load_suites(ROOT / "evals" / "agent.json")
+    cases = suites["runtime"]
+    harness = EvalHarness(
+        build_eval_tools(EvalWorld()),
+        config=AgentConfig(model=DEMO_MODEL),
+    )
     report = await harness.run_all(cases)
     for item in report.results:
         mark = "✓" if item.passed else "✗"
