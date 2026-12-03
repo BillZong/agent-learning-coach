@@ -611,10 +611,10 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 
 5. Evaluation
    - Agent Evaluation Dataset。**vv(Day 62)**--**5 个套件 / 17 条用例** vv。
-   - Learning Evaluation Dataset。
+   - Learning Evaluation Dataset。**vv(Day 63)**--**五套 + 四个新口径** vv。
    - 端到端测试。
    - 评估结果分析。**vv(Day 62)**--**[Agent 评估报告](agent-evaluation-report.md)** vv。
-   - 关键质量指标。
+   - 关键质量指标。**vv(Day 63)**--**[学习评估报告](learning-evaluation-report.md)** vv。
 
 6. Documentation & Delivery
    - 项目架构文档。

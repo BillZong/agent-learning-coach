@@ -48,6 +48,7 @@ typecheck: ## Type-check the code (mypy from the dev dependency group)
 eval: ## Run the evaluation suite (behavior acceptance; non-zero on failure)
 	$(UV) run --group dev python examples/reliability_report.py
 	$(UV) run --group dev python examples/agent_evaluation.py
+	$(UV) run --group dev python examples/learning_evaluation.py
 
 check: fmt-check lint typecheck test eval ## Run formatting check, lint, type check, tests and the evaluation suite
 
