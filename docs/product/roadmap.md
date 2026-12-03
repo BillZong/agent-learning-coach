@@ -605,8 +605,8 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - 核心链路测试。**vv(Day 64)**--**八种故障注入** vv。
    - 异常恢复测试。**vv(Day 64)**--**[可靠性报告](reliability-report.md)** vv。
    - 工具安全测试。
-   - 权限控制验证。
-   - 数据一致性验证。
+   - 权限控制验证。**vv(Day 65)**--**[安全评审报告](security-review.md)** vv。
+   - 数据一致性验证。**vv(Day 65)**--**[威胁模型](../architecture/threat-model.md)** vv。
    - Agent 可靠性评估。
 
 5. Evaluation

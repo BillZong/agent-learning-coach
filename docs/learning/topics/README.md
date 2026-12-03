@@ -102,6 +102,7 @@
 | 62 | Agent Evaluation | [day-62](62-agent-evaluation.md) |
 | 63 | Learning Evaluation | [day-63](63-learning-evaluation.md) |
 | 64 | Reliability Testing | [day-64](64-reliability-testing.md) |
+| 65 | Security Review | [day-65](65-security-review.md) |
 | 64 | Reliability Testing | [day-64](64-reliability-testing.md) |
 | 65 | Security Review | [day-65](65-security-review.md) |
 | 66 | Documentation & Demo | [day-66](66-documentation-and-demo.md) |
