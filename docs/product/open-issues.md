@@ -215,6 +215,8 @@ Day 66（原 64）Documentation & Demo
 - **Phase 3（练习与评估）的遗留台账**：[Week 8 Review](./week-8-review.md) §6
   ——**P3 编号的条目在 Phase 3 继续沿用** ✓✓（Day 41 建表 ✓✓、Day 46 收口核对
   ✓✓）；**Week 7 Review §P3 表保留历史状态** ✓✓，**最新状态以 Week 8 为准** ✓✓。
+- **Phase 5（产品化）的遗留台账**：[Week 11 Review](./week-11-review.md) §5
+  ——**P5 编号的条目在 Phase 5 继续沿用** ✓✓（**Day 61 建表** ✓✓）✓✓。
 - [Phase 0 验收](phase-0-acceptance.md)、[Phase 1 验收](phase-1-acceptance.md)
 - [路线图](roadmap.md)、[MVP 定义](mvp.md)
 - [系统架构](../architecture/architecture.md)、[架构决策记录](../architecture/decisions/README.md)

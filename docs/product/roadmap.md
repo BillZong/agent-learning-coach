@@ -591,6 +591,8 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - AI Tutor 交互。**vv(Day 60)**--**会话 + 对话 + 练习 + 反馈** vv。
    - 练习与评估展示。**vv(Day 60)**--**提交即得反馈;答案不外泄** vv。
    - 学习进度展示。**vv(Day 59)**--**按知识点的状态 + 下一步** vv。
+   - 学习看板。**vv(Day 61)**--**一屏看完;先说下一步** vv。
+   - 数据可视化取舍。**vv(Day 61)**--**只用两种徽标;不画图表** vv。
 
 3. Observability
    - Agent Execution Tracing。

@@ -26,6 +26,12 @@ from agent_learning_coach.core.application.adaptation import (
 from agent_learning_coach.core.application.assessment import (
     AssessmentService,
 )
+from agent_learning_coach.core.application.dashboard import (
+    DashboardNextStep,
+    DashboardPoint,
+    DashboardService,
+    DashboardView,
+)
 from agent_learning_coach.core.application.grounding import (
     GroundingOutcome,
     GroundingPolicy,
@@ -121,6 +127,10 @@ __all__ = [
     "AdaptationOutcome",
     "AdaptationService",
     "AssessmentService",
+    "DashboardNextStep",
+    "DashboardPoint",
+    "DashboardService",
+    "DashboardView",
     "DirectTeacher",
     "DocumentRequest",
     "EvidenceMasterySource",

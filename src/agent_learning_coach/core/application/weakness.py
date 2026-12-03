@@ -102,7 +102,7 @@ class WeaknessService:
         lines = ["薄弱知识点："]
         for weakness in weaknesses:
             title = titles.get(weakness.point_id, str(weakness.point_id))
-            lines.append(f"- {title}：{weakness.explain()}")
+            lines.append(f"- {title}：{weakness.explain(titles)}")
         return "\n".join(lines)
 
     async def _structure(self, course_id: CourseId) -> KnowledgeStructure | None:

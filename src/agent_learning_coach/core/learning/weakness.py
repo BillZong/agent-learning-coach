@@ -37,6 +37,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from agent_learning_coach.core.learning.domain import (
@@ -106,11 +107,23 @@ class Weakness:
         """
         return not self.blocked_by
 
-    def explain(self) -> str:
+    def explain(
+        self,
+        titles: Mapping[KnowledgePointId, str] | None = None,
+    ) -> str:
         """解释这个薄弱点 ✓✓。
 
         **不带上知识点标识** ✓✓——**谁在解释谁加标识** ✓✓（**带标题的解释在应用
         层** ✓✓，「k-closure」没人看得懂 ✓✓）✓✓。
+
+        **它不带 Markdown 强调标记** ✓✓——**它是给学习者看的句子** ✓✓，
+        **不是文档** ✓✓（**强调标记是文档的写法** ✓✓）✓✓。
+
+        **``titles`` 给的是「相关知识点的名字」** ✓✓——**给了就用名字** ✓✓，
+        **不给就用标识** ✓✓（**没有名字就说标识** ✗✗，**别编一个** ✗✗）✓✓。
+
+        Args:
+            titles: 知识点 → 名字的映射 ✓✓；不给时为空 ✓✓。
 
         Returns:
             一段说明 ✓✓——**「为什么说他弱」要能回答** ✓✓。
@@ -123,14 +136,35 @@ class Weakness:
         if self.evidence:
             parts.append(f"依据 {'、'.join(self.evidence)}")
         if self.blocked_by:
-            blocked = "、".join(str(item) for item in self.blocked_by)
-            parts.append(f"前置也弱：{blocked}——**先补前置**")
+            blocked = "、".join(_name(item, titles) for item in self.blocked_by)
+            parts.append(f"前置也弱：{blocked}——先补前置")
         else:
-            parts.append("**它自己是缺口**")
+            parts.append("它自己是缺口")
         if self.blocking:
-            unlocking = "、".join(str(item) for item in self.blocking)
+            unlocking = "、".join(_name(item, titles) for item in self.blocking)
             parts.append(f"补好能解锁：{unlocking}")
         return "；".join(parts)
+
+
+def _name(
+    point_id: KnowledgePointId,
+    titles: Mapping[KnowledgePointId, str] | None,
+) -> str:
+    """知识点该显示成什么 ✓✓。
+
+    **有名字用名字** ✓✓--**「k-closure」没人看得懂** ✓✓；
+    **没有名字就用标识** ✗✗--**别编一个** ✗✗ ✓✓。
+
+    Args:
+        point_id: 知识点标识 ✓✓。
+        titles: 知识点 → 名字的映射 ✓✓；不给时为空 ✓✓。
+
+    Returns:
+        显示用的名字 ✓✓。
+    """
+    if titles is None:
+        return str(point_id)
+    return titles.get(point_id, str(point_id))
 
 
 def detect_weaknesses(

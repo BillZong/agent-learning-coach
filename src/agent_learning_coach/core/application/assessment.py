@@ -256,6 +256,10 @@ class AssessmentService:
 
         **判不了就不产生证据** ✓✓——没有事实就没有证据 ✓✓。
 
+        **答对了要回写进度** ✓✓——**与 rubric 路径同一套迁移** ✓✓
+        （``assess`` / ``verify`` ✓✓）：**「没有它，练习与评估的结果就永远停在评估
+        里」** ✓✓，**进度与证据各说各的** ✗✗ ✓✓。
+
         Args:
             judgement: 二元判定 ✓✓。
             exercise: 题目 ✓✓。
@@ -276,7 +280,70 @@ class AssessmentService:
         )
         for evidence in evidences:
             await self._save(evidence)
+        if self.progresses is not None:
+            await self._sync_judgement_progress(
+                judgement,
+                exercise,
+                submission,
+                at=submission.submitted_at,
+            )
         return evidences
+
+    async def _sync_judgement_progress(
+        self,
+        judgement: Judgement,
+        exercise: Exercise,
+        submission: Submission,
+        *,
+        at: float,
+    ) -> None:
+        """把二元判定回写进度 ✓✓。
+
+        **只有「答对了」才回写** ✓✓——**答错了不动进度** ✗✗（**也不撤销已学会的
+        事实** ✓✓，ADR-0018 ✓✓）✓✓。
+
+        **迁移与 rubric 路径完全一样** ✓✓（``assess`` / ``verify`` ✓✓）——
+        **同一条规则不能有两个实现** ✗✗ ✓✓。
+
+        Args:
+            judgement: 二元判定 ✓✓。
+            exercise: 题目 ✓✓。
+            submission: 提交 ✓✓。
+            at: 同步时刻 ✓✓。
+        """
+        if judgement.verdict != "correct":
+            return
+        if self.progresses is None:
+            return
+        record = await self.progresses.load(submission.learner_id, exercise.course_id)
+        progress = (
+            record.value
+            if record is not None
+            else LearningProgress(
+                learner_id=submission.learner_id,
+                course_id=exercise.course_id,
+            )
+        )
+        updated = progress
+        for point_id in exercise.point_ids:
+            point = updated.point(point_id)
+            state: LearningState = point.state if point is not None else "not_started"
+            if state == "not_started":
+                updated = updated.assess(
+                    point_id,
+                    at=at,
+                    reason=f"评估判定已掌握：{exercise.id}",
+                )
+            elif state == "in_progress":
+                updated = updated.verify(
+                    point_id,
+                    at=at,
+                    reason=f"评估验证已掌握：{exercise.id}",
+                )
+        if updated == progress:
+            return
+        revision = 0 if record is None else record.revision
+        await self.progresses.save(Stored(value=updated, revision=revision))
 
     async def _sync_progress(
         self,

@@ -16,8 +16,12 @@
 
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -45,8 +49,15 @@ from agent_learning_coach.core.storage import (
 AT = 1_700_000_000.0
 """固定时刻 ✓✓——**测试不读真实时钟** ✓✓。"""
 
-PAGES = ("index.html", "diagnosis.html", "plan.html", "progress.html")
-"""**四个页面** ✓✓——**与 Day 59 的四项计划一一对应** ✓✓ ✓✓。"""
+PAGES = (
+    "index.html",
+    "diagnosis.html",
+    "plan.html",
+    "progress.html",
+    "session.html",
+    "dashboard.html",
+)
+"""**六个页面** ✓✓——**与 Day 59～61 的界面工作一一对应** ✓✓ ✓✓。"""
 
 
 def _repositories() -> Repositories:
@@ -88,11 +99,38 @@ def client() -> Iterator[TestClient]:
 
 
 def test_every_page_is_served(client: TestClient) -> None:
-    """**四个页面都发得出来** ✓✓——**缺一个就少一个入口** ✗✗ ✓✓。"""
+    """**六个页面都发得出来** ✓✓——**缺一个就少一个入口** ✗✗ ✓✓。"""
     for page in PAGES:
         response = client.get(f"{UI_PREFIX}/{page}")
         assert response.status_code == 200, page
         assert response.headers["content-type"].startswith("text/html"), page
+
+
+def test_every_page_script_parses(tmp_path: Path) -> None:
+    """**页面的脚本要能解析** ✓✓——**语法错了页面就是白板** ✗✗ ✓✓。
+
+    **这是 Day 61 踩过的坑** ✓✓——**看板页的脚本少了一个括号** ✗✗，
+    **页面发得出来、测试也全绿** ✓✓，**但按钮点不动** ✗✗ ✓✓。
+
+    **没有 node 就跳过** ✓✓——**别让没装 node 的机器红** ✗✗ ✓✓。
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("没有 node，跳过脚本语法检查")
+
+    for page in PAGES:
+        html = (Path(__file__).parents[1] / "src/agent_learning_coach/ui" / page).read_text()
+        match = re.search(r'<script type="module">(.*?)</script>', html, re.DOTALL)
+        assert match is not None, page
+        script = tmp_path / f"{page}.mjs"
+        script.write_text(match.group(1))
+        result = subprocess.run(
+            [node, "--check", str(script)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, f"{page}: {result.stderr}"
 
 
 def test_the_static_assets_are_served(client: TestClient) -> None:
@@ -270,6 +308,22 @@ def test_the_flow_the_ui_walks_through_works(client: TestClient) -> None:
     assert approved.status_code == 200
     done = _wait_for_state(client, task["id"], "succeeded", "failed")
     assert done["state"] == "succeeded"
+
+    # 13. 学习看板——界面看板页：一屏看完。
+    board = client.get(
+        f"{API_PREFIX}/dashboard",
+        params={"learner_id": learner_id, "course_id": course_id, "goal_id": goal_id},
+    ).json()
+    assert board["learner_id"] == learner_id
+    # **k1 已经学会** ✓✓（**诊断同步的** ✓✓）——**范围里就剩 k2 与它的前置 k3**
+    # ✓✓（ADR-0024 ✓✓）——**所以下一步是 k3** ✓✓（**前置先学** ✓✓，ADR-0016
+    # ✓✓）✓✓。
+    assert board["next_step"]["kind"] == "unit"
+    assert board["next_step"]["title"] == "装饰器"
+    states = {point["point_id"]: point["state"] for point in board["points"]}
+    assert states["k1"] == "learned"
+    assert board["plan"]["number"] >= 1
+    assert board["changes"]
 
 
 def test_the_flow_stops_at_a_missing_goal(client: TestClient) -> None:

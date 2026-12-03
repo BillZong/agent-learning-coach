@@ -24,6 +24,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from agent_learning_coach.core.application.dashboard import DashboardView
 from agent_learning_coach.core.application.practice import PracticeOutcome
 from agent_learning_coach.core.application.registration import EvidenceInput, VerdictInput
 from agent_learning_coach.core.learning.diagnosis import (
@@ -589,6 +590,173 @@ def plan_version_to_response(version: PlanVersion) -> PlanVersionResponse:
         added=[str(item) for item in delta.added] if delta is not None else [],
         removed=[str(item) for item in delta.removed] if delta is not None else [],
         changed=[str(item) for item in delta.changed] if delta is not None else [],
+    )
+
+
+# --- 学习看板 -------------------------------------------------------------
+
+
+class DashboardNextStepResponse(BaseModel):
+    """「接下来做什么」的响应体 ✓✓。
+
+    **它只有四种** ✓✓：``unit`` / ``weakness`` / ``done`` / ``empty`` ✓✓。
+    """
+
+    kind: str = Field(description="unit / weakness / done / empty")
+    point_id: str | None = None
+    title: str = ""
+    detail: str = ""
+    estimated_minutes: int | None = None
+    day: int | None = None
+
+
+class DashboardPointResponse(BaseModel):
+    """一个知识点在看板上的响应体 ✓✓。
+
+    **``mastery`` 与 ``certainty`` 可以是空** ✓✓--**没有证据就没有估计** ✓✓，
+    **「不知道」不是 0** ✓✓（ADR-0023 ✓✓）✓✓。
+    """
+
+    point_id: str
+    title: str
+    state: str
+    mastery: float | None = None
+    certainty: float | None = None
+    evidence: list[str] = Field(default_factory=list)
+    weak: bool = False
+    urgency: float | None = None
+    blocked_by: list[str] = Field(default_factory=list)
+    blocking: list[str] = Field(default_factory=list)
+
+
+class WeaknessResponse(BaseModel):
+    """薄弱点的响应体 ✓✓。
+
+    **它自带解释** ✓✓--**「为什么说他弱」要能回答** ✓✓（ADR-0058 ✓✓）✓✓。
+    """
+
+    point_id: str
+    title: str
+    mastery: float
+    certainty: float
+    urgency: float
+    evidence: list[str] = Field(default_factory=list)
+    blocked_by: list[str] = Field(default_factory=list)
+    blocking: list[str] = Field(default_factory=list)
+    root_cause: bool = False
+    explanation: str
+
+
+class PlanChangeResponse(BaseModel):
+    """计划变更的响应体 ✓✓。"""
+
+    number: int
+    at: float
+    reason: str
+    summary: str
+    added: list[str] = Field(default_factory=list)
+    removed: list[str] = Field(default_factory=list)
+    changed: list[str] = Field(default_factory=list)
+
+
+class DashboardResponse(BaseModel):
+    """学习看板的响应体 ✓✓。
+
+    **它是一个读模型** ✓✓--**把事实拼起来的样子** ✓✓--**所以它不落库** ✓✓
+    （ADR-0026 ✓✓）✓✓。
+    """
+
+    learner_id: str
+    course_id: str
+    goal_id: str | None = None
+    next_step: DashboardNextStepResponse
+    points: list[DashboardPointResponse] = Field(default_factory=list)
+    weaknesses: list[WeaknessResponse] = Field(default_factory=list)
+    plan: PlanVersionResponse | None = None
+    changes: list[PlanChangeResponse] = Field(default_factory=list)
+
+
+def dashboard_to_response(view: DashboardView) -> DashboardResponse:
+    """学习看板 → 响应体 ✓✓。
+
+    Args:
+        view: 看板 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    titles = {item.point_id: item.title for item in view.points}
+    names = dict(view.titles)
+    for point_id, title in titles.items():
+        names.setdefault(point_id, title)
+    step = view.next_step
+    return DashboardResponse(
+        learner_id=str(view.learner_id),
+        course_id=str(view.course_id),
+        goal_id=str(view.goal_id) if view.goal_id is not None else None,
+        next_step=DashboardNextStepResponse(
+            kind=step.kind,
+            point_id=str(step.point_id) if step.point_id is not None else None,
+            title=step.title,
+            detail=step.detail,
+            estimated_minutes=step.estimated_minutes,
+            day=step.day,
+        ),
+        points=[
+            DashboardPointResponse(
+                point_id=str(item.point_id),
+                title=item.title,
+                state=item.state,
+                mastery=item.mastery,
+                certainty=item.certainty,
+                evidence=list(item.evidence),
+                weak=item.weak,
+                urgency=item.urgency,
+                blocked_by=[str(value) for value in item.blocked_by],
+                blocking=[str(value) for value in item.blocking],
+            )
+            for item in view.points
+        ],
+        weaknesses=[
+            WeaknessResponse(
+                point_id=str(item.point_id),
+                title=titles.get(item.point_id, str(item.point_id)),
+                mastery=item.mastery,
+                certainty=item.certainty,
+                urgency=item.urgency,
+                evidence=list(item.evidence),
+                blocked_by=[str(value) for value in item.blocked_by],
+                blocking=[str(value) for value in item.blocking],
+                root_cause=item.is_root_cause,
+                explanation=item.explain(names),
+            )
+            for item in view.weaknesses
+        ],
+        plan=plan_version_to_response(view.plan) if view.plan is not None else None,
+        changes=[
+            PlanChangeResponse(
+                number=change.version.number,
+                at=change.version.at,
+                reason=change.version.reason,
+                summary=change.summary(),
+                added=(
+                    [str(value) for value in change.version.delta.added]
+                    if change.version.delta is not None
+                    else []
+                ),
+                removed=(
+                    [str(value) for value in change.version.delta.removed]
+                    if change.version.delta is not None
+                    else []
+                ),
+                changed=(
+                    [str(value) for value in change.version.delta.changed]
+                    if change.version.delta is not None
+                    else []
+                ),
+            )
+            for change in view.changes
+        ],
     )
 
 
@@ -1383,6 +1551,9 @@ __all__ = [
     "CourseCreate",
     "CourseResponse",
     "DailyEffortInput",
+    "DashboardNextStepResponse",
+    "DashboardPointResponse",
+    "DashboardResponse",
     "DiagnosisCreate",
     "DiagnosisResponse",
     "DiagnosticEvidenceResponse",
@@ -1401,6 +1572,7 @@ __all__ = [
     "LearnerResponse",
     "LearningPlanResponse",
     "LearningUnitResponse",
+    "PlanChangeResponse",
     "PlanOverloadResponse",
     "PlanVersionResponse",
     "PointProgressResponse",
@@ -1416,7 +1588,9 @@ __all__ = [
     "TaskResultResponse",
     "TimeWindowInput",
     "VerdictInputModel",
+    "WeaknessResponse",
     "course_to_response",
+    "dashboard_to_response",
     "diagnosis_to_response",
     "evidence_input_to_domain",
     "exercise_to_response",

@@ -24,8 +24,12 @@ from agent_learning_coach.core.application.adaptation_task import (
     AdaptationTaskHandler,
 )
 from agent_learning_coach.core.application.assessment import AssessmentService
+from agent_learning_coach.core.application.dashboard import DashboardService
 from agent_learning_coach.core.application.grounding import GroundingPolicy
-from agent_learning_coach.core.application.mastery import ProgressMasterySource
+from agent_learning_coach.core.application.mastery import (
+    EvidenceMasterySource,
+    ProgressMasterySource,
+)
 from agent_learning_coach.core.application.memory_retrieval import MemoryRetriever
 from agent_learning_coach.core.application.practice import (
     PracticeService,
@@ -37,6 +41,7 @@ from agent_learning_coach.core.application.submission import SubmissionService
 from agent_learning_coach.core.application.tasks import TaskService
 from agent_learning_coach.core.application.teaching import DirectTeacher
 from agent_learning_coach.core.application.tutor import TutorService
+from agent_learning_coach.core.application.weakness import WeaknessService
 from agent_learning_coach.core.application.workflow import LearningWorkflow
 from agent_learning_coach.core.learning.exercise_generation import PracticeExerciseGenerator
 from agent_learning_coach.core.llm.protocol import LLMClient
@@ -144,6 +149,9 @@ class Services:
     rubrics: RubricRepository
     """**评分标准仓储** ✓✓——**学习者要看得见标准** ✓✓。"""
 
+    dashboard: DashboardService
+    """**学习看板** ✓✓--**一屏看完进度、掌握度、薄弱点与计划** ✓✓。"""
+
 
 def build_services(
     repositories: Repositories,
@@ -159,6 +167,11 @@ def build_services(
     Returns:
         服务盒子 ✓✓。
     """
+    evidence_mastery = EvidenceMasterySource(
+        evidence=repositories.evidences,
+        progresses=repositories.progresses,
+        exercises=repositories.exercises,
+    )
     adaptation = AdaptationService(
         goals=repositories.goals,
         courses=repositories.courses,
@@ -217,6 +230,17 @@ def build_services(
             courses=repositories.courses,
         ),
         rubrics=repositories.rubrics,
+        dashboard=DashboardService(
+            progresses=repositories.progresses,
+            mastery=evidence_mastery,
+            weaknesses=WeaknessService(
+                estimates=evidence_mastery,
+                courses=repositories.courses,
+            ),
+            courses=repositories.courses,
+            goals=repositories.goals,
+            plans=repositories.plans,
+        ),
     )
 
 

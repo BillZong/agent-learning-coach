@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学习看板 · AI 学习教练</title>
+    <link rel="stylesheet" href="/ui/assets/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>AI 学习教练</h1>
+        <nav>
+          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/diagnosis.html">诊断</a>
+          <a href="/ui/plan.html">学习计划</a>
+          <a href="/ui/progress.html">学习进度</a>
+          <a href="/ui/session.html">学习交互</a>
+          <a href="/ui/dashboard.html" class="current">学习看板</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div id="message"></div>
+
+      <section class="card">
+        <h2>看谁的看板</h2>
+        <div class="row">
+          <div class="field">
+            <label for="learner-id">学习者标识</label>
+            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="course-id">课程标识</label>
+            <input id="course-id" placeholder="course-…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="goal-id">目标<span class="hint">（可选，决定看不看得到计划）</span></label>
+            <select id="goal-id">
+              <option value="">不看计划</option>
+            </select>
+          </div>
+          <div class="field" style="flex: 0 0 auto; align-self: end">
+            <div class="actions">
+              <button id="load" class="primary">看看板</button>
+            </div>
+          </div>
+        </div>
+        <p class="muted small" id="goals-hint"></p>
+      </section>
+
+      <section class="card">
+        <h2>接下来<span class="hint" id="next-meta"></span></h2>
+        <div id="next-step"><p class="empty">先填学习者与课程。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>知识点<span class="hint" id="points-meta"></span></h2>
+        <p class="muted small">
+          状态是学习流程里的位置；掌握度是证据支持的程度；确信度是证据够不够。
+        </p>
+        <div id="points"><p class="empty">还没有记录过学习进度。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>薄弱点<span class="hint" id="weakness-meta"></span></h2>
+        <div id="weaknesses"><p class="empty">还没有薄弱点。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>当前计划<span class="hint" id="plan-meta"></span></h2>
+        <div id="plan"><p class="empty">没有选目标，或者还没有计划。</p></div>
+      </section>
+
+      <section class="card">
+        <h2>计划改过什么</h2>
+        <div id="changes"><p class="empty">还没有计划变更。</p></div>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        api,
+        clear,
+        currentGoal,
+        currentLearner,
+        el,
+        formatTime,
+        setCurrentGoal,
+        showError,
+        showNotice,
+        STATE_LABELS,
+      } from "/ui/assets/app.js";
+
+      const message = document.getElementById("message");
+      const nextStep = document.getElementById("next-step");
+      const nextMeta = document.getElementById("next-meta");
+      const pointsBox = document.getElementById("points");
+      const pointsMeta = document.getElementById("points-meta");
+      const weaknessBox = document.getElementById("weaknesses");
+      const weaknessMeta = document.getElementById("weakness-meta");
+      const planBox = document.getElementById("plan");
+      const planMeta = document.getElementById("plan-meta");
+      const changesBox = document.getElementById("changes");
+      const learnerInput = document.getElementById("learner-id");
+      const courseInput = document.getElementById("course-id");
+      const goalSelect = document.getElementById("goal-id");
+      const goalsHint = document.getElementById("goals-hint");
+
+      learnerInput.value = currentLearner();
+
+      /**把 0 到 1 的数写成百分比；没有就是「还没有证据」。 */
+      function percent(value) {
+        if (value === null || value === undefined) {
+          return "—";
+        }
+        return `${Math.round(value * 100)}%`;
+      }
+
+      /**掌握度那一栏：没有估计要说「还没有证据」，不能写 0。 */
+      function masteryText(point) {
+        if (point.mastery === null || point.mastery === undefined) {
+          return "还没有练习证据";
+        }
+        return `${percent(point.mastery)}（确信 ${percent(point.certainty)}）`;
+      }
+
+      function renderNext(step) {
+        clear(nextStep);
+        nextMeta.textContent = "";
+        const kind = step.kind;
+        if (kind === "unit") {
+          nextStep.append(el("div", { class: "item-title" }, [el("strong", { text: step.title })]));
+          nextStep.append(el("p", { text: step.detail }));
+          const facts = [];
+          if (step.estimated_minutes) {
+            facts.push(`预计 ${step.estimated_minutes} 分钟`);
+          }
+          if (step.day !== null && step.day !== undefined) {
+            facts.push(`第 ${step.day + 1} 天`);
+          }
+          if (facts.length) {
+            nextStep.append(el("p", { class: "muted small", text: facts.join(" · ") }));
+          }
+          nextStep.append(el("p", { class: "muted small", text: "按计划走——第一个还没学会的单元。" }));
+          return;
+        }
+        if (kind === "weakness") {
+          nextStep.append(el("div", { class: "item-title" }, [el("strong", { text: step.title })]));
+          nextStep.append(el("p", { text: step.detail }));
+          nextStep.append(el("p", { class: "muted small", text: "还没有计划——先补最急的薄弱点。" }));
+          return;
+        }
+        if (kind === "done") {
+          nextStep.append(el("p", { text: step.detail }));
+          return;
+        }
+        nextStep.append(el("p", { text: step.detail }));
+        nextStep.append(el("p", { class: "muted small", text: "没有计划，也没有证据——先做一次诊断。" }));
+      }
+
+      function renderPoints(points) {
+        clear(pointsBox);
+        pointsMeta.textContent = "";
+        if (!points.length) {
+          pointsBox.append(el("p", { class: "empty", text: "还没有记录过学习进度。" }));
+          return;
+        }
+        const learned = points.filter((item) => item.state === "learned").length;
+        pointsMeta.textContent = `${learned} / ${points.length} 个已学会`;
+        const table = el("table", {}, [
+          el("thead", {}, [
+            el("tr", {}, [
+              el("th", { text: "知识点" }),
+              el("th", { text: "状态" }),
+              el("th", { text: "掌握度" }),
+              el("th", { text: "依据" }),
+            ]),
+          ]),
+        ]);
+        const body = el("tbody");
+        for (const point of points) {
+          const tags = [];
+          tags.push(
+            el("span", {
+              class: point.state === "learned" ? "tag on" : "tag",
+              text: STATE_LABELS[point.state] || point.state,
+            }),
+          );
+          if (point.weak) {
+            tags.push(el("span", { class: "tag warn", text: "薄弱" }));
+          }
+          body.append(
+            el("tr", {}, [
+              el(
+                "td",
+                {},
+                [
+                  el("span", { class: "item-title" }, [el("strong", { text: point.title })]),
+                  el("span", { class: "muted small", text: point.point_id }),
+                ],
+              ),
+              el("td", {}, tags),
+              el("td", { text: masteryText(point) }),
+              el("td", { class: "muted small", text: point.evidence.length ? point.evidence.join("、") : "—" }),
+            ]),
+          );
+        }
+        table.append(body);
+        pointsBox.append(table);
+      }
+
+      function renderWeaknesses(weaknesses) {
+        clear(weaknessBox);
+        weaknessMeta.textContent = "";
+        if (!weaknesses.length) {
+          weaknessBox.append(el("p", { class: "empty", text: "还没有薄弱点。" }));
+          return;
+        }
+        weaknessMeta.textContent = `${weaknesses.length} 个`;
+        const list = el("ul", { class: "plain" });
+        for (const weakness of weaknesses) {
+          const item = el("li");
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: weakness.title }),
+              el("span", {
+                class: weakness.root_cause ? "tag warn" : "tag",
+                text: weakness.root_cause ? "缺口" : "症状",
+              }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: weakness.explanation }));
+          list.append(item);
+        }
+        weaknessBox.append(list);
+      }
+
+      function renderPlan(plan) {
+        clear(planBox);
+        planMeta.textContent = "";
+        if (!plan) {
+          planBox.append(el("p", { class: "empty", text: "没有选目标，或者还没有计划。" }));
+          return;
+        }
+        planMeta.textContent = `第 ${plan.number} 版 · ${formatTime(plan.at)}`;
+        planBox.append(el("p", { class: "muted small", text: `为什么这么排：${plan.reason}` }));
+        const list = el("ul", { class: "plain" });
+        for (const unit of plan.plan.units) {
+          const item = el("li");
+          const days = unit.day === null || unit.day === undefined ? "未排期" : `第 ${unit.day + 1} 天`;
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: unit.title }),
+              el("span", { class: "muted small", text: `${days} · ${unit.estimated_minutes} 分钟` }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: unit.reason }));
+          list.append(item);
+        }
+        planBox.append(list);
+      }
+
+      function renderChanges(changes) {
+        clear(changesBox);
+        if (!changes.length) {
+          changesBox.append(el("p", { class: "empty", text: "还没有计划变更。" }));
+          return;
+        }
+        const list = el("ul", { class: "plain" });
+        for (const change of changes) {
+          const item = el("li");
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: `第 ${change.number} 版` }),
+              el("span", { class: "muted small", text: formatTime(change.at) }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: change.summary }));
+          list.append(item);
+        }
+        changesBox.append(list);
+      }
+
+      async function loadGoals(learnerId) {
+        clear(goalSelect);
+        goalSelect.append(el("option", { value: "", text: "不看计划" }));
+        goalsHint.textContent = "";
+        if (!learnerId) {
+          return;
+        }
+        try {
+          const goals = await api(`/learners/${encodeURIComponent(learnerId)}/goals`);
+          for (const goal of goals) {
+            goalSelect.append(
+              el("option", {
+                value: goal.id,
+                text: goal.statement || goal.id,
+              }),
+            );
+          }
+          const remembered = currentGoal();
+          if (remembered && goals.some((goal) => goal.id === remembered)) {
+            goalSelect.value = remembered;
+          }
+          goalsHint.textContent = goals.length
+            ? `这个学习者有 ${goals.length} 个目标。`
+            : "这个学习者还没有目标。";
+        } catch (error) {
+          goalsHint.textContent = "";
+          showError(message, error);
+        }
+      }
+
+      async function load() {
+        const learnerId = learnerInput.value.trim();
+        const courseId = courseInput.value.trim();
+        if (!learnerId || !courseId) {
+          showError(message, { message: "学习者与课程都要填。" });
+          return;
+        }
+        const goalId = goalSelect.value.trim();
+        try {
+          const params = new URLSearchParams({ learner_id: learnerId, course_id: courseId });
+          if (goalId) {
+            params.set("goal_id", goalId);
+            setCurrentGoal(goalId);
+          }
+          const board = await api(`/dashboard?${params.toString()}`);
+          renderNext(board.next_step);
+          renderPoints(board.points);
+          renderWeaknesses(board.weaknesses);
+          renderPlan(board.plan);
+          renderChanges(board.changes);
+          clear(message);
+          showNotice(message, "看板是刚算出来的——它不存起来，每次都按最新的事实重算。", "");
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("load").addEventListener("click", load);
+      learnerInput.addEventListener("change", () => {
+        loadGoals(learnerInput.value.trim());
+      });
+      loadGoals(learnerInput.value.trim());
+    </script>
+  </body>
+</html>

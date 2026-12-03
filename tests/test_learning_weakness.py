@@ -332,6 +332,28 @@ def test_the_explanation_says_why() -> None:
     assert "先补前置" in closure
 
 
+def test_the_explanation_uses_titles_when_it_has_them() -> None:
+    """**有名字就用名字** ✓✓--**「k-closure」没人看得懂** ✓✓。
+
+    **没有名字就说标识** ✗✗--**别编一个** ✗✗ ✓✓。
+    """
+    weakness = Weakness(
+        point_id=KnowledgePointId("k-closure"),
+        mastery=0.2,
+        certainty=0.8,
+        urgency=0.64,
+        blocked_by=(KnowledgePointId("k-scope"),),
+        blocking=(KnowledgePointId("k-decorator"),),
+    )
+
+    named = weakness.explain({KnowledgePointId("k-scope"): "作用域"})
+    unnamed = weakness.explain()
+
+    assert "作用域" in named
+    assert "k-scope" not in named
+    assert "k-scope" in unnamed
+
+
 def test_the_weakness_validates_its_numbers() -> None:
     """**数值越界要报错** ✓✓。"""
     with pytest.raises(DomainError):

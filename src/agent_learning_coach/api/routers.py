@@ -35,6 +35,7 @@ from agent_learning_coach.api.schemas import (
     CapabilityRequirementInput,
     CourseCreate,
     CourseResponse,
+    DashboardResponse,
     DiagnosisCreate,
     DiagnosisResponse,
     DiagnosticExerciseCreate,
@@ -61,6 +62,7 @@ from agent_learning_coach.api.schemas import (
     TaskCreate,
     TaskResponse,
     course_to_response,
+    dashboard_to_response,
     diagnosis_to_response,
     evidence_input_to_domain,
     exercise_to_response,
@@ -141,6 +143,13 @@ submission_router = APIRouter(prefix="/submissions", tags=["作答"])
 
 rubric_router = APIRouter(prefix="/rubrics", tags=["评分标准"])
 """**评分标准的路由** ✓✓--**学习者要看得见标准** ✓✓ ✓✓。"""
+
+dashboard_router = APIRouter(prefix="/dashboard", tags=["学习看板"])
+"""**学习看板的路由** ✓✓--**一屏看完** ✓✓。
+
+**它有统一前缀** ✓✓--**看板本身就是一个资源** ✓✓（**不是一个动作** ✗✗）✓✓。
+"""
+
 
 progress_router = APIRouter(prefix="/progress", tags=["学习进度"])
 """**学习进度的路由** ✓✓。
@@ -742,6 +751,48 @@ async def read_progress(
         CourseId(course_id),
     )
     return progress_to_response(progress)
+
+
+@dashboard_router.get(
+    "",
+    response_model=DashboardResponse,
+    summary="学习看板",
+)
+async def read_dashboard(
+    request: Request,
+    learner_id: Annotated[str, Query(description="学习者标识")],
+    course_id: Annotated[str, Query(description="课程标识")],
+    goal_id: Annotated[
+        str | None,
+        Query(description="目标标识；不给就只看课程级的部分"),
+    ] = None,
+) -> DashboardResponse:
+    """**一屏看板** ✓✓--**进度、掌握度、薄弱点、计划与计划变更** ✓✓。
+
+    **目标可以不给** ✓✓--**不给就只看课程级的部分** ✓✓（进度、掌握度、薄弱点
+    ✓✓），**计划段就没有** ✓✓--**看板不替学习者选目标** ✗✗ ✓✓。
+
+    **为什么是一个端点而不是五个** ✓✓--**看板要的是「一致的一屏」** ✓✓：
+    **分五次请求，五段数据来自五个时刻** ✗✗--**那是撕开的视图** ✗✗ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+        goal_id: 目标标识 ✓✓；不给时为空 ✓✓。
+
+    Returns:
+        看板 ✓✓。
+
+    Raises:
+        NotFoundError: 给了目标但它不存在 ✓✓。
+    """
+    view = await _services(request).dashboard.view(
+        learner_id=LearnerId(learner_id),
+        course_id=CourseId(course_id),
+        goal_id=GoalId(goal_id) if goal_id else None,
+    )
+    return dashboard_to_response(view)
 
 
 # --- 学习会话、练习与作答 -------------------------------------------------

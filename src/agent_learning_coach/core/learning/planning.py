@@ -27,7 +27,7 @@ Topic 17～22 建好了「学什么」（目标、知识点、诊断判定），
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -662,6 +662,36 @@ def _verdicts_by_point(
     return {verdict.point_id: verdict for verdict in diagnosis.verdicts}
 
 
+def next_unit(
+    plan: LearningPlan,
+    *,
+    learned: Container[KnowledgePointId],
+) -> LearningUnit | None:
+    """计划里**下一个该学的单元** ✓✓--**跳过已经学会的** ✓✓。
+
+    **为什么要有它** ✓✓--**计划是快照** ✓✓，**进度会往前走** ✓✓：
+    **刚生成的计划不含已学会的点** ✓✓（ADR-0024 ✓✓），**但学会之后计划不会
+    自己变** ✗✗--**所以「下一个该学哪个」要现算** ✓✓ ✓✓。
+
+    **它按计划里的顺序取第一个没学会的** ✓✓--**顺序是依赖顺序** ✓✓
+    （ADR-0016 ✓✓），**不是按掌握度** ✗✗--**掌握度高低不改变依赖关系** ✗✗ ✓✓。
+
+    **「学会了」只看状态** ✓✓--**不看掌握度估计** ✗✗：**状态是事实** ✓✓，
+    **掌握度是解读** ✓✓（ADR-0026 ✓✓）✓✓。
+
+    Args:
+        plan: 学习计划 ✓✓。
+        learned: 已学会的知识点 ✓✓。
+
+    Returns:
+        下一个该学的单元 ✓✓；**计划里的都学会了时为 ``None``** ✓✓ ✓✓。
+    """
+    for unit in plan.units:
+        if unit.point_id not in learned:
+            return unit
+    return None
+
+
 __all__ = [
     "DEFAULT_UNIT_MINUTES",
     "DailyLoad",
@@ -672,4 +702,5 @@ __all__ = [
     "UniformEffort",
     "generate_plan",
     "goal_scope",
+    "next_unit",
 ]

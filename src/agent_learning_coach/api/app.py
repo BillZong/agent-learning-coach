@@ -28,6 +28,7 @@ from agent_learning_coach.api.dependencies import Repositories, Services, build_
 from agent_learning_coach.api.errors import install_error_handlers
 from agent_learning_coach.api.routers import (
     course_router,
+    dashboard_router,
     diagnosis_router,
     exercise_router,
     goal_router,
@@ -177,6 +178,7 @@ def create_app_with(
     app.include_router(diagnosis_router, prefix=API_PREFIX)
     app.include_router(plan_router, prefix=API_PREFIX)
     app.include_router(progress_router, prefix=API_PREFIX)
+    app.include_router(dashboard_router, prefix=API_PREFIX)
     app.include_router(task_router, prefix=API_PREFIX)
     app.include_router(session_router, prefix=API_PREFIX)
     app.include_router(exercise_router, prefix=API_PREFIX)
