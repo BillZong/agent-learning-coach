@@ -807,3 +807,4 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 | `ADR/` | 架构决策记录 |
 | `docs/learning/` | 学习笔记与主题索引 |
 | `docs/engineering/` | Agent 与 Learning Evaluation 等工程设计文档 |
+| `backlog-priority.md` | **欠账优先级** ✓✓--**散在三处的欠账排成一条线** ✓✓ |
