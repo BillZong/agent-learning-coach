@@ -1,7 +1,7 @@
 # 安全评审报告（Security Review Report）
 
 > 日期：2026-12-03 ｜ 阶段：Phase 5 · Productization · Week 12 ｜ 范围：Day 65 的
-> 安全检查 ｜ 威胁模型：[`docs/architecture/threat-model.md`](../architecture/threat-model.md)
+> 安全检查 ｜ 威胁模型：[`docs/engineering/threat-model.md`](../engineering/threat-model.md)
 > ｜ 测试：`tests/test_security_review.py`（10 个用例 ✓✓）
 
 **这份报告回答三个问题** ✓✓：
@@ -19,7 +19,7 @@
 
 | 计划项 | 对应 OWASP | 结论 |
 | ------ | ---------- | ------ |
-| **Threat Model** ✓✓ | 全局 ✓✓ | **写了一份** ✓✓--**资产、信任边界、十条状态** ✓✓（`threat-model.md` ✓✓）✓✓ |
+| **Threat Model** ✓✓ | 全局 ✓✓ | **复核并更新了既有的那份** ✓✓（**Day 7 建的** ✓✓--**T1–T17 逐条** ✓✓）--**补了两条系统级的** ✓✓（**T16 没有认证** ✗✗、**T17 轨迹带完整对话** ✗✗）✓✓ |
 | **Prompt Injection** ✓✓ | ASI01 ✓✓ | **授权不由模型决定** ✓✓--**被拒的工具不会因为模型坚持而执行** ✓✓（有测试 ✓✓）✓✓；**但模型分不清指令与内容** ✗✗--**这是模型层的固有弱点** ✗✗ ✓✓ |
 | **Tool Permission** ✓✓ | ASI02/03 ✓✓ | **有闸** ✓✓--**作用域是运行时的约束** ✓✓、**不进模型的输入** ✓✓、**检查点在调度器一处** ✓✓ ✓✓ |
 | **用户数据隔离** ✓✓ | ASI03 ✓✓ | **存储层按学习者分键** ✓✓--**A 的进度 B 读不到** ✓✓；**API 层没有认证** ✗✗--**谁都能查别人的数据** ✗✗ ✗✗ |

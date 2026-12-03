@@ -1,0 +1,128 @@
+# API 文档
+
+> 日期：2026-12-03 ｜ Phase 5 · Productization ｜ 对应 ADR-0060（薄翻译层 ✓✓）
+
+**这份文档讲三件事** ✓✓：**有哪些端点** ✓✓、**请求长什么样** ✓✓、
+**错误长什么样** ✓✓。
+
+**机器可读的版本在 `/openapi.json`** ✓✓--**那是唯一准确的契约** ✓✓
+（**FastAPI 从类型注解生成** ✓✓）✓✓。**这份文档讲的是「为什么这样设计」** ✓✓ ✓✓。
+
+---
+
+## 1. 约定
+
+| 项 | 约定 |
+| -- | ---- |
+| **前缀** ✓✓ | **`/api/v1`** ✓✓--**带版本号** ✓✓--**接口一发布就改不动** ✗✗ ✓✓ |
+| **界面** ✓✓ | **`/ui`** ✓✓--**与接口分开** ✓✓--**同源** ✓✓--**所以不需要 CORS** ✓✓ ✓✓ |
+| **编码** ✓✓ | **JSON** ✓✓（**请求与响应都是** ✓✓）✓✓ |
+| **校验** ✓✓ | **Pydantic** ✓✓--**校验在 API 层** ✓✓，**业务规则在领域层** ✓✓ ✓✓ |
+| **错误** ✓✓ | **统一响应体** ✓✓--**五种错误一个形状** ✓✓ ✓✓ |
+
+**认证** ✗✗--**没有** ✗✗--**学习者标识是请求参数** ✗✗（**安全评审 S-1** ✓✓）✓✓。
+
+---
+
+## 2. 资源
+
+| 资源 | 路径 | 端点 |
+| ---- | ---- | ---- |
+| **学习者** ✓✓ | `/learners` ✓✓ | `POST` 登记 ✓✓、`GET /{id}` 读 ✓✓、`GET /{id}/goals` 列目标 ✓✓ |
+| **课程** ✓✓ | `/courses` ✓✓ | `POST` 登记 ✓✓、`GET /{id}` 读 ✓✓ |
+| **目标** ✓✓ | `/goals` ✓✓ | `POST` 登记 ✓✓、`GET /{id}` 读 ✓✓、`POST /{id}/requirements` 绑要求 ✓✓、`POST /{id}/transitions` 迁移 ✓✓ |
+| **诊断** ✓✓ | `/goals/{id}/diagnoses` ✓✓、`/diagnoses/{id}` ✓✓ | `POST` 记诊断 ✓✓、`GET` 读 ✓✓、`GET /goals/{id}/diagnoses` 列 ✓✓ |
+| **计划** ✓✓ | `/goals/{id}/plan` ✓✓ | `POST` 生成或修订 ✓✓、`GET` 读当前版本 ✓✓、`GET /goals/{id}/plan/versions` 读历史 ✓✓ |
+| **进度** ✓✓ | `/progress` ✓✓ | `GET ?learner_id=&course_id=` ✓✓--**身份是一对** ✓✓ ✓✓ |
+| **练习** ✓✓ | `/exercises` ✓✓ | `POST` 登记 ✓✓、`GET ?point_id=` 列 ✓✓ |
+| **诊断题** ✓✓ | `/goals/{id}/exercises` ✓✓ | `POST` 登记 ✓✓、`GET` 列 ✓✓--**与练习是两回事** ✓✓ ✓✓ |
+| **作答** ✓✓ | `/submissions` ✓✓ | `POST` 提交 ✓✓--**当场返回反馈** ✓✓ ✓✓ |
+| **评分标准** ✓✓ | `/rubrics` ✓✓ | `GET ?exercise_id=` ✓✓--**学习者要看得见标准** ✓✓ ✓✓ |
+| **会话** ✓✓ | `/sessions` ✓✓ | `POST` 开 ✓✓、`GET /{id}` 读 ✓✓、`GET ?learner_id=&course_id=` 列 ✓✓、`POST /{id}/messages` 问一句 ✓✓ |
+| **看板** ✓✓ | `/dashboard` ✓✓ | `GET ?learner_id=&course_id=&goal_id=` ✓✓--**一屏拿齐** ✓✓ ✓✓ |
+| **异步任务** ✓✓ | `/tasks` ✓✓ | `POST` 提交 ✓✓、`GET /{id}` 查 ✓✓、`POST /{id}/cancel` 取消 ✓✓、`POST /{id}/confirmation` 回答确认 ✓✓、`GET /{id}/events` 事件（SSE ✓✓）✓✓ |
+
+**幂等** ✓✓--**`POST /tasks` 接受 `Idempotency-Key` 请求头** ✓✓--**同一个键重发不会
+产生第二个任务** ✓✓ ✓✓（ADR-0067 ✓✓）✓✓。
+
+---
+
+## 3. 一个例子
+
+**记一次作答并当场拿反馈** ✓✓：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/submissions \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+        "learner_id": "learner-1",
+        "exercise_id": "ex-1",
+        "kind": "choices",
+        "choices": ["b"],
+        "at": 1700000000.0
+      }'
+```
+
+```json
+{
+  "verdict": "correct",
+  "score": 1.0,
+  "attempt": 1,
+  "feedback": "选对了。"
+}
+```
+
+**响应里没有正确选项** ✓✓--**答案不外泄** ✓✓（ADR-0063 ✓✓）✓✓。
+
+---
+
+## 4. 错误
+
+**五种错误一个形状** ✓✓：
+
+```json
+{
+  "error": {
+    "code": "not_found",
+    "message": "目标 goal-nobody 不存在",
+    "detail": "..."
+  }
+}
+```
+
+| code | HTTP | 什么时候 |
+| ---- | ---- | -------- |
+| `domain_error` ✓✓ | 422 ✓✓ | **领域层拒绝** ✓✓--**规则不满足** ✓✓ |
+| `not_found` ✓✓ | 404 ✓✓ | **引用的记录不存在** ✓✓ |
+| `conflict` ✓✓ | 409 ✓✓ | **版本冲突** ✓✓--**乐观锁** ✓✓ |
+| `workflow_error` ✓✓ | 409 ✓✓ | **用例执行失败** ✓✓ |
+| `internal_error` ✓✓ | 500 ✓✓ | **没预料到的** ✓✓ |
+
+**「原始错误是事实依据」** ✓✓（ADR-0022 ✓✓）--**`message` 是给人看的摘要** ✓✓，
+**`detail` 是给排查看的原文** ✓✓ ✓✓。
+
+---
+
+## 5. 流式
+
+**任务的进度走 SSE** ✓✓：
+
+```bash
+curl -N http://127.0.0.1:8000/api/v1/tasks/task-1/events
+```
+
+**流挂到「没有外部输入就不会再变」为止** ✓✓--**终态** ✓✓、**`waiting_confirmation`**
+✓✓--**它会挂几个小时等人点头** ✗✗，**所以不该一直挂着** ✗✗ ✓✓。
+
+**确认入口** ✓✓--**`POST /tasks/{id}/confirmation`** ✓✓--**这是学习者控制计划的
+唯一入口** ✓✓（ADR-0059 ✓✓）✓✓。
+
+---
+
+## 相关文档
+
+- **架构**：[`../architecture/architecture.md`](../architecture/architecture.md) §3.1 ✓✓
+- **ADR-0060**：[`../architecture/decisions/0060-api-design.md`](../architecture/decisions/0060-api-design.md) ✓✓
+- **ADR-0061**：[`../architecture/decisions/0061-async-task-api.md`](../architecture/decisions/0061-async-task-api.md) ✓✓
+- **威胁模型**：[`../engineering/threat-model.md`](./threat-model.md) ✓✓
+- **Demo 指南**：[`../product/demo-guide.md`](../product/demo-guide.md) ✓✓

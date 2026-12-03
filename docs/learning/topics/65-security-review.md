@@ -12,8 +12,9 @@
 
 ## 二、威胁模型
 
-**`docs/architecture/threat-model.md`** ✓✓--**资产** ✓✓、**信任边界** ✓✓、
-**对着 OWASP 十条的逐条状态** ✓✓、**敏感信息在哪** ✓✓、**这一层不管什么** ✓✓。
+**`docs/engineering/threat-model.md`** ✓✓--**Day 7 就有了** ✓✓--**今天复核并更新** ✓✓：
+**补了 T16（API 没有认证）、T17（轨迹带完整对话）两条** ✓✓，**把 T10 从「未缓解」
+改成「部分缓解」** ✓✓（**人工确认机制已经有了** ✓✓）✓✓。
 
 **逐条状态只写三种** ✓✓--**「有闸」** ✓✓、**「部分」** ✓✓、**「不适用」** ✗✗
 --**不写「已覆盖」** ✗✗--**「部分」的意思是「有闸但闸不完整」** ✗✗ ✓✓。
@@ -71,7 +72,7 @@ id 就能读别人的数据** ✗✗ ✓✓。**严重性：高** ✗✗ ✓✓�
 
 ## 八、产出
 
-- `docs/architecture/threat-model.md`--**威胁模型** ✓✓
+- `docs/engineering/threat-model.md`--**威胁模型** ✓✓
 - `docs/product/security-review.md`--**安全评审报告** ✓✓
 - `tests/test_security_review.py`--**10 个检查用例** ✓✓
 - ADR-0068 ✓✓
@@ -79,7 +80,7 @@ id 就能读别人的数据** ✗✗ ✓✓。**严重性：高** ✗✗ ✓✓�
 ## 关联
 
 - ADR Notes: [0068](../../architecture/decisions/0068-security-review.md)
-- Article Notes: [threat-model.md](../../architecture/threat-model.md)
+- Article Notes: [threat-model.md](../../engineering/threat-model.md)
 - Unresolved Questions:
  - API 认证(台账 P5-5 / S-1 v)
  - 轨迹的访问控制(S-2 v)

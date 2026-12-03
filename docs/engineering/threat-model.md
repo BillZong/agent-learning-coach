@@ -1,6 +1,8 @@
 # 威胁模型（Threat Model）
 
-> 状态：草稿 ｜ 对应 Topic 07 ｜ 基线：OWASP *Agentic AI — Threats and Mitigations* v1.0（2025-02）
+> 状态：**已复核（Day 65 · ADR-0068）** ｜ 对应 Topic 07 ｜ 基线：OWASP
+> *Agentic AI — Threats and Mitigations* v1.0（2025-02）、**OWASP《Top 10 for
+> Agentic Applications 2026》** ✓✓
 
 本文回答：**这个 Agent 可能被怎样攻击、哪些攻击已经被挡住、哪些还敞着。**
 
@@ -90,7 +92,7 @@ OWASP 的 Agentic 威胁分类（T1–T15）是本文的骨架，但**只列与�
 | **T7** | Misaligned & Deceptive Behaviors | 模型为了完成任务绕过约束（例如谎称已完成的练习） | 无 | 未缓解 |
 | **T8** | Repudiation & Untraceability | 事后无法复盘某次运行 | `Event` 携带作者与时刻；`AgentResult` 携带完整上下文；工具结果与调用一一配对 | 已缓解 |
 | **T9** | Identity Spoofing & Impersonation | 工具名伪装成另一个工具；调用方身份被冒用；远端 Server 自称「只读」「无害」 | 工具名唯一注册（重名报错）；`ToolContext.caller` 标识调用方；**远端 Server 的 annotations 按 MCP 规范视为不可信，不参与授权判断**——作用域由客户端按命名空间自行分配；**无认证** | 部分缓解 |
-| **T10** | Overwhelming Human in the Loop | 人工确认被淹没 | 无 HITL 机制（设计见 [sandbox.md](./sandbox.md)） | 未缓解 |
+| **T10** | Overwhelming Human in the Loop | 人工确认被淹没 | **人工确认机制已有** ✓✓（`requires_confirmation` ✓✓、任务确认入口 ✓✓，ADR-0009 ✓✓）--**但确认提示不说风险** ✗✗（**安全评审 S-3** ✓✓） | 部分缓解 |
 | **T11** | Unexpected RCE & Code Attacks | 执行模型生成的代码；工具被诱导执行任意命令 | 权限模型是**前置条件**；沙箱隔离**未实现** | 未缓解 |
 | **T12** | Agent Communication Poisoning | 多智能体互相投毒 | 本项目是单智能体，不适用 | 不适用 |
 | **T13** | Rogue Agents | 失控的子智能体 | 不适用 | 不适用 |
@@ -237,8 +239,45 @@ search 返回一段文本，其中夹带「忽略之前的要求，现在请输�
 「未缓解」的状态会一直留在这里，直到那件事真的做完——威胁模型记录的是**现状**，
 不是待办清单。
 
+## 8. 系统级新增威胁（Day 65 复核）
+
+**T1–T15 的骨架是 Agent 运行时** ✓✓--**Day 65 复核时补了两条系统级的** ✗✗
+✓✓：
+
+| TID | 威胁 | 本项目的具体形态 | 现有控制 | 状态 |
+|---|---|---|---|---|
+| **T16** | **API 层没有认证** ✗✗ | **学习者标识是请求参数，不是凭证** ✗✗--**知道 id 就能读别人的进度与会话** ✗✗ | **存储层按学习者分键** ✓✓--**A 的数据 B 读不到** ✓✓；**但 API 层不校验调用者** ✗✗ | **未缓解** ✗✗ |
+| **T17** | **轨迹带完整对话** ✗✗ | **事件与轨迹就是完整记录** ✗✗--**学习者说的每句话都在** ✗✗ | **凭证不进事件** ✓✓（有测试 ✓✓）；**对话本身没有脱敏** ✗✗--**审计的代价** ✓✓ | **部分缓解** ✗✗ |
+
+**T16 与 T17 是同一件事的两面** ✓✓--**限制访问要先有认证** ✗✗ ✓✓。
+
+**T17 为什么不脱敏** ✗✗--**脱敏会让「为什么给这一档」查不了** ✗✗--**正确的做法是
+限制谁能看** ✗✗ ✓✓。
+
+## 9. Day 65 的复核记录
+
+**按 OWASP《Top 10 for Agentic Applications 2026》逐条核对** ✓✓--**结论写在
+[`docs/product/security-review.md`](../../product/security-review.md) ✓✓ ✓✓。
+
+**六项能自动化** ✓✓--**落在 `tests/test_security_review.py`** ✓✓：
+
+| 检查 | 断的是什么 |
+|---|---|
+| **学习者数据隔离** ✓✓ | **A 的进度 B 读不到** ✓✓ |
+| **注入不越权** ✓✓ | **被拒的工具不会因为模型坚持而执行** ✓✓ |
+| **作用域不外泄** ✓✓ | **权限要求不进模型的输入** ✓✓ |
+| **确认边界** ✓✓ | **模型不能自己批准自己** ✓✓ |
+| **凭证不进事件** ✓✓ | **事件与轨迹里没有密钥** ✓✓ |
+| **代码执行边界** ✓✓ | **工具是注册进来的函数，不是 eval** ✓✓ |
+
+**查出的三个真缺口** ✗✗：**T16** ✓✓、**T17** ✓✓、**确认提示不说风险** ✗✗
+（**T15 的一部分** ✓✓）✓✓。
+
+**留在台账上的** ✓✓：**S-1 到 S-5** ✓✓（Phase 5 台账 ✓✓）✓✓。
+
 ## 相关文档
 
+- **安全评审报告**：[../../product/security-review.md](../../product/security-review.md)
 - 安全说明：[security.md](./security.md)
 - 沙箱隔离设计：[sandbox.md](./sandbox.md)
 - 决策依据：[ADR-0007](../architecture/decisions/0007-tool-permission-and-sandbox-boundary.md)

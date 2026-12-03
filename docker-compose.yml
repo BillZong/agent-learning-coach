@@ -1,0 +1,60 @@
+# 本地一键起：API + PostgreSQL ✓✓
+#
+# **两个服务，各司其职** ✓✓：
+# - ``api`` ✓✓--**应用本身** ✓✓（**默认用内存仓储** ✓✓--**不需要数据库也能跑**
+#   ✓✓）；
+# - ``db`` ✓✓--**PostgreSQL 18 + pgvector** ✓✓--**给迁移与仓储测试用** ✓✓。
+#
+# **为什么数据库是可选的** ✓✓--**SQL 适配器还没交付** ✗✗（ADR-0019 ✓✓）--**应用
+# 现在跑在内存仓储上** ✓✓--**所以 ``docker compose up api`` 就够演示** ✓✓ ✓✓。
+#
+# **起法** ✓✓：
+# ```bash
+# docker compose up api                 # 只起 API（内存仓储）✓✓
+# docker compose up -d db               # 只起数据库（给测试用）✓✓
+# AGLC_TEST_DSN="host=localhost port=5433 user=aglc dbname=rag password=aglc" \
+#   uv run --frozen --group dev pytest tests/test_learning_payloads_postgres.py
+# ```
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-learning-coach:dev
+    ports:
+      - "8000:8000"
+    environment:
+      # **不传密钥也起得来** ✓✓--**默认走 mock 模型** ✓✓--**演示不该要凭证**
+      # ✗✗ ✓✓。
+      AGLC_LLM_MODE: "mock"
+    restart: unless-stopped
+
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: aglc
+      POSTGRES_PASSWORD: aglc
+      # **库名跟测试的硬编码一致** ✓✓--``tests/test_pgvector_store.py`` 里写的是
+      # ``dbname=rag`` ✓✓--**这里跟它一致,免得测试连不上** ✗✗ ✓✓。
+      POSTGRES_DB: rag
+    ports:
+      # **对外用 5433** ✓✓--**5432 常被本机的 PostgreSQL 占了** ✗✗ ✓✓。
+      - "5433:5432"
+    volumes:
+      # **PostgreSQL 18+ 要挂在 ``/var/lib/postgresql``** ✓✓--**挂在
+      # ``/var/lib/postgresql/data`` 会被镜像拒绝启动** ✗✗（**18 版改了数据目录的
+      # 组织方式** ✓✓--**这是为了让 ``pg_upgrade --link`` 能用** ✓✓）✓✓。
+      - aglc_pgdata:/var/lib/postgresql
+      # **迁移在首次启动时自动执行** ✓✓--**不用手动跑 psql** ✓✓ ✓✓。
+      # **扩展在 ``migrations/0000_extensions.sql`` 里** ✓✓--**它排最前** ✓✓ ✓✓。
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aglc -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  aglc_pgdata:

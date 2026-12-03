@@ -20,16 +20,14 @@ Week 12 的倒数第二天是「Security Review」 ✓✓。**十项计划** ✓
 
 ## 决定
 
-### 1. 写一份威胁模型
+### 1. 复核并更新既有的威胁模型
 
-**`docs/architecture/threat-model.md`** ✓✓--**资产** ✓✓、**信任边界** ✓✓、
-**对着 OWASP 十条的逐条状态** ✓✓、**敏感信息在哪** ✓✓、**这一层不管什么** ✓✓。
+**`docs/engineering/threat-model.md`** ✓✓--**Day 7 就有了** ✓✓（**T1–T15** ✓✓）--
+**今天复核并更新** ✓✓：**补了 T16、T17 两条系统级的** ✓✓、**把 T10 的状态从「未缓解」
+改成「部分缓解」** ✓✓（**人工确认机制已经有了** ✓✓，ADR-0009 ✓✓）✓✓。
 
-**逐条状态只写三种** ✓✓--**「有闸」** ✓✓、**「部分」** ✓✓、**「不适用」** ✗✗
---**不写「已覆盖」** ✗✗--**「部分」的意思是「有闸但闸不完整」** ✗✗ ✓✓。
-
-**「这一层不管什么」也要写** ✓✓--**传输加密、静态加密、多租户物理隔离、合规认证
-都不在这个仓库里** ✗✗--**写出来是为了不让人以为这份文档覆盖了它们** ✗✗ ✓✓。
+**「未缓解」要写清归谁** ✓✓--**T6 与沙箱隔离在 Day 7 就指给了 Day 65** ✓✓
+--**今天把它们的结果写回去了** ✓✓ ✓✓。
 
 ### 2. 检查落到断言上
 
@@ -78,6 +76,6 @@ Week 12 的倒数第二天是「Security Review」 ✓✓。**十项计划** ✓
 
 ## 接入说明
 
-见 [`docs/architecture/threat-model.md`](../architecture/threat-model.md) 与
+见 [`docs/engineering/threat-model.md`](../engineering/threat-model.md) 与
 [`docs/product/security-review.md`](../product/security-review.md)。
 学习笔记见 [`docs/learning/topics/65-security-review.md`](../learning/topics/65-security-review.md)。

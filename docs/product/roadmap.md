@@ -606,7 +606,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - 异常恢复测试。**vv(Day 64)**--**[可靠性报告](reliability-report.md)** vv。
    - 工具安全测试。
    - 权限控制验证。**vv(Day 65)**--**[安全评审报告](security-review.md)** vv。
-   - 数据一致性验证。**vv(Day 65)**--**[威胁模型](../architecture/threat-model.md)** vv。
+   - 数据一致性验证。**vv(Day 65)**--**[威胁模型](../engineering/threat-model.md)** vv。
    - Agent 可靠性评估。
 
 5. Evaluation
@@ -627,17 +627,17 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 
 #### 阶段交付物
 
-- [ ] 完整的后端 API。
-- [ ] 基础 Web UI。
-- [ ] 完整学习流程演示。
-- [ ] Agent Observability。
-- [ ] 核心链路测试。
-- [ ] Agent Evaluation。
-- [ ] Learning Evaluation。
-- [ ] 部署与运行文档。
-- [ ] 完整架构文档。
-- [ ] 项目 Demo。
-- [ ] 项目技术总结。
+- [x] 完整的后端 API。**vv(Day 57–63 ✓✓)**
+- [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**
+- [x] 完整学习流程演示。**vv(Day 66 ✓✓)**--**`docs/product/demo-guide.md`** ✓✓
+- [ ] Agent Observability。**（Trace / Metrics 已有 ✓✓，OpenTelemetry 未接）** ✗✗
+- [x] 核心链路测试。**vv(Day 64 ✓✓)**--**八种故障注入** ✓✓
+- [x] Agent Evaluation。**vv(Day 62 ✓✓)**
+- [x] Learning Evaluation。**vv(Day 63 ✓✓)**
+- [x] 部署与运行文档。**vv(Day 66 ✓✓)**--**Docker + Compose** ✓✓
+- [x] 完整架构文档。**vv(Day 66 ✓✓)**
+- [x] 项目 Demo。**vv(Day 66 ✓✓)**
+- [ ] 项目技术总结。**（四篇知识输出 + 各阶段评审报告 ✓✓）** ✗✗
 
 #### 阶段验收标准
 

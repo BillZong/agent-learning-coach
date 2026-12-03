@@ -1,68 +1,113 @@
-# Agent Research Lab
+# AI 学习教练（Agent Learning Coach）
+
+> 从零构建一个能闭环的 AI 学习教练：**目标 → 诊断 → 计划 → 学习 → 练习 → 评估 →
+> 适应**。
+>
+> **不依赖 LangChain 之类的编排框架** ✓✓--**Agent Loop、工具系统、上下文装配、
+> 记忆、检索、评估都是自己写的** ✗✗ ✓✓。
 
 [![CI](https://github.com/BillZong/agent-learning-coach/actions/workflows/ci.yml/badge.svg)](https://github.com/BillZong/agent-learning-coach/actions/workflows/ci.yml)
 
-The lab is built from scratch, we don't want to use complicated libraries like LangChain, LangChain, etc. For now, we'll just use OpenAI and Anthropic APIs, sometimes litellm is enough to achive the same result.
+---
 
-Read more architecture and dicisions on `docs/`.
+## 它是什么
 
-## Development / 开发
+**一个学习闭环的完整实现** ✓✓--**不是问答机器人** ✗✗：
+
+| 能力 | 在哪 |
+| ---- | ---- |
+| **学习领域模型** ✓✓ | `src/agent_learning_coach/core/learning/` ✓✓（目标 / 进度 / 诊断 / 计划 / 掌握度 / 薄弱点 / 复习 ✓✓） |
+| **Agent Runtime** ✓✓ | `core/agent/` ✓✓（ReAct Loop、停止策略、预算、可观测性 ✓✓） |
+| **工具系统** ✓✓ | `core/tools/` ✓✓（注册表、调度器、权限、参数校验 ✓✓） |
+| **记忆与检索** ✓✓ | `core/memory/`、`core/rag/` ✓✓（长短期记忆、切分、嵌入、引用 ✓✓） |
+| **HTTP API** ✓✓ | `api/` ✓✓（五类资源 + 异步任务 + SSE ✓✓） |
+| **Web 界面** ✓✓ | `ui/` ✓✓（目标 / 诊断 / 计划 / 进度 / 交互 / 看板 ✓✓） |
+| **评估** ✓✓ | `core/agent/evaluation.py`、`core/learning/metrics.py` ✓✓ |
+
+**核心立场** ✓✓（都写成了 ADR ✓✓）：**领域层不依赖框架** ✓✓、**只存事实不存派生
+值** ✓✓、**规则不靠没有实证的阈值** ✓✓、**「不知道」是一等状态** ✓✓ ✓✓。
+
+---
+
+## 快速开始
+
+### 一条命令跑完整学习流程（离线、确定）
 
 ```bash
-make install-dev   # 安装依赖（uv + dev 工具链）
-make ci            # 推送前跑这个：与 CI 工作流完全一致
-```
-
-`make ci` = 格式检查 + 静态检查 + 类型检查 + 测试（含覆盖率门槛）+ 评估套件 + 构建。
-
-## Demo / 演示
-
-**一条命令跑完整学习流程**：
-
-```bash
-uv run python examples/learning_journey.py          # 离线（脚本化模型，确定）
+uv run python examples/learning_journey.py          # 脚本化模型，确定
 uv run python examples/learning_journey.py --live   # 真实模型（需要 .env 凭证）
 ```
 
-八步，每一步的产物都打印出来：
+八步：导入材料 → 建立学习状态 → 检索（带引用）→ 装配上下文 → 直接教学 → 引用校验
+→ 苏格拉底追问 → 兜底话术 ✓✓。
 
-| 步 | 做什么 | 对应 |
-| -- | ------ | ---- |
-| 1 | 导入课程材料 → 切分 → 向量库 | Day 27–30 |
-| 2 | 建立学习状态（目标 / 进度 / 画像） | Phase 1 |
-| 3 | 检索材料（带引用标记） | Day 29 |
-| 4 | 装配上下文（五段 + 优先级） | Day 32 |
-| 5 | 直接教学（讲解 + 分步示例 + 引导问题） | Day 33 |
-| 6 | 引用校验（编造的引用会被拦下） | Day 31 |
-| 7 | 苏格拉底式追问（判断状态 → 调整策略） | Day 34 |
-| 8 | 兜底话术（被拦下时学习者看到什么） | Day 31 |
-
-**其他可跑的入口**：
+### 起一个能点的界面
 
 ```bash
-uv run python examples/reliability_report.py   # 评估套件（CI 每次都跑）
-uv run python examples/rag_citation_agent.py  # 检索 + 引用 + 校验的闭环
-uv run python examples/tutor_context.py       # 上下文的装配与取舍
+make install-dev
+uv run python -m uvicorn "agent_learning_coach.api.app:create_app" --factory --port 8000
 ```
 
-**示例是项目最好的文档，所以它们每个都被 CI 冒烟测试跑一遍**
-（`tests/test_examples.py`）——示例坏了，CI 就红。
+打开 <http://127.0.0.1:8000> ✓✓--**根路径直接跳到界面** ✓✓ ✓✓。
+**默认走 mock 模型** ✓✓--**演示不需要凭证** ✓✓ ✓✓。
 
-**本地跑的命令必须和 CI 跑的一致。** 这条是被现实教会的：CI 的
-`ruff format --check .` 覆盖整个仓库（包括 Markdown 里的 Python 代码块），而本地
-只跑了 `src/ tests/ examples/`，于是 CI 连着四次红灯没人发现。
+### 用 Docker
+
+```bash
+docker compose up api      # 只起 API（内存仓储，不需要数据库）
+docker compose up -d db    # 只起 PostgreSQL 18 + pgvector（给迁移与仓储测试用）
+```
+
+---
+
+## 质量门禁
 
 | 命令 | 作用 |
 | ---- | ---- |
 | `make fmt` / `make fmt-check` | ruff format（写入 / 只检查） |
 | `make lint` | ruff check |
-| `make typecheck` | mypy（`src/`） |
-| `make test` / `make test-cov` | pytest（`test-cov` 带覆盖率门槛 90%） |
-| `make eval` | 评估套件（行为验收，失败非零退出） |
+| `make typecheck` | mypy |
+| `make test` / `make test-cov` | pytest（覆盖率门槛 90%） |
+| `make eval` | **评估套件**（行为验收，失败非零退出） |
 | `make check` | 提交前的全量检查 |
 | `make ci` | **与 CI 一致**（推送前跑这个） |
 
-可选：`uv tool install pre-commit && pre-commit install`——把格式与静态检查挪到
-提交之前（配置见 `.pre-commit-config.yaml`）。
+**本地跑的命令必须和 CI 跑的一致** ✓✓--**这条是被现实教会的** ✓✓：CI 的
+`ruff format --check .` 覆盖整个仓库（**包括 Markdown 里的 Python 代码块** ✓✓），
+而本地只跑了 `src/ tests/ examples/`，于是 CI 连着四次红灯没人发现 ✓✓ ✓✓。
 
-质量门槛的说明见 [`docs/engineering/evaluation.md`](docs/engineering/evaluation.md)。
+**示例是项目最好的文档** ✓✓--**每个示例都被 CI 冒烟测试跑一遍** ✓✓
+（`tests/test_examples.py` ✓✓）--**示例坏了，CI 就红** ✓✓ ✓✓。
+
+---
+
+## 文档
+
+| 文档 | 讲什么 |
+| ---- | ------ |
+| [`docs/architecture/architecture.md`](docs/architecture/architecture.md) | **架构** ✓✓--分层、依赖方向、边界 ✓✓ |
+| [`docs/engineering/threat-model.md`](docs/engineering/threat-model.md) | **威胁模型** ✓✓--T1–T17 逐条、资产、信任边界、攻击路径 ✓✓ |
+| [`docs/architecture/decisions/`](docs/architecture/decisions/README.md) | **68 条 ADR** ✓✓--每个决定为什么 ✓✓ |
+| [`docs/engineering/`](docs/engineering/) | **工程文档** ✓✓--评估、存储、检索、学习领域 ✓✓ |
+| [`docs/product/`](docs/product/) | **产品文档** ✓✓--路线图、PRD、评审报告 ✓✓ |
+| [`docs/learning/`](docs/learning/) | **66 天的学习笔记** ✓✓--每天的问题、资料、实践、反思 ✓✓ |
+| [`docs/articles/`](docs/articles/) | **四篇知识输出** ✓✓--运行时、可靠性、记忆与检索、评估与可观测性 ✓✓ |
+
+**评审报告** ✓✓：[Agent 评估](docs/product/agent-evaluation-report.md) ✓✓、
+[学习评估](docs/product/learning-evaluation-report.md) ✓✓、
+[可靠性](docs/product/reliability-report.md) ✓✓、
+[安全评审](docs/product/security-review.md) ✓✓ ✓✓。
+
+---
+
+## 已知边界
+
+**这个系统还没有** ✗✗：
+
+- **多用户与登录** ✗✗--**API 层没有认证** ✗✗（**学习者标识是请求参数** ✗✗，
+  **见安全评审 S-1** ✓✓）✓✓；
+- **真实学习效果证据** ✗✗--**评估都在合成数据上** ✗✗（**见学习评估报告 §5** ✓✓）✓✓；
+- **SQL 适配器** ✗✗--**应用跑在内存仓储上** ✗✗（**ADR-0019** ✓✓）✓✓；
+- **分布式可靠性** ✗✗--**没有租约、没有断点续跑、没有告警阈值** ✗✗ ✓✓。
+
+**它们都写在台账上** ✓✓--**不是疏漏，是还没做** ✗✗ ✓✓。

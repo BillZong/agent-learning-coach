@@ -87,3 +87,4 @@
 | [0066](0066-learning-evaluation.md) | 学习评估--先把口径定下来 | 已接受 |
 | [0067](0067-reliability-testing.md) | 可靠性--把故障注入进去,再决定还缺什么 | 已接受 |
 | [0068](0068-security-review.md) | 安全评审--把威胁模型写下来,再把剩余风险记进台账 | 已接受 |
+| [0069](0069-delivery-docs-and-demo.md) | 交付收口--能跑起来才算交付 | 已接受 |
