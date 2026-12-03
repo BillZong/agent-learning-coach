@@ -35,6 +35,7 @@ from agent_learning_coach.core.tasks.types import (
     TaskId,
     TaskResult,
     TaskState,
+    derive_idempotent_task_id,
     derive_task_id,
 )
 
@@ -50,6 +51,7 @@ __all__ = [
     "cancel_task",
     "confirm_task",
     "create_task",
+    "derive_idempotent_task_id",
     "derive_task_id",
     "fail_task",
     "is_cancellable",

@@ -1086,17 +1086,26 @@ async def list_rubrics(
 async def submit_task(
     request: Request,
     body: TaskCreate,
+    idempotency_key: Annotated[
+        str | None,
+        Header(description="**幂等键**——同一个键重发不会产生第二个任务"),
+    ] = None,
 ) -> TaskResponse:
-    """**提交一个任务，立刻返回** ✓✓——**不等它做完** ✓✓。
+    """**提交一个任务，立刻返回** ✓✓--**不等它做完** ✓✓。
 
-    **202 Accepted** ✓✓——**「收到了，正在办」** ✓✓，**不是「办完了」** ✓✓ ✓✓。
+    **202 Accepted** ✓✓--**「收到了，正在办」** ✓✓，**不是「办完了」** ✓✓ ✓✓。
+
+    **``Idempotency-Key`` 让重发不变成两件事** ✓✓--**网络会重发** ✗✗：
+    **客户端没收到响应就再发一次** ✗✗ --> **不该产生两个任务** ✗✗ ✓✓。
+    **「这是重发」只有客户端知道** ✗✗ --> **键由客户端给** ✓✓ ✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         body: 请求体 ✓✓。
+        idempotency_key: **幂等键** ✓✓；不给就每次都是新任务 ✓✓ ✓✓。
 
     Returns:
-        处于「已提交」状态的任务 ✓✓。
+        处于「已提交」状态的任务 ✓✓--**带键时可能是已经存在的那个** ✓✓ ✓✓。
 
     Raises:
         DomainError: 没人接这种任务 ✓✓。
@@ -1105,6 +1114,7 @@ async def submit_task(
         body.kind,
         body.subject,
         payload=body.payload,
+        idempotency_key=idempotency_key,
     )
     return task_to_response(task, revision=0)
 

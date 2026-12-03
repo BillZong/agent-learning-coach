@@ -225,6 +225,28 @@ def test_submit_returns_202_and_a_task_id(client: TestClient) -> None:
     assert body["subject"] == "g1"
 
 
+def test_the_same_idempotency_key_gives_the_same_task(client: TestClient) -> None:
+    """**同一个幂等键重发，返回同一个任务** ✓✓--**不该变成两件事** ✗✗ ✓✓。"""
+    payload = {"kind": "adaptation", "subject": "g1", "payload": {"reason": "补薄弱点"}}
+
+    first = client.post(f"{API_PREFIX}/tasks", json=payload, headers={"Idempotency-Key": "k-1"})
+    second = client.post(f"{API_PREFIX}/tasks", json=payload, headers={"Idempotency-Key": "k-1"})
+
+    assert first.status_code == 202
+    assert second.status_code == 202
+    assert first.json()["id"] == second.json()["id"]
+
+
+def test_without_a_key_two_submissions_are_two_tasks(client: TestClient) -> None:
+    """**不给键就是两次活动** ✓✓--**任务是一次活动，不是一个结论** ✓✓ ✓✓。"""
+    payload = {"kind": "adaptation", "subject": "g1", "payload": {"reason": "补薄弱点"}}
+
+    first = client.post(f"{API_PREFIX}/tasks", json=payload)
+    second = client.post(f"{API_PREFIX}/tasks", json=payload)
+
+    assert first.json()["id"] != second.json()["id"]
+
+
 def test_unknown_task_kind_is_rejected(client: TestClient) -> None:
     """**没人接的任务种类被拒** ✓✓——**422** ✓✓ ✓✓。"""
     response = client.post(

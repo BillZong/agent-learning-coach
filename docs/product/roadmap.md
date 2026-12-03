@@ -602,8 +602,8 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - 错误分析。
 
 4. Reliability & Security
-   - 核心链路测试。
-   - 异常恢复测试。
+   - 核心链路测试。**vv(Day 64)**--**八种故障注入** vv。
+   - 异常恢复测试。**vv(Day 64)**--**[可靠性报告](reliability-report.md)** vv。
    - 工具安全测试。
    - 权限控制验证。
    - 数据一致性验证。

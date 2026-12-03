@@ -47,6 +47,7 @@ from agent_learning_coach.core.tasks.types import (
     TaskEvent,
     TaskId,
     TaskResult,
+    derive_idempotent_task_id,
 )
 
 APPROVE = "approve"
@@ -207,16 +208,24 @@ class TaskService:
         subject: str,
         *,
         payload: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> Task:
-        """**提交一个任务** ✓✓——**立刻返回，不等它做完** ✓✓。
+        """**提交一个任务** ✓✓--**立刻返回，不等它做完** ✓✓。
+
+        **``idempotency_key`` 让「重发」不产生第二个任务** ✓✓--**网络会重发**
+        ✗✗：**客户端没收到响应就再发一次** ✗✗ --> **不该变成两件事** ✗✗ ✓✓。
+        **「这是重发」只有客户端知道** ✗✗--> **键由客户端给** ✓✓ ✓✓。
+
+        **不给键就是新任务** ✓✓--**任务是一次活动，不是一个结论** ✓✓ ✓✓。
 
         Args:
             kind: 任务种类 ✓✓。
             subject: 任务对象 ✓✓。
             payload: 处理器自己解释的数据 ✓✓。
+            idempotency_key: **幂等键** ✓✓；不给就每次都是新任务 ✓✓ ✓✓。
 
         Returns:
-            处于「已提交」状态的任务 ✓✓。
+            处于「已提交」状态的任务 ✓✓--**带键时可能是已经存在的那个** ✓✓ ✓✓。
 
         Raises:
             DomainError: 没人接这种任务 ✓✓。
@@ -224,16 +233,55 @@ class TaskService:
         handler = self.handlers.get(kind)
         if handler is None:
             raise DomainError(f"没有能处理 {kind!r} 的处理器")
+        if idempotency_key is not None:
+            existing = await self._existing_idempotent(kind, subject, idempotency_key)
+            if existing is not None:
+                return existing
         task = submit_task(
             kind,
             subject,
             at=self.clock(),
             nonce=uuid.uuid4().hex,
             payload=payload,
+            task_id=(
+                derive_idempotent_task_id(kind, subject, idempotency_key)
+                if idempotency_key is not None
+                else None
+            ),
         )
-        record = await self.tasks.save(Stored(task))
+        try:
+            record = await self.tasks.save(Stored(task))
+        except ConflictError:
+            # **并发提交时只有一个赢** ✓✓--**输的那个读赢家那个** ✓✓
+            # （**而不是再创建一个** ✗✗）✓✓ ✓✓。
+            if idempotency_key is None:
+                raise
+            existing = await self._existing_idempotent(kind, subject, idempotency_key)
+            if existing is None:
+                raise
+            return existing
         self.runner.spawn(self._run(record, handler))
         return record.value
+
+    async def _existing_idempotent(
+        self,
+        kind: str,
+        subject: str,
+        key: str,
+    ) -> Task | None:
+        """**按幂等键找已经存在的任务** ✓✓--**有就返回它** ✓✓ ✓✓。
+
+        Args:
+            kind: 任务种类 ✓✓。
+            subject: 任务对象 ✓✓。
+            key: **幂等键** ✓✓。
+
+        Returns:
+            已存在的任务 ✓✓；**没有就返回 ``None``** ✓✓ ✓✓。
+        """
+        task_id = derive_idempotent_task_id(kind, subject, key)
+        existing = await self.tasks.load(task_id)
+        return existing.value if existing is not None else None
 
     async def load(self, task_id: TaskId) -> Stored[Task]:
         """**读一个任务** ✓✓——**带存储版本号** ✓✓。

@@ -80,8 +80,9 @@ def submit_task(
     at: float,
     nonce: str,
     payload: Mapping[str, Any] | None = None,
+    task_id: TaskId | None = None,
 ) -> Task:
-    """**提交一个新任务** ✓✓——**顺带把标识推导出来** ✓✓。
+    """**提交一个新任务** ✓✓--**顺带把标识推导出来** ✓✓。
 
     Args:
         kind: 任务种类 ✓✓。
@@ -89,12 +90,14 @@ def submit_task(
         at: 提交时刻 ✓✓。
         nonce: 唯一因子 ✓✓。
         payload: 处理器自己解释的数据 ✓✓。
+        task_id: **指定标识** ✓✓--**幂等提交时用** ✓✓（**同一个键同一个任务**
+            ✓✓）；**不给就按内容推导** ✓✓ ✓✓。
 
     Returns:
         处于「已提交」状态的任务 ✓✓。
     """
     return create_task(
-        derive_task_id(kind, subject, at=at, nonce=nonce),
+        task_id if task_id is not None else derive_task_id(kind, subject, at=at, nonce=nonce),
         kind,
         subject,
         at=at,

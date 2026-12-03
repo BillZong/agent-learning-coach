@@ -127,6 +127,30 @@ def derive_task_id(kind: str, subject: str, *, at: float, nonce: str) -> TaskId:
     return TaskId(f"task-{digest[:16]}")
 
 
+def derive_idempotent_task_id(kind: str, subject: str, key: str) -> TaskId:
+    """**按幂等键推导任务标识** ✓✓--**同一个键永远是同一个任务** ✓✓ ✓✓。
+
+    **它与 ``derive_task_id`` 是两件事** ✓✓--**那边是「一次活动」** ✓✓
+    （**每次提交都是新任务** ✗✗），**这边是「同一个请求」** ✓✓
+    （**客户端说这是重发** ✓✓）✓✓。
+
+    **为什么需要它** ✓✓--**网络会重发** ✗✗：**客户端没收到响应就再发一次** ✗✗
+    --> **不该产生两个任务** ✗✗ ✓✓。**「这是重发」只有客户端知道** ✗✗
+    --> **所以键由客户端给** ✓✓ ✓✓。
+
+    Args:
+        kind: 任务种类 ✓✓。
+        subject: 任务对象 ✓✓。
+        key: **客户端给的幂等键** ✓✓。
+
+    Returns:
+        任务标识 ✓✓。
+    """
+    raw = "|".join(("idempotent", kind, subject, key))
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return TaskId(f"task-{digest[:16]}")
+
+
 @dataclass(frozen=True)
 class TaskResult:
     """任务产出的东西 ✓✓。
