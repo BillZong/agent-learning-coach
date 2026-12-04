@@ -92,3 +92,5 @@
 | [0071](0071-sql-adapter.md) | SQL 适配器--同一套仓储契约,两种实现,答案必须一样 | 已接受 |
 | [0072](0072-review-history-persistence.md) | 复习记录--历史要存下来,间隔才算得出来 | 已接受 |
 | [0073](0073-due-reviews-into-adaptation.md) | 到期复习接进自适应--触发要问出来,不是塞进来 | 已接受 |
+| [0074](0074-dashboard-due-reviews.md) | 看板接上到期复习--事实进屏幕,顺序不进屏幕 | 已接受 |
+| [0075](0075-ui-credentials.md) | 界面带上凭证--ADR-0070 欠下的那笔账 | 已接受 |

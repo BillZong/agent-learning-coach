@@ -112,3 +112,4 @@
 | --- | ---- | ---- |
 | 68 | SQL 适配器与复习记录 | [day-68](68-sql-adapter-and-review-history.md) |
 | 69 | 到期复习接进自适应 | [day-69](69-due-reviews-into-adaptation.md) |
+| 70 | 看板接上到期复习 | [day-70](70-dashboard-due-reviews.md) |

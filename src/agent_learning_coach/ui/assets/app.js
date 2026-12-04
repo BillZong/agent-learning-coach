@@ -29,6 +29,10 @@ export class ApiError extends Error {
  */
 export async function api(path, options = {}) {
   const init = { method: options.method || "GET", headers: {} };
+  const key = currentApiKey();
+  if (key) {
+    init.headers["Authorization"] = `Bearer ${key}`;
+  }
   if (options.body !== undefined) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(options.body);
