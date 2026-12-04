@@ -66,6 +66,26 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # **SQL 适配器也要在 CI 里跑** ✓✓--**「两套实现给出同样的答案」这句话,
+    # 只有两边都跑才成立** ✗✗--**只跑内存那一半等于没验** ✗✗ ✓✓（ADR-0071 ✓✓）。
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: aglc
+          POSTGRES_PASSWORD: aglc
+          # **库名跟测试的硬编码一致** ✓✓--**``dbname=rag``** ✓✓ ✓✓。
+          POSTGRES_DB: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aglc -d rag"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # **测试自己建临时 schema** ✓✓--**这里只给连接串** ✓✓ ✓✓。
+      AGLC_TEST_DSN: "host=localhost port=5432 user=aglc password=aglc dbname=rag"
     steps:
       - uses: actions/checkout@v7
 

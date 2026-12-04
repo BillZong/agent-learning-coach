@@ -320,14 +320,22 @@ def _postgres_repositories(pool: PostgresPool) -> _Repositories:
 
 
 @pytest.fixture(scope="module")
-def postgres_schema() -> Iterator[str]:
+def postgres_schema() -> Iterator[str | None]:
     """建一个装了全部迁移的临时 schema ✓✓。
 
     **每个测试会话一个独立 schema** ✓✓--**不碰公共库** ✓✓，**跑完就删** ✓✓ ✓✓。
 
+    **没有数据库时给 ``None``** ✗✗--**不是让整个模块挂掉** ✗✗--**内存那一半照样
+    要跑** ✓✓--**「默认套件不依赖数据库」守的是内存实现** ✓✓--**它不是「整个文件
+    都跳过」** ✗✗ ✓✓ ✓✓。
+
     Yields:
-        schema 名 ✓✓。
+        schema 名 ✓✓--**没有数据库时是 ``None``** ✓✓ ✓✓。
     """
+    if not DSN:
+        yield None
+        return
+
     import psycopg
 
     schema = f"aglc_contract_{uuid.uuid4().hex[:8]}"
@@ -349,12 +357,13 @@ class _Backend:
     必须在同一个循环里** ✓✓ ✓✓。
     """
 
-    def __init__(self, kind: str, schema: str) -> None:
+    def __init__(self, kind: str, schema: str | None) -> None:
         """记下这是哪一套实现 ✓✓。
 
         Args:
             kind: ``"memory"`` 或 ``"postgres"`` ✓✓。
-            schema: 临时 schema 名 ✓✓。
+            schema: 临时 schema 名 ✓✓--**内存实现没有 schema** ✓✓--**那是
+                ``None``** ✓✓ ✓✓。
         """
         self._kind = kind
         self._schema = schema
@@ -369,6 +378,7 @@ class _Backend:
         async def _main() -> None:
             pool: PostgresPool | None = None
             if self._kind == "postgres":
+                assert self._schema is not None
                 pool = PostgresPool(DSN, schema=self._schema)
                 await pool.open()
                 await _clear_the_schema(pool)
@@ -405,17 +415,24 @@ async def _clear_the_schema(pool: PostgresPool) -> None:
 
 
 @pytest.fixture(params=["memory", "postgres"])
-def backend(request: pytest.FixtureRequest, postgres_schema: str) -> _Backend:
+def backend(request: pytest.FixtureRequest, postgres_schema: str | None) -> _Backend:
     """两个实现各来一遍 ✓✓--**同一个用例跑两遍** ✓✓ ✓✓。
+
+    **PostgreSQL 那一半在没���数据库时跳过** ✗✗--**内存那一半照跑** ✓✓--**CI 没有
+    PostgreSQL** ✗✗--**默认套件不能因此挂掉** ✗✗ ✓✓ ✓✓。
 
     Args:
         request: pytest 的请求对象 ✓✓。
-        postgres_schema: 临时 schema 名 ✓✓。
+        postgres_schema: 临时 schema 名 ✓✓--**没有数据库时是 ``None``** ✓✓ ✓✓。
 
     Returns:
         一套实现 ✓✓。
     """
-    return _Backend(request.param, postgres_schema)
+    if request.param == "postgres":
+        if postgres_schema is None:
+            pytest.skip("需要 AGLC_TEST_DSN 指向 PostgreSQL")
+        return _Backend("postgres", postgres_schema)
+    return _Backend("memory", None)
 
 
 # --- 往返 ---------------------------------------------------------------
@@ -649,7 +666,9 @@ def test_a_tampered_payload_is_rejected_when_decoded() -> None:
         codecs.goal_from_dict(payload)
 
 
-def test_a_row_tampered_in_the_database_is_rejected_on_read(postgres_schema: str) -> None:
+def test_a_row_tampered_in_the_database_is_rejected_on_read(
+    postgres_schema: str | None,
+) -> None:
     """**在数据库里被改坏**的行读回来时被领域层拒绝 ✓✓ ✓✓。
 
     **这是数据库独有的风险** ✗✗--**内存实现根本没有这条路** ✗✗--**它的每一行都
@@ -662,8 +681,10 @@ def test_a_row_tampered_in_the_database_is_rejected_on_read(postgres_schema: str
     事实不合法，只有领域层能拒** ✓✓ ✓✓。
 
     Args:
-        postgres_schema: 临时 schema 名 ✓✓。
+        postgres_schema: 临时 schema 名 ✓✓--**没有数据库时是 ``None``** ✓✓ ✓✓。
     """
+    if postgres_schema is None:
+        pytest.skip("需要 AGLC_TEST_DSN 指向 PostgreSQL")
 
     async def _scenario() -> None:
         pool = PostgresPool(DSN, schema=postgres_schema)
@@ -784,12 +805,16 @@ def test_both_implementations_satisfy_the_protocols() -> None:
         assert isinstance(repository, protocol)
 
 
-def test_the_postgres_implementations_satisfy_the_protocols(postgres_schema: str) -> None:
+def test_the_postgres_implementations_satisfy_the_protocols(
+    postgres_schema: str | None,
+) -> None:
     """PostgreSQL 实现也真的满足仓储协议 ✓✓--**同一个协议，两个实现** ✓✓ ✓✓。
 
     Args:
-        postgres_schema: 临时 schema 名 ✓✓。
+        postgres_schema: 临时 schema 名 ✓✓--**没有数据库时是 ``None``** ✓✓ ✓✓。
     """
+    if postgres_schema is None:
+        pytest.skip("需要 AGLC_TEST_DSN 指向 PostgreSQL")
     backend = _Backend("postgres", postgres_schema)
 
     async def _scenario(repositories: _Repositories) -> None:

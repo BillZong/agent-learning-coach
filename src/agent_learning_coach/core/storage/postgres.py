@@ -116,8 +116,8 @@ def _conflict(message: str) -> ConflictError:
 def _jsonb(value: Any) -> Any:
     """把一个值包成 JSONB 参数 ✓✓。
 
-    **为什么在这里才 import psycopg** ✓✓--**驱动是可选依赖** ✓✓--**顶层 import 会让
-    没装它的环境直接起不来** ✓✓（ADR-0026 的同一条理由 ✓✓）✓✓。
+    **为什么在这里才 import psycopg** ✓✓--**顶层 import 会让没装驱动的环境直接起不来**
+    ✓✓--**而驱动只该在存储层出现** ✓✓（ADR-0026 的同一条理由 ✓✓）✓✓。
 
     Args:
         value: 要存进 JSONB 的值。
