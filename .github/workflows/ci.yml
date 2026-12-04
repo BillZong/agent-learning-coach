@@ -86,6 +86,9 @@ jobs:
     env:
       # **测试自己建临时 schema** ✓✓--**这里只给连接串** ✓✓ ✓✓。
       AGLC_TEST_DSN: "host=localhost port=5432 user=aglc password=aglc dbname=rag"
+      # **界面测试必须真跑** ✓✓--**没有浏览器就红** ✗✗--**跳过去等于 CI 里
+      # 又没有界面覆盖** ✗✗--**那正是 Day 67 到 Day 70 那个洞** ✗✗ ✓✓。
+      AGLC_REQUIRE_BROWSER: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -99,17 +102,27 @@ jobs:
           cache-dependency-glob: "uv.lock"
 
       - name: Install dependencies
-        run: uv sync --frozen --group dev
+        run: uv sync --frozen --group dev --group browser
+
+      - name: Install the browser
+        # **浏览器本体不在依赖里** ✗✗--**它要单独下** ✓✓--**不下就等于没有
+        # 界面测试** ✗✗ ✓✓。
+        run: uv run --frozen --group browser playwright install --with-deps chromium
 
       - name: Run tests
+        # **浏览器那一组要留着** ✓✓--**``uv run`` 会重新同步环境** ✗✗--**不带
+        # 它就把 playwright 卸了** ✗✗--**那界面测试就变成「缺浏览器」** ✗✗--
+        # **而 CI 里缺浏览器是要红的** ✗✗ ✓✓。
         run: >-
-          uv run --frozen --group dev pytest
+          uv run --frozen --group dev --group browser pytest
           --cov=agent_learning_coach
           --cov-report=term-missing
           --cov-fail-under=90
 
       - name: Run evaluation suite
-        run: uv run --frozen --group dev python examples/reliability_report.py
+        # **浏览器那一组也留着** ✓✓--**``uv run`` 会重新同步环境** ✗✗--**不带
+        # 它就把 playwright 卸了** ✗✗ ✓✓。
+        run: uv run --frozen --group dev --group browser python examples/reliability_report.py
 
   build:
     name: Build

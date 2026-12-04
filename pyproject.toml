@@ -49,6 +49,15 @@ notebook = [
     "datasets>=2.0",
 ]
 
+# **界面测试用的浏览器** ✓✓--**单独一组** ✓✓--**默认的 dev 组不要背这个依赖**
+# ✗✗--**要跑界面测试的人才装它** ✓✓。
+# **装完还要装浏览器本体** ✓✓：
+#   uv sync --group dev --group browser
+#   uv run --group browser playwright install chromium
+browser = [
+    "playwright>=1.65.0",
+]
+
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"

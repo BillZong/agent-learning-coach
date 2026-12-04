@@ -33,6 +33,13 @@ test-verbose: ## Run the test suite with verbose output
 test-cov: ## Run the test suite with coverage and the coverage gate
 	$(UV) run --group dev pytest --cov=agent_learning_coach --cov-report=term-missing --cov-fail-under=90
 
+test-browser: ## Run the UI tests in a real browser (needs the browser group + Chromium)
+	$(UV) run --group dev --group browser pytest tests/test_ui_browser.py
+
+install-browser: ## Install the browser group and the Chromium binary the UI tests need
+	$(UV) sync --group dev --group browser
+	$(UV) run --group browser playwright install chromium
+
 lint: ## Lint the code (ruff from the dev dependency group)
 	$(UV) run --group dev ruff check .
 

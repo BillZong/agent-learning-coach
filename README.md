@@ -79,6 +79,17 @@ docker compose up -d db    # 只起 PostgreSQL 18 + pgvector（给迁移与仓�
 **示例是项目最好的文档** ✓✓--**每个示例都被 CI 冒烟测试跑一遍** ✓✓
 （`tests/test_examples.py` ✓✓）--**示例坏了，CI 就红** ✓✓ ✓✓。
 
+### 界面的真浏览器测试（可选）
+
+```bash
+make install-browser   # 装依赖组 + 下 Chromium
+make test-browser      # 真浏览器里点一遍六个页面
+```
+
+**默认不装浏览器** ✓✓--**没装就跳过** ✓✓--**CI 里必须真跑** ✗✗--**它设了
+``AGLC_REQUIRE_BROWSER=1``** ✗✗--**缺浏览器就红，不能跳** ✗✗ ✓✓（ADR-0076 ✓✓）
+✓✓。
+
 ---
 
 ## 文档
