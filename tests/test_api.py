@@ -397,7 +397,12 @@ def test_binding_requirements_on_an_active_goal_is_rejected(client: TestClient) 
 
 
 def test_read_unknown_course_goal_and_diagnosis_return_404(client: TestClient) -> None:
-    """读不存在的课程、目标与诊断都返回 404 ✓✓。"""
+    """读不存在的课程、目标与诊断都返回 404 ✓✓。
+
+    **目标作用域的端点要先认证** ✓✓--**没有凭证的时候连「存不存在」都不说**
+    ✓✓（**枚举口** ✗✗）✓✓ ✓✓。
+    """
+    _register_learner(client)
     for path in ("/courses/nobody", "/goals/nobody", "/diagnoses/nobody"):
         response = client.get(f"{API_PREFIX}{path}")
         assert response.status_code == 404, path
@@ -485,7 +490,8 @@ def test_verdict_without_evidence_is_rejected(client: TestClient) -> None:
 
 
 def test_record_diagnosis_for_an_unknown_goal_returns_404(client: TestClient) -> None:
-    """给不存在的目标记诊断返回 404 ✓✓。"""
+    """给不存在的目标记诊断返回 404 ✓✓--**先认证，再看资源** ✓✓ ✓✓。"""
+    _register_learner(client)
     response = client.post(
         f"{API_PREFIX}/goals/nobody/diagnoses",
         json={"at": AT, "verdicts": []},

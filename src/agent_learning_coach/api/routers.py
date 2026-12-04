@@ -193,6 +193,90 @@ async def _principal(
     return await _services(request).authentication.authenticate(token)
 
 
+async def _goal_learner(request: Request, goal_id: str) -> LearnerId:
+    """**这个目标属于哪个学习者** ✓✓--**目标作用域的端点要靠它** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        goal_id: 目标标识 ✓✓。
+
+    Returns:
+        目标所属的学习者 ✓✓。
+
+    Raises:
+        NotFoundError: 目标不存在 ✓✓。
+    """
+    goal = await _services(request).registration.get_goal(GoalId(goal_id))
+    return goal.value.learner_id
+
+
+async def _session_learner(request: Request, session_id: str) -> LearnerId:
+    """**这场会话属于哪个学习者** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        session_id: 会话标识 ✓✓。
+
+    Returns:
+        会话所属的学习者 ✓✓。
+
+    Raises:
+        NotFoundError: 会话不存在 ✓✓。
+    """
+    session = await _services(request).sessions.get(session_id)
+    if session is None:
+        raise NotFoundError(f"会话 {session_id} 不存在")
+    return session.learner_id
+
+
+async def _goal_principal(
+    request: Request,
+    goal_id: Annotated[str, Path(description="目标标识")],
+    authorization: Annotated[str | None, Header(description="**Bearer 凭证**")] = None,
+) -> LearnerId:
+    """**目标作用域的守卫** ✓✓--**凭证必须就是这个目标的主人** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        goal_id: 路径里的目标标识 ✓✓。
+        authorization: **Authorization 头** ✓✓。
+
+    Returns:
+        调用方对应的学习者 ✓✓。
+
+    Raises:
+        UnauthorizedError: 没有凭证、凭证不对，或不是这个目标的主人 ✓✓。
+        NotFoundError: 目标不存在 ✓✓。
+    """
+    principal = await _principal(request, authorization)
+    _same_learner(principal, await _goal_learner(request, goal_id))
+    return principal
+
+
+async def _session_principal(
+    request: Request,
+    session_id: Annotated[str, Path(description="会话标识")],
+    authorization: Annotated[str | None, Header(description="**Bearer 凭证**")] = None,
+) -> LearnerId:
+    """**会话作用域的守卫** ✓✓--**凭证必须就是这场会话的主人** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        session_id: 路径里的会话标识 ✓✓。
+        authorization: **Authorization 头** ✓✓。
+
+    Returns:
+        调用方对应的学习者 ✓✓。
+
+    Raises:
+        UnauthorizedError: 没有凭证、凭证不对，或不是这场会话的主人 ✓✓。
+        NotFoundError: 会话不存在 ✓✓。
+    """
+    principal = await _principal(request, authorization)
+    _same_learner(principal, await _session_learner(request, session_id))
+    return principal
+
+
 def _same_learner(principal: LearnerId, learner_id: LearnerId) -> None:
     """**凭证与请求里的学习者必须一致** ✓✓。
 
@@ -419,6 +503,7 @@ async def register_goal(
 async def read_goal(
     request: Request,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> GoalResponse:
     """读取一个学习目标 ✓✓。
 
@@ -445,6 +530,7 @@ async def bind_requirements(
     request: Request,
     body: BindRequirementsRequest,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> GoalResponse:
     """给草稿目标绑定能力要求 ✓✓。
 
@@ -479,6 +565,7 @@ async def transition_goal(
     request: Request,
     body: GoalTransitionRequest,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> GoalResponse:
     """推进目标状态 ✓✓。
 
@@ -518,6 +605,7 @@ async def record_diagnosis(
     request: Request,
     body: DiagnosisCreate,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> DiagnosisResponse:
     """记录一次诊断 ✓✓。
 
@@ -626,6 +714,7 @@ async def register_exercise(
 async def list_goal_diagnoses(
     request: Request,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> list[DiagnosisResponse]:
     """**列出一个目标的全部诊断** ✓✓。
 
@@ -652,6 +741,7 @@ async def list_goal_diagnoses(
 async def list_goal_exercises(
     request: Request,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> list[DiagnosticExerciseResponse]:
     """**列出一个目标的诊断题** ✓✓。
 
@@ -682,9 +772,10 @@ async def list_goal_exercises(
     response_model=PlanVersionResponse,
     summary="生成或修订计划",
 )
-async def write_plan(
+async def write_plan(  # noqa: PLR0917 -- 六个参数都是这个端点要用的
     request: Request,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
     reason: Annotated[str, Query(description="这次为什么重新规划")],
     at: Annotated[float, Query(description="发生时刻（epoch 秒）")],
     diagnosis_id: Annotated[str | None, Query(description="参考哪一份诊断")] = None,
@@ -724,6 +815,7 @@ async def write_plan(
 async def read_current_plan(
     request: Request,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> PlanVersionResponse:
     """读取目标的当前计划版本 ✓✓。
 
@@ -751,6 +843,7 @@ async def read_current_plan(
 async def read_plan_history(
     request: Request,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> list[PlanVersionResponse]:
     """读取目标的计划版本历史 ✓✓。
 
@@ -920,6 +1013,7 @@ async def list_sessions(
 async def read_session(
     request: Request,
     session_id: Annotated[str, Path(description="会话标识")],
+    principal: Annotated[LearnerId, Depends(_session_principal)],
 ) -> SessionResponse:
     """**读一场会话与它的消息** ✓✓。
 
@@ -948,6 +1042,7 @@ async def post_message(
     request: Request,
     body: MessageCreate,
     session_id: Annotated[str, Path(description="会话标识")],
+    principal: Annotated[LearnerId, Depends(_session_principal)],
 ) -> SessionResponse:
     """**学习者说一句话，教练回一句** ✓✓--**一轮对话** ✓✓ ✓✓。
 

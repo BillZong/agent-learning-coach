@@ -130,7 +130,10 @@ def _seed_goal(client: TestClient, name: str) -> str:
         目标 id ✓✓。
     """
     learner = client.post(f"{API_PREFIX}/learners", json={"name": name})
-    learner_id = learner.json()["id"]
+    body = learner.json()
+    learner_id = body["id"]
+    # **凭证挂到客户端上** ✓✓--**之后学习者作用域的请求都带着它** ✓✓ ✓✓。
+    client.headers["Authorization"] = f"Bearer {body['api_key']}"
     course = client.post(
         f"{API_PREFIX}/courses",
         json={

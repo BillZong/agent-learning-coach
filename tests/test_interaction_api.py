@@ -163,7 +163,8 @@ def test_a_session_can_be_started_and_read(client: TestClient) -> None:
 
 
 def test_reading_an_unknown_session_returns_404(client: TestClient) -> None:
-    """**读不存在的会话返回 404** ✓✓。"""
+    """**读不存在的会话返回 404** ✓✓--**先认证，再看资源** ✓✓ ✓✓。"""
+    _seed(client)
     response = client.get(f"{API_PREFIX}/sessions/session-nobody")
 
     assert response.status_code == 404

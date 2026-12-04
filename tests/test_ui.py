@@ -329,7 +329,12 @@ def test_the_flow_the_ui_walks_through_works(client: TestClient) -> None:
 
 
 def test_the_flow_stops_at_a_missing_goal(client: TestClient) -> None:
-    """**引用不存在的目标要说清楚** ✓✓——**界面上的报错也是这个** ✓✓ ✓✓。"""
+    """**引用不存在的目标要说清楚** ✓✓——**界面上的报错也是这个** ✓✓ ✓✓。
+
+    **先认证** ✓✓--**没凭证的时候连「目标存不存在」都不告诉你** ✓✓ ✓✓。
+    """
+    learner = client.post(f"{API_PREFIX}/learners", json={"name": "小林"}).json()
+    authenticate(client, str(learner["api_key"]))
     response = client.get(f"{API_PREFIX}/goals/goal-nobody/diagnoses")
 
     assert response.status_code == 404

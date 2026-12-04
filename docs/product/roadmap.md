@@ -628,6 +628,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 #### 阶段交付物
 
 - [x] 完整的后端 API。**vv(Day 57–63 ✓✓)**
+- [x] API 认证。**vv(Day 67 ✓✓)**--**每学习者一把密钥** ✓✓，**学习者与目标作用域的端点都保护了** ✓✓（[ADR-0070](../architecture/decisions/0070-api-authentication.md) ✓✓）✓✓
 - [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**
 - [x] 完整学习流程演示。**vv(Day 66 ✓✓)**--**`docs/product/demo-guide.md`** ✓✓
 - [ ] Agent Observability。**（Trace / Metrics 已有 ✓✓，OpenTelemetry 未接）** ✗✗
