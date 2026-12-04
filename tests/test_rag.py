@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 from pathlib import Path
 
 import httpx
@@ -44,7 +45,12 @@ from agent_learning_coach.core.rag import (
     document_id,
 )
 
-PG_DSN = "postgresql://localhost:5432/agent_learning_coach_test"
+PG_DSN = os.environ.get(
+    "AGLC_TEST_DSN",
+    "postgresql://localhost:5432/agent_learning_coach_test",
+)
+"""pgvector 那一半用哪个库 ✓✓--**默认还是本机那个** ✓✓--**给了
+``AGLC_TEST_DSN`` 就用它** ✓✓--**CI 的 PostgreSQL 服务就是这样接上的** ✓✓ ✓✓。"""
 
 
 def _document(
@@ -672,7 +678,11 @@ def test_end_to_end_ingestion_and_retrieval(tmp_path: Path) -> None:
 
 
 def _pg_available() -> bool:
-    """pgvector 数据库是否可用。"""
+    """pgvector 数据库是否可用 ✓✓--**连得上,而且扩展在** ✓✓ ✓✓。
+
+    **扩展不在就装上** ✓✓--**装扩展要超级用户** ✗✗--**装不上就当没有** ✗✗--
+    **「跳过」比「报错」诚实** ✗✗ ✓✓ ✓✓。
+    """
     from pgvector.psycopg import register_vector_async  # noqa: F401
     from psycopg import AsyncConnection  # noqa: F401
 
@@ -684,11 +694,19 @@ def _pg_available() -> bool:
 
 
 async def _pg_ping() -> None:
-    """试连一次数据库。"""
+    """试连一次数据库 ✓✓--**顺便确认扩展在** ✓✓ ✓✓。
+
+    Raises:
+        Exception: 连不上或装不上扩展 ✓✓--**调用方把它当成「没有」** ✗✗ ✓✓。
+    """
     from psycopg import AsyncConnection
 
     conn = await AsyncConnection.connect(PG_DSN, connect_timeout=3)
-    await conn.close()
+    try:
+        await conn.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+        await conn.commit()
+    finally:
+        await conn.close()
 
 
 pg_required = pytest.mark.skipif(
