@@ -165,6 +165,13 @@ check_untyped_defs = true
 disallow_untyped_defs = true
 show_error_codes = true
 
+# **playwright 是可选依赖** ✓✓--**默认的 dev 组没装它** ✗✗--**没装的时候
+# mypy 不该报「找不到模块」** ✗✗--**那是环境问题，不是代码问题** ✗✗ ✓✓。
+# **装了它的时候 mypy 照样按真类型查** ✓✓--**这条只管「找不到」那一种** ✓✓ ✓✓。
+[[tool.mypy.overrides]]
+module = ["playwright.*"]
+ignore_missing_imports = true
+
 # --------------------------------------------------
 # pytest: Testing
 # --------------------------------------------------
