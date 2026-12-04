@@ -595,6 +595,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - 学习进度展示。**vv(Day 59)**--**按知识点的状态 + 下一步** vv。
    - 学习看板。**vv(Day 61)**--**一屏看完;先说下一步** vv。**✓✓（Day 70 ✓✓）**--**接上到期复习** ✓✓--**带名字、带时刻、带为什么** ✓✓（[ADR-0074](../architecture/decisions/0074-dashboard-due-reviews.md) ✓✓）✓✓
    - 数据可视化取舍。**vv(Day 61)**--**只用两种徽标;不画图表** vv。
+   - **界面的视觉覆盖** ✓✓。**✓✓（Day 71 ✓✓）**--**真浏览器点** ✓✓--**CI 里缺浏览器就红** ✓✓（[ADR-0076](../architecture/decisions/0076-ui-in-ci.md) ✓✓）✓✓
 
 3. Observability
    - Agent Execution Tracing。

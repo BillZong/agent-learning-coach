@@ -2,7 +2,7 @@ UV ?= uv
 UVX ?= uvx
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-dev install-notebook update lock test test-verbose test-cov lint fmt fmt-check \
+.PHONY: help install install-dev install-notebook install-browser update lock test test-verbose test-cov test-browser lint fmt fmt-check \
         typecheck check ci eval notebook shell build env clean
 
 help: ## Show this help
