@@ -183,6 +183,22 @@ def test_due_reviews_are_listed_when_the_interval_has_passed(harness: _Harness) 
     assert body[0]["interval_days"] == 1
 
 
+def test_due_reviews_needs_a_time(harness: _Harness) -> None:
+    """**没有时刻就答不了这个问题** ✓✓--**422** ✗✗ ✓✓。
+
+    **默认当成 0 会变成「什么都不到期」** ✗✗--**那是把「不知道」说成「没有」**
+    ✗✗--**看板那一段也是这么分的** ✓✓（ADR-0023 ✓✓）✓✓。
+    """
+    _seed_progress(harness)
+
+    response = harness.client.get(
+        f"{API_PREFIX}/reviews/due",
+        params={"learner_id": harness.learner_id, "course_id": str(COURSE)},
+    )
+
+    assert response.status_code == 422
+
+
 def test_recording_a_review_needs_a_credential(harness: _Harness) -> None:
     """**没有凭证就是 401** ✗✗--**学习者标识是参数，不是凭证** ✗✗ ✓✓ ✓✓。"""
     _seed_progress(harness)

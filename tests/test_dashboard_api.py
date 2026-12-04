@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from typing import Any
 
@@ -22,6 +23,8 @@ from fastapi.testclient import TestClient
 
 from agent_learning_coach.api.app import API_PREFIX, create_app_with
 from agent_learning_coach.api.dependencies import Repositories
+from agent_learning_coach.core.learning.domain import CourseId, KnowledgePointId, LearnerId
+from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.storage import (
     InMemoryAssessmentRepository,
     InMemoryCourseRepository,
@@ -38,6 +41,7 @@ from agent_learning_coach.core.storage import (
     InMemoryRubricRepository,
     InMemorySubmissionRepository,
     InMemoryTaskRepository,
+    Stored,
 )
 from support import authenticate
 
@@ -71,13 +75,25 @@ def _repositories() -> Repositories:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def repos() -> Repositories:
+    """造一套内存仓储 ✓✓。
+
+    **测试要自己往里写** ✓✓--**看板的复习段要一份「已学会」的进度** ✓✓。
+
+    Returns:
+        仓储盒子 ✓✓。
+    """
+    return _repositories()
+
+
+@pytest.fixture
+def client(repos: Repositories) -> Iterator[TestClient]:
     """造一个客户端 ✓✓。
 
     Yields:
         测试客户端 ✓✓。
     """
-    with TestClient(create_app_with(_repositories())) as test_client:
+    with TestClient(create_app_with(repos)) as test_client:
         yield test_client
 
 
@@ -174,6 +190,7 @@ def _dashboard(
     learner_id: str,
     course_id: str,
     goal_id: str | None = None,
+    now: float | None = None,
 ) -> dict[str, Any]:
     """**读一次看板** ✓✓。
 
@@ -182,6 +199,7 @@ def _dashboard(
         learner_id: 学习者 id ✓✓。
         course_id: 课程 id ✓✓。
         goal_id: 目标 id ✓✓；不给时为空 ✓✓。
+        now: 当前时刻（epoch 秒） ✓✓；不给时为空 ✓✓--**那就是「不知道」** ✓✓。
 
     Returns:
         看板 ✓✓。
@@ -189,10 +207,40 @@ def _dashboard(
     params: dict[str, str] = {"learner_id": learner_id, "course_id": course_id}
     if goal_id is not None:
         params["goal_id"] = goal_id
+    if now is not None:
+        params["now"] = str(now)
     response = client.get(f"{API_PREFIX}/dashboard", params=params)
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
     return body
+
+
+def _seed_learned(
+    repos: Repositories,
+    learner_id: str,
+    course_id: str,
+    point_id: str,
+    *,
+    at: float,
+) -> None:
+    """**写一份「已学会」的进度** ✓✓。
+
+    **只有「已学会」的点才是复习候选** ✓✓--**没学会的复习不了** ✓✓，
+    **所以这一段要一份真的学会了的进度** ✓✓ ✓✓。
+
+    Args:
+        repos: 仓储盒子 ✓✓。
+        learner_id: 学习者 id ✓✓。
+        course_id: 课程 id ✓✓。
+        point_id: 哪个点学会了 ✓✓。
+        at: 学会的时刻 ✓✓。
+    """
+    progress = (
+        LearningProgress(learner_id=LearnerId(learner_id), course_id=CourseId(course_id))
+        .start(KnowledgePointId(point_id), at=at, reason="开始学")
+        .complete(KnowledgePointId(point_id), at=at, reason="学会了")
+    )
+    asyncio.run(repos.progresses.save(Stored(value=progress, revision=0)))
 
 
 # --- 一屏拿齐 -------------------------------------------------------------
@@ -379,6 +427,100 @@ def test_the_board_lists_plan_changes(client: TestClient) -> None:
     assert board["changes"][1]["reason"] == "学会了就收窄范围"
     assert board["changes"][1]["removed"] == ["k1"]
     assert board["changes"][1]["summary"]
+
+
+# --- 到期复习 -------------------------------------------------------------
+
+
+def test_due_reviews_show_up_on_the_board(client: TestClient, repos: Repositories) -> None:
+    """**到期的复习上屏** ✓✓--**而且说清为什么该复习** ✓✓ ✓✓。
+
+    **只有「已学会」的点才是候选** ✓✓--**没学会的复习不了** ✓✓--**所以这里
+    只有一个到期** ✓✓--**另一个点从没学过** ✗✗ ✓✓。
+    """
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+
+    board = _dashboard(client, learner_id, course_id, now=AT + 2 * 86400)
+
+    assert board["reviews_at"] == AT + 2 * 86400
+    assert len(board["due_reviews"]) == 1
+    review = board["due_reviews"][0]
+    assert review["point_id"] == "k1"
+    assert review["reason"]
+    assert review["interval_days"] == 1
+
+
+def test_without_a_time_the_board_does_not_know(client: TestClient, repos: Repositories) -> None:
+    """**没给时刻就是「不知道」** ✓✓--**不是「没有到期」** ✗✗ ✓✓。
+
+    **空的复习段有两种意思** ✓✓--**看 ``reviews_at`` 才分得清** ✓✓--**这是
+    「不知道」那一档** ✓✓（ADR-0023 ✓✓）✓✓。
+    """
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+
+    board = _dashboard(client, learner_id, course_id)
+
+    assert board["reviews_at"] is None
+    assert board["due_reviews"] == []
+
+
+def test_before_the_interval_there_really_is_nothing_due(
+    client: TestClient,
+    repos: Repositories,
+) -> None:
+    """**给了时刻但没到期，那是真的没有** ✓✓--**跟「不知道」分得开** ✓✓ ✓✓。
+
+    **间隔到了才算数** ✓✓--**学会是一天前，就还没到期** ✗✗ ✓✓。
+    """
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+
+    board = _dashboard(client, learner_id, course_id, now=AT + 3600)
+
+    assert board["reviews_at"] == AT + 3600
+    assert board["due_reviews"] == []
+
+
+def test_due_reviews_do_not_reorder_the_next_step(
+    client: TestClient,
+    repos: Repositories,
+) -> None:
+    """**有到期复习也不改「下一步」** ✓✓--**看板不替计划重排** ✗✗ ✓✓。
+
+    **复习要不要排在计划前面是结构性的决定** ✗✗--**复习单元占不占每日投入**
+    ✗✗--**那是 P4-2** ✗✗--**看板只报事实** ✓✓--**同一个顺序不能放两处** ✓✓
+    （ADR-0015 ✓✓）✓✓。
+    """
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+    goal_id = _goal(client, learner_id, course_id)
+    client.post(f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次规划&at={AT}")
+
+    board = _dashboard(client, learner_id, course_id, goal_id, now=AT + 2 * 86400)
+
+    assert board["due_reviews"]
+    assert board["next_step"]["kind"] == "unit"
+    assert board["next_step"]["title"] == "闭包"
+
+
+def test_the_reviews_are_the_learners_own(client: TestClient, repos: Repositories) -> None:
+    """**复习是「这个学习者在这门课上」的** ✓✓--**别人的进度不能算到头上** ✗✗ ✓✓。
+
+    **同一个学习者 id 换个课程也不是同一份复习** ✓✓--**复习历史的身份是
+    ``(learner_id, course_id)`` 这一对** ✓✓（ADR-0018 ✓✓）✓✓。
+    """
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+
+    other = client.post(
+        f"{API_PREFIX}/courses",
+        json={"title": "另一门课", "points": [{"id": "z1", "title": "别处"}]},
+    ).json()
+    board = _dashboard(client, learner_id, str(other["id"]), now=AT + 2 * 86400)
+
+    assert board["due_reviews"] == []
 
 
 # --- 薄弱点 ---------------------------------------------------------------

@@ -128,6 +128,7 @@
         currentGoal,
         currentLearner,
         el,
+        setApiKey,
         setCurrentGoal,
         setCurrentLearner,
         showError,
@@ -236,6 +237,9 @@
         try {
           const learner = await api("/learners", { method: "POST", body: { name } });
           setCurrentLearner(learner.id);
+          // **密钥只在登记这一刻给一次** ✓✓--**这个浏览器得留着它** ✓✓--
+          // **不然学习者作用域的端点全都 401** ✗✗（ADR-0070 ✓✓）✓✓。
+          setApiKey(learner.api_key);
           renderCurrent();
           await loadGoals();
           showNotice(message, `学习者 ${learner.name} 登记好了，标识 ${learner.id}。`);

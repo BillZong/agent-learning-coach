@@ -56,6 +56,11 @@
       </section>
 
       <section class="card">
+        <h2>该复习的<span class="hint" id="reviews-meta"></span></h2>
+        <div id="reviews"><p class="empty">先填学习者与课程。</p></div>
+      </section>
+
+      <section class="card">
         <h2>知识点<span class="hint" id="points-meta"></span></h2>
         <p class="muted small">
           状态是学习流程里的位置；掌握度是证据支持的程度；确信度是证据够不够。
@@ -96,6 +101,8 @@
       const message = document.getElementById("message");
       const nextStep = document.getElementById("next-step");
       const nextMeta = document.getElementById("next-meta");
+      const reviewsBox = document.getElementById("reviews");
+      const reviewsMeta = document.getElementById("reviews-meta");
       const pointsBox = document.getElementById("points");
       const pointsMeta = document.getElementById("points-meta");
       const weaknessBox = document.getElementById("weaknesses");
@@ -158,6 +165,42 @@
         }
         nextStep.append(el("p", { text: step.detail }));
         nextStep.append(el("p", { class: "muted small", text: "没有计划，也没有证据——先做一次诊断。" }));
+      }
+
+      /**
+       * 该复习的：到期复习是事实，不是「下一步」——看板不替计划重排。
+       * 没说清时刻就是「不知道」，不能说成「没有到期」。
+       */
+      function renderReviews(reviews, reviewsAt, titles) {
+        clear(reviewsBox);
+        reviewsMeta.textContent = "";
+        if (reviewsAt === null || reviewsAt === undefined) {
+          reviewsBox.append(el("p", { class: "empty", text: "没问过——不知道有没有到期的复习。" }));
+          return;
+        }
+        if (!reviews.length) {
+          reviewsMeta.textContent = `按 ${formatTime(reviewsAt)} 算`;
+          reviewsBox.append(el("p", { class: "empty", text: "现在没有到期的复习。" }));
+          return;
+        }
+        reviewsMeta.textContent = `${reviews.length} 个 · 按 ${formatTime(reviewsAt)} 算`;
+        const list = el("ul", { class: "plain" });
+        for (const review of reviews) {
+          const item = el("li");
+          const title = titles.get(review.point_id) || review.point_id;
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: title }),
+              el("span", { class: "muted small", text: `到期 ${formatTime(review.due_at)}` }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: review.reason }));
+          list.append(item);
+        }
+        reviewsBox.append(list);
+        reviewsBox.append(
+          el("p", { class: "muted small", text: "这些点到期了——计划里还没有复习单元。" }),
+        );
       }
 
       function renderPoints(points) {
@@ -327,8 +370,12 @@
             params.set("goal_id", goalId);
             setCurrentGoal(goalId);
           }
+          // **时刻由这里给** ✓✓——**浏览器时钟** ✓✓--**跟其它 at 同一个来源**
+          // ✓✓--**不给就没有到期复习那一段** ✓✓ ✓✓。
+          params.set("now", String(Date.now() / 1000));
           const board = await api(`/dashboard?${params.toString()}`);
           renderNext(board.next_step);
+          renderReviews(board.due_reviews, board.reviews_at, new Map(board.points.map((p) => [p.point_id, p.title])));
           renderPoints(board.points);
           renderWeaknesses(board.weaknesses);
           renderPlan(board.plan);

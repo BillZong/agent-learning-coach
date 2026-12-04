@@ -94,7 +94,11 @@ export function clear(node) {
 export function showError(node, error) {
   clear(node);
   const code = error instanceof ApiError ? `（${error.code}）` : "";
-  node.append(el("div", { class: "error", text: `出错了${code}：${error.message}` }));
+  const hint =
+    error instanceof ApiError && error.status === 401
+      ? "——这个浏览器没有那个学习者的密钥，请到「学习目标」页登记一次"
+      : "";
+  node.append(el("div", { class: "error", text: `出错了${code}：${error.message}${hint}` }));
 }
 
 /**显示一条普通提示。 */
@@ -111,6 +115,25 @@ export function currentLearner() {
 /**记住当前的学习者。 */
 export function setCurrentLearner(id) {
   localStorage.setItem("aglc.learner", id);
+}
+
+/**
+ * 当前学习者的凭证。
+ *
+ * 学习者作用域的端点都要凭证（ADR-0070）——**密钥只在登记那一刻给一次**，
+ * 所以这个浏览器得自己留着它。
+ */
+export function currentApiKey() {
+  return localStorage.getItem("aglc.apikey") || "";
+}
+
+/**记住（或忘掉）当前学习者的凭证。 */
+export function setApiKey(key) {
+  if (key) {
+    localStorage.setItem("aglc.apikey", key);
+  } else {
+    localStorage.removeItem("aglc.apikey");
+  }
 }
 
 /**当前的目标标识。 */

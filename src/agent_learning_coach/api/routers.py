@@ -929,19 +929,21 @@ async def read_due_reviews(
     learner_id: Annotated[str, Query(description="学习者标识")],
     course_id: Annotated[str, Query(description="课程标识")],
     principal: Annotated[LearnerId, Depends(_principal)],
-    now: Annotated[float, Query(description="当前时刻（epoch 秒）")] = 0.0,
+    now: Annotated[float, Query(description="当前时刻（epoch 秒）")],
 ) -> list[DueReviewResponse]:
     """**算出该复习哪些点了** ✓✓--**从进度与复习历史算出来** ✓✓ ✓✓。
 
     **候选是「当前已学会」的点** ✓✓--**没学会的复习不了** ✓✓ ✓✓。
+
+    **时刻是必填的** ✓✓--**没有时刻就没有「到期」这回事** ✗✗--**默认当成 0 会
+    变成「什么都不到期」** ✗✗--**那是把「不知道」说成「没有」** ✗✗ ✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         learner_id: 学习者标识 ✓✓。
         course_id: 课程标识 ✓✓。
         principal: 调用方 ✓✓。
-        now: 当前时刻（epoch 秒） ✓✓--**不给就是 0** ✗✗--**那就没有任何东西到期**
-            ✗✗--**调用方得自己给** ✓✓ ✓✓。
+        now: 当前时刻（epoch 秒） ✓✓--**不给就答不了这个问题** ✓✓ ✓✓。
 
     Returns:
         到期的复习任务 ✓✓--**按到期时刻排** ✓✓ ✓✓。
@@ -998,7 +1000,7 @@ async def read_progress(
     response_model=DashboardResponse,
     summary="学习看板",
 )
-async def read_dashboard(
+async def read_dashboard(  # noqa: PLR0917 -- 六个参数都是这个端点要用的
     request: Request,
     learner_id: Annotated[str, Query(description="学习者标识")],
     course_id: Annotated[str, Query(description="课程标识")],
@@ -1007,11 +1009,18 @@ async def read_dashboard(
         str | None,
         Query(description="目标标识；不给就只看课程级的部分"),
     ] = None,
+    now: Annotated[
+        float | None,
+        Query(description="当前时刻（epoch 秒）；不给就不知道有没有到期的复习"),
+    ] = None,
 ) -> DashboardResponse:
-    """**一屏看板** ✓✓--**进度、掌握度、薄弱点、计划与计划变更** ✓✓。
+    """**一屏看板** ✓✓--**进度、掌握度、薄弱点、计划、计划变更与到期复习** ✓✓。
 
     **目标可以不给** ✓✓--**不给就只看课程级的部分** ✓✓（进度、掌握度、薄弱点
     ✓✓），**计划段就没有** ✓✓--**看板不替学习者选目标** ✗✗ ✓✓。
+
+    **时刻可以不给** ✓✓--**不给就没有到期复习那一段** ✓✓--**那一段说的是
+    「不知道」，不是「没有到期」** ✓✓（ADR-0023 ✓✓）✓✓。
 
     **为什么是一个端点而不是五个** ✓✓--**看板要的是「一致的一屏」** ✓✓：
     **分五次请求，五段数据来自五个时刻** ✗✗--**那是撕开的视图** ✗✗ ✓✓。
@@ -1021,6 +1030,7 @@ async def read_dashboard(
         learner_id: 学习者标识 ✓✓。
         course_id: 课程标识 ✓✓。
         goal_id: 目标标识 ✓✓；不给时为空 ✓✓。
+        now: 当前时刻（epoch 秒） ✓✓；不给时为空 ✓✓。
 
     Returns:
         看板 ✓✓。
@@ -1033,6 +1043,7 @@ async def read_dashboard(
         learner_id=LearnerId(learner_id),
         course_id=CourseId(course_id),
         goal_id=GoalId(goal_id) if goal_id else None,
+        now=now,
     )
     return dashboard_to_response(view)
 

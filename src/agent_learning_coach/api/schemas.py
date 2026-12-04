@@ -687,6 +687,18 @@ class DashboardResponse(BaseModel):
     plan: PlanVersionResponse | None = None
     changes: list[PlanChangeResponse] = Field(default_factory=list)
 
+    due_reviews: list[DueReviewResponse] = Field(
+        default_factory=list,
+        description="到期该复习的点；空的时候看 reviews_at 才知道是「没有」还是「不知道」",
+    )
+    """**到期该复习的点** ✓✓--**按到期时刻排** ✓✓ ✓✓。"""
+
+    reviews_at: float | None = Field(
+        default=None,
+        description="这些复习是按哪个时刻算的；为空表示没问过",
+    )
+    """**算复习的时刻** ✓✓--**为空是「不知道」，不是「没有到期」** ✓✓ ✓✓。"""
+
 
 def dashboard_to_response(view: DashboardView) -> DashboardResponse:
     """学习看板 → 响应体 ✓✓。
@@ -769,6 +781,8 @@ def dashboard_to_response(view: DashboardView) -> DashboardResponse:
             )
             for change in view.changes
         ],
+        due_reviews=[due_review_to_response(task) for task in view.due_reviews],
+        reviews_at=view.reviews_at,
     )
 
 

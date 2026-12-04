@@ -593,7 +593,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - AI Tutor 交互。**vv(Day 60)**--**会话 + 对话 + 练习 + 反馈** vv。
    - 练习与评估展示。**vv(Day 60)**--**提交即得反馈;答案不外泄** vv。
    - 学习进度展示。**vv(Day 59)**--**按知识点的状态 + 下一步** vv。
-   - 学习看板。**vv(Day 61)**--**一屏看完;先说下一步** vv。
+   - 学习看板。**vv(Day 61)**--**一屏看完;先说下一步** vv。**✓✓（Day 70 ✓✓）**--**接上到期复习** ✓✓--**带名字、带时刻、带为什么** ✓✓（[ADR-0074](../architecture/decisions/0074-dashboard-due-reviews.md) ✓✓）✓✓
    - 数据可视化取舍。**vv(Day 61)**--**只用两种徽标;不画图表** vv。
 
 3. Observability
@@ -633,7 +633,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 - [x] 核心业务状态持久化。**✓✓（Day 68 ✓✓）**--**「数据活过进程重启」有测试为证** ✓✓（[ADR-0071](../architecture/decisions/0071-sql-adapter.md) ✓✓）✓✓
 - [x] 计划自适应真的落版本。**✓✓（Day 69 ✓✓）**--**到期复习接进自适应** ✓✓（[ADR-0073](../architecture/decisions/0073-due-reviews-into-adaptation.md) ✓✓）--**不用人点头的那条路也落版本** ✓✓ ✓✓
 - [x] API 认证。**vv(Day 67 ✓✓)**--**每学习者一把密钥** ✓✓，**学习者与目标作用域的端点都保护了** ✓✓（[ADR-0070](../architecture/decisions/0070-api-authentication.md) ✓✓）✓✓
-- [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**
+- [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**--**Day 70 补上了凭证** ✓✓--**Day 67 的认证把界面打瞎了三天** ✓✓（[ADR-0075](../architecture/decisions/0075-ui-credentials.md) ✓✓）✓✓
 - [x] 完整学习流程演示。**vv(Day 66 ✓✓)**--**`docs/product/demo-guide.md`** ✓✓
 - [ ] Agent Observability。**（Trace / Metrics 已有 ✓✓，OpenTelemetry 未接）** ✗✗
 - [x] 核心链路测试。**vv(Day 64 ✓✓)**--**八种故障注入** ✓✓

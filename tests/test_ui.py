@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -134,6 +135,58 @@ def test_every_page_script_parses(tmp_path: Path) -> None:
             check=False,
         )
         assert result.returncode == 0, f"{page}: {result.stderr}"
+
+
+_CREDENTIAL_HARNESS = """
+// 界面脚本的行为检查：真的跑一遍 ``api()``，看它有没有带上凭证。
+// **不能只测源码里有没有那个词** ✗✗——**那测的是文本，不是行为** ✗✗。
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => store.set(key, value),
+  removeItem: (key) => store.delete(key),
+};
+let seen = null;
+globalThis.fetch = async (url, init) => {
+  seen = { url, init };
+  return { ok: true, status: 200, json: async () => ({ ok: true }) };
+};
+const app = await import("./app.mjs");
+app.setApiKey("aglc.learner-1.secret");
+await app.api("/learners/x");
+console.log(JSON.stringify({ header: seen.init.headers.Authorization }));
+"""
+
+
+def test_the_ui_sends_the_credential(tmp_path: Path) -> None:
+    """**界面请求要带凭证** ✓✓--**不带就是 401** ✗✗ ✓✓。
+
+    **这是 Day 70 踩出来的坑** ✓✓--**Day 67 上了认证** ✗✗，**ADR-0070 明说
+    「界面要跟着改」** ✗✗--**但界面一直没改** ✗✗--**页面发得出来、接口全 401**
+    ✗✗--**看板一片空白** ✗✗ ✓✓。
+
+    **没有 node 就跳过** ✓✓--**别让没装 node 的机器红** ✗✗ ✓✓。
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("没有 node，跳过界面脚本的行为检查")
+
+    source = (Path(__file__).parents[1] / "src/agent_learning_coach/ui/assets/app.js").read_text()
+    module = tmp_path / "app.mjs"
+    module.write_text(source)
+    harness = tmp_path / "harness.mjs"
+    harness.write_text(_CREDENTIAL_HARNESS)
+
+    result = subprocess.run(
+        [node, str(harness)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+
+    assert payload["header"] == "Bearer aglc.learner-1.secret"
 
 
 def test_the_static_assets_are_served(client: TestClient) -> None:

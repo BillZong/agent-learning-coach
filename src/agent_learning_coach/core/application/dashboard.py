@@ -11,11 +11,17 @@
   ✓✓），**这里只调用** ✓✓；
 - **计划与变更是事实** ✓✓--**版本在版本仓储里** ✓✓；
 - **「下一个该学哪个」是现算的** ✓✓--**计划是快照，进度会往前走** ✓✓
-  （``next_unit`` ✓✓）✓✓。
+  （``next_unit`` ✓✓）✓✓；
+- **到期复习是算出来的** ✓✓--**从复习历史与进度算** ✓✓--**但「现在」由调用方
+  给** ✓✓（ADR-0053 ✓✓）✓✓。
 
 **它不预测** ✗✗--**「以后会怎样」没有证据** ✗✗（ADR-0023 ✓✓）✓✓。
 **它不下判断式的结论** ✗✗--**「你落后了」这种话不进看板** ✗✗--**只说下一步**
 ✓✓ ✓✓。
+
+**它不替计划重排** ✗✗--**复习要不要排在计划前面** ✗✗--**那是「复习单元占不占
+每日投入」的结构性决定** ✗✗（**P4-2** ✗✗）✓✓--**看板只报事实，不发明排期**
+✓✓--**同一个顺序不能放两处** ✓✓（ADR-0015 ✓✓）✓✓。
 
 **「不知道」是显示得出来的一等状态** ✓✓--**没有证据就没有掌握度** ✓✓，
 **不是 0** ✗✗（ADR-0023 ✓✓）✓✓。
@@ -26,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from agent_learning_coach.core.application.mastery import MasteryRecord, MasterySource
+from agent_learning_coach.core.application.review import DueReviewSource
 from agent_learning_coach.core.application.weakness import WeaknessService
 from agent_learning_coach.core.application.workflow import NotFoundError
 from agent_learning_coach.core.learning.domain import (
@@ -36,6 +43,7 @@ from agent_learning_coach.core.learning.domain import (
 )
 from agent_learning_coach.core.learning.planning import next_unit
 from agent_learning_coach.core.learning.progress import LearningProgress, LearningState
+from agent_learning_coach.core.learning.review import ReviewTask
 from agent_learning_coach.core.learning.versions import (
     PlanChange,
     PlanVersion,
@@ -171,6 +179,18 @@ class DashboardView:
     titles: tuple[tuple[KnowledgePointId, str], ...] = ()
     """知识点 → 名字 ✓✓--**给解释用** ✓✓--**「k-closure」没人看得懂** ✓✓ ✓✓。"""
 
+    due_reviews: tuple[ReviewTask, ...] = ()
+    """**到期该复习的点** ✓✓--**按到期时刻排** ✓✓ ✓✓。
+
+    **空的有两种意思** ✓✓--**看 ``reviews_at`` 才分得清** ✓✓：**``reviews_at``
+    有值而这里是空** ✓✓--**真的没有到期** ✓✓；**``reviews_at`` 是空的** ✓✓--
+    **没问过** ✓✓--**那是「不知道」，不是「没有到期」** ✓✓（ADR-0023 ✓✓）✓✓。
+    """
+
+    reviews_at: float | None = None
+    """**这些复习是按哪个时刻算的** ✓✓--**为空表示没问过** ✓✓--**「不知道」
+    是一等状态** ✓✓（ADR-0023 ✓✓）✓✓。"""
+
 
 @dataclass
 class DashboardService:
@@ -194,22 +214,37 @@ class DashboardService:
     plans: PlanVersionRepository | None = None
     """计划版本仓储 ✓✓（可选 ✓✓）--**没有它就没有计划段** ✓✓ ✓✓。"""
 
+    reviews: DueReviewSource | None = None
+    """**到期复习的来源** ✓✓--**窄端口** ✓✓--**跟自适应问的是同一个问题**
+    ✓✓（**端口让它们问同一个问题** ✓✓）✓✓。
+
+    **不给就没有复习段** ✓✓--**看板不自己算复习** ✗✗--**那是复习服务的活**
+    ✓✓ ✓✓。
+    """
+
     async def view(
         self,
         *,
         learner_id: LearnerId,
         course_id: CourseId,
         goal_id: GoalId | None = None,
+        now: float | None = None,
     ) -> DashboardView:
         """凑出一屏看板 ✓✓。
 
         **目标可以不给** ✓✓--**不给就只看板级的部分** ✓✓（进度、掌握度、薄弱点
         ✓✓），**不给计划段** ✓✓--**看板不替学习者选目标** ✗✗ ✓✓。
 
+        **时刻可以不给** ✓✓--**不给就不问到期复习** ✓✓--**看板说「不知道」，
+        不说「没有到期」** ✓✓（ADR-0023 ✓✓）✓✓。
+
         Args:
             learner_id: 学习者标识 ✓✓。
             course_id: 课程标识 ✓✓。
             goal_id: 目标标识 ✓✓；不给时为空 ✓✓。
+            now: 当前时刻（epoch 秒） ✓✓--**不给就不知道有没有到期的复习** ✓✓
+                --**由调用方传入** ✓✓--**领域层与应用层都不读时钟** ✓✓
+                （ADR-0053 ✓✓）✓✓。
 
         Returns:
             看板 ✓✓。
@@ -256,6 +291,8 @@ class DashboardService:
 
         plan, changes = await self._plan(goal_id)
 
+        due_reviews, reviews_at = await self._due_reviews(learner_id, course_id, now)
+
         return DashboardView(
             learner_id=learner_id,
             course_id=course_id,
@@ -272,6 +309,8 @@ class DashboardService:
             plan=plan,
             changes=changes,
             titles=tuple(titles.items()),
+            due_reviews=due_reviews,
+            reviews_at=reviews_at,
         )
 
     async def _check_goal(self, goal_id: GoalId | None) -> None:
@@ -332,6 +371,31 @@ class DashboardService:
         current = current_plan_version(versions, goal_id=goal_id)
         history = plan_change_history(plan_versions(versions, goal_id=goal_id))
         return current, history
+
+    async def _due_reviews(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        now: float | None,
+    ) -> tuple[tuple[ReviewTask, ...], float | None]:
+        """**到期该复习的点** ✓✓--**问复习服务，不自己算** ✓✓。
+
+        **没给时刻就不问** ✓✓--**没有时刻就没有「到期」这回事** ✗✗--**问了
+        只能问出一个假的答案** ✗✗--**所以这一段是「不知道」** ✓✓（ADR-0023 ✓✓）
+        ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+            now: 当前时刻（epoch 秒） ✓✓；不给时为空 ✓✓。
+
+        Returns:
+            到期的复习任务与**算它们的时刻** ✓✓--**时刻为空就是没问过** ✓✓ ✓✓。
+        """
+        if self.reviews is None or now is None:
+            return (), None
+        tasks = await self.reviews.due(learner_id, course_id, now=now)
+        return tasks, now
 
 
 def _merge_points(
