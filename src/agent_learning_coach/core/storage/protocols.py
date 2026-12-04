@@ -49,6 +49,7 @@ from agent_learning_coach.core.learning.evidence import AssessmentEvidence
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.review import ReviewHistory
 from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
@@ -203,6 +204,44 @@ class ProgressRepository(Protocol):
 
     async def save(self, record: Stored[LearningProgress]) -> Stored[LearningProgress]:
         """写入进度（新建或整体替换）。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        ...
+
+
+@runtime_checkable
+class ReviewRepository(Protocol):
+    """复习历史的仓储。
+
+    身份是 ``(learner_id, course_id)`` 这一对——和进度一样（ADR-0018）。
+    """
+
+    async def load(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+    ) -> Stored[ReviewHistory] | None:
+        """读取某学习者在某门课上的复习历史。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        ...
+
+    async def save(self, record: Stored[ReviewHistory]) -> Stored[ReviewHistory]:
+        """写入复习历史（新建或整体替换）。
 
         Args:
             record: 待写入的记录。
@@ -846,6 +885,7 @@ __all__ = [
     "LearnerRepository",
     "PlanVersionRepository",
     "ProgressRepository",
+    "ReviewRepository",
     "Stored",
     "TaskRepository",
     "ensure_writable",

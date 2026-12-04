@@ -69,6 +69,7 @@ from agent_learning_coach.core.learning.progress import (
     PointProgress,
     PointTransition,
 )
+from agent_learning_coach.core.learning.review import ReviewHistory, ReviewRecord
 from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
@@ -620,6 +621,72 @@ def progress_from_dict(payload: dict[str, Any]) -> LearningProgress:
         learner_id=LearnerId(_text(body, "learner_id")),
         course_id=CourseId(_text(body, "course_id")),
         points=tuple(_point_progress_from_dict(item) for item in _objects(body, "points")),
+    )
+
+
+# --- 复习历史 -----------------------------------------------------------
+
+
+def _review_record_to_dict(record: ReviewRecord) -> dict[str, Any]:
+    """复习记录 → 负载片段。"""
+    return {
+        "point_id": str(record.point_id),
+        "at": record.at,
+        "passed": record.passed,
+    }
+
+
+def _review_record_from_dict(payload: dict[str, Any]) -> ReviewRecord:
+    """负载片段 → 复习记录。"""
+    passed = payload.get("passed")
+    if not isinstance(passed, bool):
+        raise DecodeError(f"复习记录的 passed 必须是布尔值：{passed!r}")
+    return ReviewRecord(
+        point_id=KnowledgePointId(_text(payload, "point_id")),
+        at=_float(payload, "at"),
+        passed=passed,
+    )
+
+
+def review_history_to_dict(history: ReviewHistory) -> dict[str, Any]:
+    """复习历史 → 负载。
+
+    **间隔不在负载里**：间隔是算出来的（ADR-0015）。
+
+    Args:
+        history: 复习历史。
+
+    Returns:
+        JSON 兼容的负载。
+    """
+    return _envelope(
+        "review_history",
+        {
+            "learner_id": str(history.learner_id),
+            "course_id": str(history.course_id),
+            "records": [_review_record_to_dict(record) for record in history.records],
+        },
+    )
+
+
+def review_history_from_dict(payload: dict[str, Any]) -> ReviewHistory:
+    """负载 → 复习历史。
+
+    Args:
+        payload: 负载。
+
+    Returns:
+        复习历史。
+
+    Raises:
+        DecodeError: 负载结构不对。
+        DomainError: 负载里的事实不合法（构造期校验）。
+    """
+    body = _unwrap(payload, "review_history")
+    return ReviewHistory(
+        learner_id=LearnerId(_text(body, "learner_id")),
+        course_id=CourseId(_text(body, "course_id")),
+        records=tuple(_review_record_from_dict(item) for item in _objects(body, "records")),
     )
 
 
@@ -1398,6 +1465,8 @@ __all__ = [
     "plan_version_to_dict",
     "progress_from_dict",
     "progress_to_dict",
+    "review_history_from_dict",
+    "review_history_to_dict",
     "task_from_dict",
     "task_to_dict",
 ]

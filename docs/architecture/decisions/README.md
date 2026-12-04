@@ -89,3 +89,5 @@
 | [0068](0068-security-review.md) | 安全评审--把威胁模型写下来,再把剩余风险记进台账 | 已接受 |
 | [0069](0069-delivery-docs-and-demo.md) | 交付收口--能跑起来才算交付 | 已接受 |
 | [0070](0070-api-authentication.md) | API 认证--凭证跟着学习者走 | 已接受 |
+| [0071](0071-sql-adapter.md) | SQL 适配器--同一套仓储契约,两种实现,答案必须一样 | 已接受 |
+| [0072](0072-review-history-persistence.md) | 复习记录--历史要存下来,间隔才算得出来 | 已接受 |

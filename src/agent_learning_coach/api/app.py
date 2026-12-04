@@ -18,13 +18,21 @@
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Lifespan
 
-from agent_learning_coach.api.dependencies import Repositories, Services, build_services
+from agent_learning_coach.api.dependencies import (
+    Repositories,
+    Services,
+    build_postgres_repositories,
+    build_services,
+)
 from agent_learning_coach.api.errors import install_error_handlers
 from agent_learning_coach.api.routers import (
     course_router,
@@ -35,6 +43,7 @@ from agent_learning_coach.api.routers import (
     learner_router,
     plan_router,
     progress_router,
+    review_router,
     rubric_router,
     session_router,
     submission_router,
@@ -57,9 +66,11 @@ from agent_learning_coach.core.storage import (
     InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryReviewRepository,
     InMemoryRubricRepository,
     InMemorySubmissionRepository,
     InMemoryTaskRepository,
+    PostgresPool,
 )
 
 API_PREFIX = "/api/v1"
@@ -131,6 +142,7 @@ def _memory_repositories() -> Repositories:
         courses=InMemoryCourseRepository(),
         goals=InMemoryGoalRepository(),
         progresses=InMemoryProgressRepository(),
+        reviews=InMemoryReviewRepository(),
         diagnoses=InMemoryDiagnosisRepository(),
         plans=InMemoryPlanVersionRepository(),
         diagnostic_exercises=InMemoryDiagnosticExerciseRepository(),
@@ -149,12 +161,18 @@ def create_app_with(
     *,
     title: str = "AI 学习教练 API",
     llm: LLMClient | None = None,
+    lifespan: Lifespan[FastAPI] | None = None,
 ) -> FastAPI:
     """用给定的仓储造一个应用 ✓✓。
+
+    **lifespan 管的是「应用活着这段时间」** ✓✓--**连接池要在这段时间里开着**
+    ✓✓--**它归应用管，不归调用方管** ✓✓ ✓✓。
 
     Args:
         repositories: 仓储盒子 ✓✓。
         title: 应用标题 ✓✓。
+        llm: 模型客户端 ✓✓--**不给就用 mock** ✓✓。
+        lifespan: 应用的生命周期钩子 ✓✓。
 
     Returns:
         应用 ✓✓。
@@ -166,6 +184,7 @@ def create_app_with(
             "AI 学习教练的 HTTP 接口。**它只做翻译**——业务规则在领域层，"
             "编排顺序在应用层（ADR-0015）。"
         ),
+        lifespan=lifespan,
     )
     services: Services = build_services(repositories, llm=llm or _mock_llm())
     app.state.services = services
@@ -178,6 +197,7 @@ def create_app_with(
     app.include_router(diagnosis_router, prefix=API_PREFIX)
     app.include_router(plan_router, prefix=API_PREFIX)
     app.include_router(progress_router, prefix=API_PREFIX)
+    app.include_router(review_router, prefix=API_PREFIX)
     app.include_router(dashboard_router, prefix=API_PREFIX)
     app.include_router(task_router, prefix=API_PREFIX)
     app.include_router(session_router, prefix=API_PREFIX)
@@ -206,6 +226,60 @@ def create_app_with(
         return {"status": "ok"}
 
     return app
+
+
+def create_app_with_postgres(
+    dsn: str,
+    *,
+    title: str = "AI 学习教练 API",
+    llm: LLMClient | None = None,
+    schema: str | None = None,
+) -> FastAPI:
+    """用 PostgreSQL 造一个应用 ✓✓--**数据活过进程重启** ✓✓。
+
+    **连接池跟着应用走** ✓✓--**应用开时开、应用关时关** ✓✓--**连接池绑在事件
+    循环上** ✗✗--**换个循环用它会超时** ✗✗ ✓✓。
+
+    **表要先建好** ✓✓--**迁移在 ``migrations/``** ✓✓--**这个函数不建表** ✗✗--
+    **建表是部署的事** ✗✗ ✓✓。
+
+    Args:
+        dsn: PostgreSQL 连接串 ✓✓。
+        title: 应用标题 ✓✓。
+        llm: 模型客户端 ✓✓--**不给就用 mock** ✓✓。
+        schema: 表所在的 schema ✓✓--**不给就用连接的默认 search_path** ✓✓。
+
+    Returns:
+        应用 ✓✓。
+    """
+    pool = PostgresPool(dsn, schema=schema)
+
+    @asynccontextmanager
+    async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """管理连接池的生命周期 ✓✓--**开时开，关时关** ✓✓ ✓✓。
+
+        **连接池必须在应用自己的循环里开，在同一个循环里关** ✓✓--**换个循环用它
+        会超时** ✗✗ ✓✓。
+
+        Args:
+            app: 应用 ✓✓。
+
+        Yields:
+            空 ✓✓--**产出的是「应用活着」这段时间** ✓✓ ✓✓。
+        """
+        await pool.open()
+        app.state.pool = pool
+        try:
+            yield
+        finally:
+            await pool.close()
+
+    return create_app_with(
+        build_postgres_repositories(pool),
+        title=title,
+        llm=llm,
+        lifespan=_lifespan,
+    )
 
 
 def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:

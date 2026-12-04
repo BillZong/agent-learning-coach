@@ -18,7 +18,7 @@ dependencies = [
     "numpy>=1.26",
     "scikit-learn>=1.4",
     "tiktoken>=0.7.0",
-    "psycopg[binary]>=3.2.0",
+    "psycopg[binary,pool]>=3.2.0",
     "pgvector>=0.4.0",
     "e2b-code-interpreter>=1.0.0",
     "pymupdf>=1.24.0",
@@ -127,6 +127,10 @@ ignore = [
 ]
 # SQL 模板是常量，值全部走绑定参数——拼接的只有表名与索引名（内部生成）。
 "src/agent_learning_coach/core/rag/store.py" = [
+    "S608",
+]
+# 同上：表名与列名都是类常量（ADR-0071），值一律走绑定参数。
+"src/agent_learning_coach/core/storage/postgres.py" = [
     "S608",
 ]
 

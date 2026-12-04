@@ -228,15 +228,12 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 
 #### 阶段交付物
 
-- [x] 学习领域仓储层（协议 + schema + 校验复用；ADR-0026；SQL 适配器待驱动选型）。
 - [x] 应用层用例服务（诊断 → 进度 → 计划；ADR-0027）。
 - [x] 主题笔记：[`25-persistence-baseline.md`](../learning/topics/25-persistence-baseline.md)、
   [`26-application-services.md`](../learning/topics/26-application-services.md)。
 
 #### 阶段验收标准
 
-- [x] 目标、进度、诊断、计划版本可以落库并取回（内存实现 + PostgreSQL schema；
-  SQL 适配器待驱动选型）。
 - [x] 绕过领域对象的非法数据进不去（解码重跑领域层不变量 + CHECK 约束）。
 - [x] 诊断 → 进度 → 计划有一个可调用的用例。
 - [x] 诊断与进度不一致时有确定处置且被报告。

@@ -44,6 +44,7 @@ from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.planning import LearningPlan, LearningUnit
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.review import ReviewHistory, ReviewTask
 from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.versions import PlanVersion
@@ -1041,6 +1042,101 @@ class ProgressResponse(BaseModel):
     """**各知识点的进度** ✓✓。"""
 
 
+class ReviewCreate(BaseModel):
+    """**记一次复习** 的请求体 ✓✓。"""
+
+    point_id: str = Field(description="复习的是哪个知识点")
+    """**知识点标识** ✓✓。"""
+
+    at: float = Field(description="复习时刻（epoch 秒）")
+    """**复习时刻** ✓✓--**由调用方给** ✓✓--**服务端不替学习者决定「现在」** ✗✗ ✓✓。"""
+
+    passed: bool = Field(description="这次有没有记住")
+    """**这次有没有记住** ✓✓--**是判定，不是服务端猜的** ✓✓ ✓✓。"""
+
+
+class ReviewRecordResponse(BaseModel):
+    """**一条复习记录** 的响应体 ✓✓。"""
+
+    point_id: str = Field(description="知识点标识")
+    """**知识点标识** ✓✓。"""
+
+    at: float = Field(description="复习时刻（epoch 秒）")
+    """**复习时刻** ✓✓。"""
+
+    passed: bool = Field(description="这次有没有记住")
+    """**这次有没有记住** ✓✓。"""
+
+
+class ReviewHistoryResponse(BaseModel):
+    """**复习历史** 的响应体 ✓✓。"""
+
+    learner_id: str = Field(description="学习者标识")
+    """**学习者标识** ✓✓。"""
+
+    course_id: str = Field(description="课程标识")
+    """**课程标识** ✓✓。"""
+
+    records: list[ReviewRecordResponse] = Field(default_factory=list, description="复习记录")
+    """**复习记录** ✓✓--**按时间排** ✓✓ ✓✓。"""
+
+
+class DueReviewResponse(BaseModel):
+    """**一个到期的复习任务** 的响应体 ✓✓。"""
+
+    point_id: str = Field(description="该复习哪个知识点")
+    """**知识点标识** ✓✓。"""
+
+    due_at: float = Field(description="到期时刻（epoch 秒）")
+    """**到期时刻** ✓✓。"""
+
+    interval_days: int = Field(description="这次的间隔（天）")
+    """**间隔** ✓✓--**从复习历史算出来的** ✓✓--**没有实证** ✗✗ ✓✓。"""
+
+    reason: str = Field(description="为什么现在该复习它")
+    """**为什么** ✓✓--**「为什么学它」要能回答** ✓✓ ✓✓。"""
+
+
+def review_history_to_response(history: ReviewHistory) -> ReviewHistoryResponse:
+    """复习历史 → 响应体 ✓✓。
+
+    Args:
+        history: 复习历史。
+
+    Returns:
+        响应体。
+    """
+    return ReviewHistoryResponse(
+        learner_id=str(history.learner_id),
+        course_id=str(history.course_id),
+        records=[
+            ReviewRecordResponse(
+                point_id=str(record.point_id),
+                at=record.at,
+                passed=record.passed,
+            )
+            for record in history.records
+        ],
+    )
+
+
+def due_review_to_response(task: ReviewTask) -> DueReviewResponse:
+    """到期复习任务 → 响应体 ✓✓。
+
+    Args:
+        task: 到期复习任务。
+
+    Returns:
+        响应体。
+    """
+    return DueReviewResponse(
+        point_id=str(task.point_id),
+        due_at=task.due_at,
+        interval_days=task.interval_days,
+        reason=task.reason,
+    )
+
+
 def progress_to_response(progress: LearningProgress) -> ProgressResponse:
     """学习进度 → 响应体 ✓✓。
 
@@ -1571,6 +1667,7 @@ __all__ = [
     "DiagnosticExerciseCreate",
     "DiagnosticExerciseResponse",
     "DiagnosticVerdictResponse",
+    "DueReviewResponse",
     "EvidenceInputModel",
     "GoalCreate",
     "GoalResponse",
@@ -1590,6 +1687,9 @@ __all__ = [
     "PointTransitionResponse",
     "PracticeExerciseCreate",
     "ProgressResponse",
+    "ReviewCreate",
+    "ReviewHistoryResponse",
+    "ReviewRecordResponse",
     "TaskAnswerRequest",
     "TaskCancelRequest",
     "TaskConfirmationResponse",
@@ -1603,6 +1703,7 @@ __all__ = [
     "course_to_response",
     "dashboard_to_response",
     "diagnosis_to_response",
+    "due_review_to_response",
     "evidence_input_to_domain",
     "exercise_to_response",
     "feedback_to_response",
@@ -1611,6 +1712,7 @@ __all__ = [
     "plan_to_response",
     "plan_version_to_response",
     "progress_to_response",
+    "review_history_to_response",
     "rubric_to_response",
     "session_to_response",
     "task_event_to_response",

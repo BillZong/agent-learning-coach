@@ -36,6 +36,7 @@ from agent_learning_coach.core.learning.evidence import AssessmentEvidence
 from agent_learning_coach.core.learning.exercise import Exercise
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.review import ReviewHistory
 from agent_learning_coach.core.learning.rubric import Rubric
 from agent_learning_coach.core.learning.session import LearningSession
 from agent_learning_coach.core.learning.submission import Submission
@@ -256,6 +257,52 @@ class InMemoryProgressRepository(_InMemoryRepository[LearningProgress]):
 
     async def save(self, record: Stored[LearningProgress]) -> Stored[LearningProgress]:
         """写入进度。
+
+        Args:
+            record: 待写入的记录。
+
+        Returns:
+            写入后的记录。
+
+        Raises:
+            ConflictError: 版本冲突。
+        """
+        return self._put(self._key(record.value), record, ())
+
+
+class InMemoryReviewRepository(_InMemoryRepository[ReviewHistory]):
+    """复习历史的内存仓储。"""
+
+    def _key(self, value: ReviewHistory) -> str:
+        """主键是（学习者, 课程）这一对（ADR-0018）。"""
+        return f"{value.learner_id}:{value.course_id}"
+
+    def _encode(self, value: ReviewHistory) -> dict[str, Any]:
+        """编码成复习历史负载。"""
+        return codecs.review_history_to_dict(value)
+
+    def _decode(self, payload: dict[str, Any]) -> ReviewHistory:
+        """解码成复习历史。"""
+        return codecs.review_history_from_dict(payload)
+
+    async def load(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+    ) -> Stored[ReviewHistory] | None:
+        """读取某学习者在某门课上的复习历史。
+
+        Args:
+            learner_id: 学习者标识。
+            course_id: 课程标识。
+
+        Returns:
+            记录；不存在时为 ``None``。
+        """
+        return self._get(f"{learner_id}:{course_id}")
+
+    async def save(self, record: Stored[ReviewHistory]) -> Stored[ReviewHistory]:
+        """写入复习历史。
 
         Args:
             record: 待写入的记录。

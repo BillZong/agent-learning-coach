@@ -110,7 +110,6 @@ Agent Learning Coach 是一个面向成年学习者的 AI 学习教练，旨在�
 | 诊断评估 | 领域服务 | `core.learning.assessment.assess_diagnosis`（判官协议 `Grader`） |
 | 学习计划 | 领域服务 | `core.learning.planning.generate_plan`（估时协议 `EffortEstimator`） |
 | 计划版本 | 实体 + 领域服务 | `core.learning.versions`（`PlanVersion` / `PlanBasis` / `PlanDelta`） |
-| 持久化 | 存储层（形状 / 协议 / 实现） | `core.storage`（`codecs` / `protocols` / `memory`）；DDL 在 `migrations/` |
 | 用例编排 | 应用层 | `core.application.workflow`（`LearningWorkflow` / `sync_diagnosis`） |
 | 课程文档 | 实体 + 应用层 | `core.learning.documents`（`CourseDocument`）+ `core.application.ingestion` |
 | 切分策略 | 检索基础设施 | `core.rag.chunking`（`PolicyChunker` / `CodeChunker` / `ExerciseChunker`） |
@@ -146,12 +145,6 @@ Agent Learning Coach 是一个面向成年学习者的 AI 学习教练，旨在�
 跨聚合校验，并新增四个聚合协同的集成测试。阶段验收 5/7 条达标，其余落在策略层
 （诊断、缺口判定）与持久化。
 
-持久化（ADR-0026）：**学习领域层不碰存储**——领域模型保持纯函数与不可变对象。
-存储相关的三样东西在 `core.storage`：**形状**（领域对象 ↔ JSON 兼容的负载，带
-`schema_version`）、**协议**（仓储端口 + `Stored` + 乐观锁规则）、**实现**（进程内
-参考实现，测试用它，因此离线）。PostgreSQL 的 schema 在 `migrations/`，一行一
-聚合：身份与外键用列、内层形状用 JSONB，CHECK 约束把两者绑死；**只存历史，不存
-派生状态**。SQL 适配器尚未实现（驱动选型未定）。
 
 诊断建模（ADR-0020）：`Diagnosis` 是一次**活动**（有独立 `DiagnosisId`，可多次
 诊断），产出**三态判定**（`known` / `gap` / `unknown`）——「测了不会」与「根本没
@@ -514,7 +507,6 @@ LLM 主要承担理解、推理、生成和辅助评估等概率性任务；关�
 | 代码检查与格式化 | Ruff | 已确定 |
 | 静态类型检查 | mypy | 已确定 |
 | API 框架 | FastAPI | 已确定（ADR-0060） |
-| 关系型数据库 | PostgreSQL | schema 已确定，SQL 适配器待交付（ADR-0019） |
 | 界面 | 静态页 + 原生脚本 | 已确定（ADR-0062） |
 | 打包 | uv + Docker | 已确定（Day 66） |
 | 可观测性 | 内置 Trace / Metrics，OpenTelemetry 待接入 | 已确定（ADR-0014） |

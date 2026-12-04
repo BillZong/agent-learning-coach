@@ -105,6 +105,3 @@
 | 65 | Security Review | [day-65](65-security-review.md) |
 | 66 | Documentation & Demo | [day-66](66-documentation-and-demo.md) |
 | 67 | API 认证 | [day-67](67-api-authentication.md) |
-| 64 | Reliability Testing | [day-64](64-reliability-testing.md) |
-| 65 | Security Review | [day-65](65-security-review.md) |
-| 66 | Documentation & Demo | [day-66](66-documentation-and-demo.md) |

@@ -172,6 +172,16 @@ from agent_learning_coach.core.learning.progress import (
     goal_completion,
     ready_points,
 )
+from agent_learning_coach.core.learning.review import (
+    DEFAULT_REVIEW_INTERVAL_DAYS,
+    DEFAULT_REVIEW_MULTIPLIER,
+    ReviewHistory,
+    ReviewRecord,
+    ReviewTask,
+    due_reviews,
+    review_interval,
+    review_units,
+)
 from agent_learning_coach.core.learning.rubric import (
     AssessmentLevel,
     PerformanceLevel,
@@ -215,6 +225,8 @@ from agent_learning_coach.core.learning.weakness import (
 )
 
 __all__ = [
+    "DEFAULT_REVIEW_INTERVAL_DAYS",
+    "DEFAULT_REVIEW_MULTIPLIER",
     "DEFAULT_UNIT_MINUTES",
     "AssessmentEvidence",
     "AssessmentLevel",
@@ -305,6 +317,9 @@ __all__ = [
     "ProgressIssue",
     "ProgressIssueCode",
     "RelationKind",
+    "ReviewHistory",
+    "ReviewRecord",
+    "ReviewTask",
     "Rubric",
     "RubricCriterion",
     "RubricEvaluation",
@@ -339,6 +354,7 @@ __all__ = [
     "diagnosis_plan",
     "difficulty_reliability",
     "document_id",
+    "due_reviews",
     "estimate_mastery",
     "evaluate_rubric",
     "evidence_from_evaluation",
@@ -354,6 +370,8 @@ __all__ = [
     "plan_change_history",
     "plan_versions",
     "ready_points",
+    "review_interval",
+    "review_units",
     "revise_plan",
     "session_id",
     "start_plan",

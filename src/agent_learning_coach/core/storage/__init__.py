@@ -10,9 +10,9 @@
 - **参考实现**（``memory``）：进程内的合法实现。测试因此不需要数据库——离线、
   确定、快。
 
-PostgreSQL 的 schema 在 ``migrations/0001_learning_domain.sql``；适配器尚未实现
-（驱动选型未定）。**DDL 是契约**：适配器必须与内存实现对同一次并发给出同样的
-答案。
+PostgreSQL 的 schema 在 ``migrations/``；**适配器在 ``postgres``** ✓✓--**驱动是
+psycopg** ✓✓（**它已经是主依赖** ✓✓--**向量存储就在用它** ✓✓）✓✓。**DDL 是契约**：
+适配器必须与内存实现对同一次并发给出同样的答案 ✓✓。
 
 导入约定：调用方统一从 ``agent_learning_coach.core.storage`` 导入公开符号。
 """
@@ -64,9 +64,30 @@ from agent_learning_coach.core.storage.memory import (
     InMemoryLearningSessionRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryReviewRepository,
     InMemoryRubricRepository,
     InMemorySubmissionRepository,
     InMemoryTaskRepository,
+)
+from agent_learning_coach.core.storage.postgres import (
+    PostgresAssessmentRepository,
+    PostgresCourseDocumentRepository,
+    PostgresCourseRepository,
+    PostgresDiagnosisRepository,
+    PostgresDiagnosticExerciseRepository,
+    PostgresEvidenceRepository,
+    PostgresExerciseRepository,
+    PostgresGoalRepository,
+    PostgresLearnerRepository,
+    PostgresLearningSessionRepository,
+    PostgresPlanVersionRepository,
+    PostgresPool,
+    PostgresProgressRepository,
+    PostgresRepository,
+    PostgresReviewRepository,
+    PostgresRubricRepository,
+    PostgresSubmissionRepository,
+    PostgresTaskRepository,
 )
 from agent_learning_coach.core.storage.protocols import (
     AssessmentRepository,
@@ -81,6 +102,7 @@ from agent_learning_coach.core.storage.protocols import (
     LearningSessionRepository,
     PlanVersionRepository,
     ProgressRepository,
+    ReviewRepository,
     RubricRepository,
     Stored,
     SubmissionRepository,
@@ -112,13 +134,33 @@ __all__ = [
     "InMemoryLearningSessionRepository",
     "InMemoryPlanVersionRepository",
     "InMemoryProgressRepository",
+    "InMemoryReviewRepository",
     "InMemoryRubricRepository",
     "InMemorySubmissionRepository",
     "InMemoryTaskRepository",
     "LearnerRepository",
     "LearningSessionRepository",
     "PlanVersionRepository",
+    "PostgresAssessmentRepository",
+    "PostgresCourseDocumentRepository",
+    "PostgresCourseRepository",
+    "PostgresDiagnosisRepository",
+    "PostgresDiagnosticExerciseRepository",
+    "PostgresEvidenceRepository",
+    "PostgresExerciseRepository",
+    "PostgresGoalRepository",
+    "PostgresLearnerRepository",
+    "PostgresLearningSessionRepository",
+    "PostgresPlanVersionRepository",
+    "PostgresPool",
+    "PostgresProgressRepository",
+    "PostgresRepository",
+    "PostgresReviewRepository",
+    "PostgresRubricRepository",
+    "PostgresSubmissionRepository",
+    "PostgresTaskRepository",
     "ProgressRepository",
+    "ReviewRepository",
     "RubricRepository",
     "StorageError",
     "Stored",

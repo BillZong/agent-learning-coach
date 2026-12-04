@@ -70,6 +70,10 @@ from agent_learning_coach.core.application.retrieval import (
     MaterialQuery,
     MaterialSearch,
 )
+from agent_learning_coach.core.application.review import (
+    ReviewOutcome,
+    ReviewService,
+)
 from agent_learning_coach.core.application.session import (
     LearningSessionService,
     SessionLoad,
@@ -156,6 +160,8 @@ __all__ = [
     "PracticeService",
     "ProgressConflict",
     "ProgressMasterySource",
+    "ReviewOutcome",
+    "ReviewService",
     "SessionLoad",
     "SessionTurn",
     "SocraticAssessment",

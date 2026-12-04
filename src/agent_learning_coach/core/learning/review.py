@@ -24,9 +24,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from agent_learning_coach.core.learning.domain import (
+    CourseId,
     DomainError,
     KnowledgePointId,
     KnowledgeStructure,
+    LearnerId,
 )
 from agent_learning_coach.core.learning.planning import (
     EffortEstimator,
@@ -72,9 +74,69 @@ class ReviewRecord:
 
 
 @dataclass(frozen=True)
+class ReviewHistory:
+    """某个学习者在某门课上的**复习历史** ✓✓——**聚合** ✓✓。
+
+    **身份是 ``(learner_id, course_id)`` 这一对** ✓✓——**和进度一样** ✓✓
+    （ADR-0018 ✓✓）✓✓--**一个学习者在一门课上有一套复习历史** ✓✓ ✓✓。
+
+    **它是「事实的集合」** ✓✓--**每次复习记一条** ✓✓--**「间隔」不存** ✓✓--
+    **间隔是算出来的** ✓✓（ADR-0015 ✓✓：**同一个事实不放两处** ✓✓）✓✓ ✓✓。
+
+    **为什么它必须能被存下来** ✓✓--**「哪些点该复习了」要能从历史算出来** ✓✓--
+    **历史没了，间隔就没了依据** ✓✓--**那复习就退化成了「到点就复习」** ✗✗ ✓✓。
+    """
+
+    learner_id: LearnerId
+    """学习者标识 ✓✓。"""
+
+    course_id: CourseId
+    """课程标识 ✓✓。"""
+
+    records: tuple[ReviewRecord, ...] = ()
+    """复习记录 ✓✓--**按发生顺序排** ✓✓--**空历史就是没复习过** ✓✓ ✓✓。"""
+
+    def append(self, record: ReviewRecord) -> ReviewHistory:
+        """加一条复习记录 ✓✓--**返回新实例** ✓✓（**不可变** ✓✓）✓✓。
+
+        **同一次复习不会被记两遍** ✓✓--**同一个点、同一时刻的记录只留一条** ✓✓
+        （**重试不该造出两条事实** ✓✓）✓✓ ✓✓。
+
+        Args:
+            record: 要加的复习记录 ✓✓。
+
+        Returns:
+            新的复习历史 ✓✓。
+
+        Raises:
+            DomainError: 记录的点与历史对不上 ✓✓。
+        """
+        if any(
+            existing.point_id == record.point_id and existing.at == record.at
+            for existing in self.records
+        ):
+            return self
+        return ReviewHistory(
+            learner_id=self.learner_id,
+            course_id=self.course_id,
+            records=(*self.records, record),
+        )
+
+    def by_point(self) -> Mapping[KnowledgePointId, tuple[ReviewRecord, ...]]:
+        """按知识点分组的复习记录 ✓✓--**给到期计算用** ✓✓ ✓✓。
+
+        Returns:
+            每个点的复习记录 ✓✓，**按时间排** ✓✓ ✓✓。
+        """
+        grouped: dict[KnowledgePointId, list[ReviewRecord]] = {}
+        for record in sorted(self.records, key=lambda item: item.at):
+            grouped.setdefault(record.point_id, []).append(record)
+        return {point_id: tuple(items) for point_id, items in grouped.items()}
+
+
+@dataclass(frozen=True)
 class ReviewTask:
     """一次复习任务 ✓✓——**值对象**。
-
     **「该复习哪个点、什么时候、为什么」** ✓✓——**为什么是解释的一部分** ✓✓
     （**「为什么学它」要能回答** ✓✓，同一条要求 ✓✓）✓✓ ✓✓。
     """
@@ -249,6 +311,7 @@ def review_units(
 __all__ = [
     "DEFAULT_REVIEW_INTERVAL_DAYS",
     "DEFAULT_REVIEW_MULTIPLIER",
+    "ReviewHistory",
     "ReviewRecord",
     "ReviewTask",
     "due_reviews",

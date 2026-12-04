@@ -37,6 +37,9 @@ from agent_learning_coach.core.application.practice import (
     PracticeWorkflow,
 )
 from agent_learning_coach.core.application.registration import RegistrationService
+from agent_learning_coach.core.application.review import (
+    ReviewService,
+)
 from agent_learning_coach.core.application.session import LearningSessionService
 from agent_learning_coach.core.application.submission import SubmissionService
 from agent_learning_coach.core.application.tasks import TaskService
@@ -58,7 +61,24 @@ from agent_learning_coach.core.storage import (
     LearnerRepository,
     LearningSessionRepository,
     PlanVersionRepository,
+    PostgresAssessmentRepository,
+    PostgresCourseRepository,
+    PostgresDiagnosisRepository,
+    PostgresDiagnosticExerciseRepository,
+    PostgresEvidenceRepository,
+    PostgresExerciseRepository,
+    PostgresGoalRepository,
+    PostgresLearnerRepository,
+    PostgresLearningSessionRepository,
+    PostgresPlanVersionRepository,
+    PostgresPool,
+    PostgresProgressRepository,
+    PostgresReviewRepository,
+    PostgresRubricRepository,
+    PostgresSubmissionRepository,
+    PostgresTaskRepository,
     ProgressRepository,
+    ReviewRepository,
     RubricRepository,
     SubmissionRepository,
     TaskRepository,
@@ -87,6 +107,9 @@ class Repositories:
 
     progresses: ProgressRepository
     """进度仓储 ✓✓。"""
+
+    reviews: ReviewRepository
+    """**复习历史仓储** ✓✓--**「复习过」是事实，得存下来** ✓✓（P4-8 ✓✓）✓✓。"""
 
     diagnoses: DiagnosisRepository
     """诊断仓储 ✓✓。"""
@@ -155,6 +178,9 @@ class Services:
 
     authentication: AuthenticationService
     """**认证** ✓✓--**签发与校验凭证** ✓✓（**S-1** ✓✓）✓✓。"""
+
+    reviews: ReviewService
+    """**复习** ✓✓--**记下「复习过」，算出「该复习了」** ✓✓（**P4-8** ✓✓）✓✓。"""
 
 
 def build_services(
@@ -239,6 +265,10 @@ def build_services(
             learners=repositories.learners,
             pepper=auth_pepper,
         ),
+        reviews=ReviewService(
+            progresses=repositories.progresses,
+            reviews=repositories.reviews,
+        ),
         dashboard=DashboardService(
             progresses=repositories.progresses,
             mastery=evidence_mastery,
@@ -253,8 +283,43 @@ def build_services(
     )
 
 
+def build_postgres_repositories(pool: PostgresPool) -> Repositories:
+    """用 PostgreSQL 造一套仓储 ✓✓--**数据活过进程重启** ✓✓。
+
+    **它与内存实现是同一套协议** ✓✓--**应用层不用知道底下是哪一个** ✓✓
+    （ADR-0026 §9 ✓✓）✓✓。
+
+    **为什么这个工厂在 API 层** ✓✓--**仓储盒子是 API 层的形状** ✓✓--**存储层不该
+    知道 API 怎么装配** ✓✓ ✓✓。
+
+    Args:
+        pool: 连接池 ✓✓。
+
+    Returns:
+        仓储盒子 ✓✓。
+    """
+    return Repositories(
+        learners=PostgresLearnerRepository(pool),
+        courses=PostgresCourseRepository(pool),
+        goals=PostgresGoalRepository(pool),
+        progresses=PostgresProgressRepository(pool),
+        reviews=PostgresReviewRepository(pool),
+        diagnoses=PostgresDiagnosisRepository(pool),
+        plans=PostgresPlanVersionRepository(pool),
+        diagnostic_exercises=PostgresDiagnosticExerciseRepository(pool),
+        tasks=PostgresTaskRepository(pool),
+        exercises=PostgresExerciseRepository(pool),
+        rubrics=PostgresRubricRepository(pool),
+        submissions=PostgresSubmissionRepository(pool),
+        assessments=PostgresAssessmentRepository(pool),
+        evidences=PostgresEvidenceRepository(pool),
+        sessions=PostgresLearningSessionRepository(pool),
+    )
+
+
 __all__ = [
     "Repositories",
     "Services",
+    "build_postgres_repositories",
     "build_services",
 ]

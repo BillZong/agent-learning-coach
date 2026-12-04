@@ -40,6 +40,7 @@ from agent_learning_coach.api.schemas import (
     DiagnosisResponse,
     DiagnosticExerciseCreate,
     DiagnosticExerciseResponse,
+    DueReviewResponse,
     ExerciseResponse,
     FeedbackResponse,
     GoalCreate,
@@ -53,6 +54,8 @@ from agent_learning_coach.api.schemas import (
     PlanVersionResponse,
     PracticeExerciseCreate,
     ProgressResponse,
+    ReviewCreate,
+    ReviewHistoryResponse,
     RubricResponse,
     SessionCreate,
     SessionResponse,
@@ -64,6 +67,7 @@ from agent_learning_coach.api.schemas import (
     course_to_response,
     dashboard_to_response,
     diagnosis_to_response,
+    due_review_to_response,
     evidence_input_to_domain,
     exercise_to_response,
     feedback_to_response,
@@ -71,6 +75,7 @@ from agent_learning_coach.api.schemas import (
     learner_to_response,
     plan_version_to_response,
     progress_to_response,
+    review_history_to_response,
     rubric_to_response,
     session_to_response,
     task_event_to_response,
@@ -156,6 +161,13 @@ progress_router = APIRouter(prefix="/progress", tags=["学习进度"])
 """**学习进度的路由** ✓✓。
 
 **它没有前缀下的资源** ✗✗--**进度的身份是一对** ✓✓，**所以用查询参数** ✓✓ ✓✓。
+"""
+
+review_router = APIRouter(prefix="/reviews", tags=["复习"])
+"""**复习的路由** ✓✓。
+
+**复习的身份也是一对** ✓✓--**（学习者, 课程）** ✓✓--**所以用查询参数** ✓✓，
+**不是一个路径段** ✓✓ ✓✓。
 """
 
 task_router = APIRouter(prefix="/tasks", tags=["异步任务"])
@@ -858,6 +870,89 @@ async def read_plan_history(
     """
     versions = await _services(request).workflow.plan_history(GoalId(goal_id))
     return [plan_version_to_response(version) for version in versions]
+
+
+# --- 复习 ----------------------------------------------------------------
+
+
+@review_router.post(
+    "",
+    response_model=ReviewHistoryResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="记一次复习",
+)
+async def record_review(
+    request: Request,
+    body: ReviewCreate,
+    learner_id: Annotated[str, Query(description="学习者标识")],
+    course_id: Annotated[str, Query(description="课程标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
+) -> ReviewHistoryResponse:
+    """**记一次复习** ✓✓--**「复习过」是事实，得存下来** ✓✓ ✓✓。
+
+    **「这次算不算通过」是调用方的判定** ✓✓--**服务端不判断学习者答对没答对**
+    ✗✗--**它只记事实** ✓✓ ✓✓。
+
+    **重试同一时刻的复习不会多出一条** ✓✓--**重试不该造出两条事实** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+        principal: 调用方 ✓✓。
+
+    Returns:
+        记完之后的复习历史 ✓✓。
+
+    Raises:
+        NotFoundError: 这个学习者在这门课上还没有进度 ✓✓。
+    """
+    _same_learner(principal, LearnerId(learner_id))
+    outcome = await _services(request).reviews.record(
+        LearnerId(learner_id),
+        CourseId(course_id),
+        KnowledgePointId(body.point_id),
+        at=body.at,
+        passed=body.passed,
+    )
+    return review_history_to_response(outcome.history)
+
+
+@review_router.get(
+    "/due",
+    response_model=list[DueReviewResponse],
+    summary="该复习哪些点了",
+)
+async def read_due_reviews(
+    request: Request,
+    learner_id: Annotated[str, Query(description="学习者标识")],
+    course_id: Annotated[str, Query(description="课程标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
+    now: Annotated[float, Query(description="当前时刻（epoch 秒）")] = 0.0,
+) -> list[DueReviewResponse]:
+    """**算出该复习哪些点了** ✓✓--**从进度与复习历史算出来** ✓✓ ✓✓。
+
+    **候选是「当前已学会」的点** ✓✓--**没学会的复习不了** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+        principal: 调用方 ✓✓。
+        now: 当前时刻（epoch 秒） ✓✓--**不给就是 0** ✗✗--**那就没有任何东西到期**
+            ✗✗--**调用方得自己给** ✓✓ ✓✓。
+
+    Returns:
+        到期的复习任务 ✓✓--**按到期时刻排** ✓✓ ✓✓。
+    """
+    _same_learner(principal, LearnerId(learner_id))
+    tasks = await _services(request).reviews.due(
+        LearnerId(learner_id),
+        CourseId(course_id),
+        now=now,
+    )
+    return [due_review_to_response(task) for task in tasks]
 
 
 # --- 学习进度 ------------------------------------------------------------
