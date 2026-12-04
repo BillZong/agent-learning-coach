@@ -228,12 +228,16 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 
 #### 阶段交付物
 
+- [x] 学习领域仓储层（协议 + schema + 校验复用；ADR-0026）。
+- [x] SQL 适配器。**✓✓（Day 68 ✓✓）**——**同一套契约,内存与 PostgreSQL 跑同一批断言** ✓✓（[ADR-0071](../architecture/decisions/0071-sql-adapter.md) ✓✓）✓✓。
 - [x] 应用层用例服务（诊断 → 进度 → 计划；ADR-0027）。
 - [x] 主题笔记：[`25-persistence-baseline.md`](../learning/topics/25-persistence-baseline.md)、
   [`26-application-services.md`](../learning/topics/26-application-services.md)。
 
 #### 阶段验收标准
 
+- [x] 目标、进度、诊断、计划版本可以落库并取回（**内存实现 + PostgreSQL schema +
+  PostgreSQL 适配器** ✓✓——**两套实现跑同一批契约测试** ✓✓，**Day 68 ✓✓**）✓✓。
 - [x] 绕过领域对象的非法数据进不去（解码重跑领域层不变量 + CHECK 约束）。
 - [x] 诊断 → 进度 → 计划有一个可调用的用例。
 - [x] 诊断与进度不一致时有确定处置且被报告。
@@ -578,6 +582,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - 核心业务 API。**✓✓（Day 57）**——**五个资源 + 统一错误响应** ✓✓。
    - Agent API。
    - 异步任务 API。**vv(Day 58)**--**任务 + SSE + 学习者侧确认入口** vv。
+   - 持久化。**✓✓（Day 68 ✓✓）**--**PostgreSQL 适配器 + 连接池跟着应用走** ✓✓（[ADR-0071](../architecture/decisions/0071-sql-adapter.md) ✓✓）✓✓。
    - API 参数校验。**✓✓（Day 57）**——**Pydantic 模型即校验** ✓✓。
    - API 异常处理。**✓✓（Day 57）**——**五种错误一个形状** ✓✓。
 
@@ -625,6 +630,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 #### 阶段交付物
 
 - [x] 完整的后端 API。**vv(Day 57–63 ✓✓)**
+- [x] 核心业务状态持久化。**✓✓（Day 68 ✓✓）**--**「数据活过进程重启」有测试为证** ✓✓（[ADR-0071](../architecture/decisions/0071-sql-adapter.md) ✓✓）✓✓
 - [x] API 认证。**vv(Day 67 ✓✓)**--**每学习者一把密钥** ✓✓，**学习者与目标作用域的端点都保护了** ✓✓（[ADR-0070](../architecture/decisions/0070-api-authentication.md) ✓✓）✓✓
 - [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**
 - [x] 完整学习流程演示。**vv(Day 66 ✓✓)**--**`docs/product/demo-guide.md`** ✓✓
@@ -640,6 +646,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 #### 阶段验收标准
 
 - [ ] 系统能够正常部署和运行。
+- [x] 核心业务状态能够持久化。**✓✓（Day 68 ✓✓）**--**同一套契约,两种实现,同一批断言** ✓✓ ✓✓
 - [ ] 学习者能够通过系统完成完整学习闭环。
 - [ ] 各业务模块之间能够正确协作。
 - [ ] 核心业务状态能够持久化。

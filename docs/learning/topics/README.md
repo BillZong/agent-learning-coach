@@ -105,3 +105,9 @@
 | 65 | Security Review | [day-65](65-security-review.md) |
 | 66 | Documentation & Demo | [day-66](66-documentation-and-demo.md) |
 | 67 | API 认证 | [day-67](67-api-authentication.md) |
+
+## Phase 5 之后（Day 68～）
+
+| Day | 主题 | 笔记 |
+| --- | ---- | ---- |
+| 68 | SQL 适配器与复习记录 | [day-68](68-sql-adapter-and-review-history.md) |
