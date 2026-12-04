@@ -34,6 +34,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from agent_learning_coach.core.application.mastery import MasteryEstimateSource
+from agent_learning_coach.core.application.review import DueReviewSource
 from agent_learning_coach.core.application.workflow import (
     NotFoundError,
     WorkflowError,
@@ -167,6 +168,7 @@ class AdaptationService:
         courses: CourseRepository,
         progresses: ProgressRepository,
         plans: PlanVersionRepository,
+        reviews: DueReviewSource,
         estimates: MasteryEstimateSource | None = None,
         policy: AdaptationPolicy | None = None,
     ) -> None:
@@ -177,6 +179,7 @@ class AdaptationService:
             courses: 课程仓储 ✓✓——**知识结构从这儿来** ✓✓。
             progresses: 进度仓储 ✓✓——**缺口按学习状态算** ✓✓（ADR-0052 ✓✓）。
             plans: 计划版本仓储 ✓✓。
+            reviews: 到期复习的来源 ✓✓——**「哪些点该复习了」从这儿来** ✓✓。
             estimates: 掌握度估计来源 ✓✓（可选 ✓✓）——**只用来写依据** ✓✓，
                 **不参与判断** ✓✓（ADR-0052 ✓✓）。
             policy: 自适应策略 ✓✓（可选 ✓✓）。
@@ -185,6 +188,7 @@ class AdaptationService:
         self._courses = courses
         self._progresses = progresses
         self._plans = plans
+        self._reviews = reviews
         self._estimates = estimates
         self._policy = policy if policy is not None else AdaptationPolicy()
 
@@ -192,10 +196,10 @@ class AdaptationService:
         self,
         goal_id: GoalId,
         *,
+        at: float,
         reason: str,
         priority: Mapping[KnowledgePointId, float] | None = None,
         estimator: EffortEstimator | None = None,
-        due_reviews: tuple[KnowledgePointId, ...] = (),
         goal_points_changed: bool = False,
         time_commitments_changed: bool = False,
     ) -> AdaptationOutcome:
@@ -205,12 +209,15 @@ class AdaptationService:
         **异步任务要拿它做「提案漂移」的比对** ✓✓——**人确认的是具体的一版**
         ✓✓，**确认时得先看看还是不是那一版** ✓✓（Day 58 ✓✓）✓✓。
 
+        **``at`` 是「现在」** ✓✓--**哪些点该复习了取决于什么时候问** ✓✓--
+        **没有它就没法算到期** ✗✗ ✓✓。
+
         Args:
             goal_id: 目标标识 ✓✓。
+            at: 本次发生时刻（epoch 秒），由调用方提供 ✓✓。
             reason: 这次为什么调整，必填 ✓✓。
             priority: 优先级（**大的先学** ✓✓）✓✓。
             estimator: 估时器 ✓✓。
-            due_reviews: 到期的复习 ✓✓（Day 52 ✓✓）。
             goal_points_changed: 目标要求的点变了 ✓✓。
             time_commitments_changed: 时间承诺变了 ✓✓。
 
@@ -222,10 +229,10 @@ class AdaptationService:
         """
         proposal = await self._propose(
             goal_id,
+            at=at,
             reason=reason,
             priority=priority,
             estimator=estimator,
-            due_reviews=due_reviews,
             goal_points_changed=goal_points_changed,
             time_commitments_changed=time_commitments_changed,
         )
@@ -239,7 +246,6 @@ class AdaptationService:
         reason: str,
         priority: Mapping[KnowledgePointId, float] | None = None,
         estimator: EffortEstimator | None = None,
-        due_reviews: tuple[KnowledgePointId, ...] = (),
         goal_points_changed: bool = False,
         time_commitments_changed: bool = False,
         confirmed: bool = False,
@@ -260,7 +266,6 @@ class AdaptationService:
             reason: 这次为什么调整，必填 ✓✓。
             priority: 优先级（**大的先学** ✓✓）✓✓。
             estimator: 估时器 ✓✓。
-            due_reviews: 到期的复习 ✓✓（Day 52 ✓✓）。
             goal_points_changed: 目标要求的点变了 ✓✓。
             time_commitments_changed: 时间承诺变了 ✓✓。
             confirmed: **学习者已经同意这次调整** ✓✓——**需要确认时不给它就不写**
@@ -275,10 +280,10 @@ class AdaptationService:
         """
         proposal = await self._propose(
             goal_id,
+            at=at,
             reason=reason,
             priority=priority,
             estimator=estimator,
-            due_reviews=due_reviews,
             goal_points_changed=goal_points_changed,
             time_commitments_changed=time_commitments_changed,
         )
@@ -311,10 +316,10 @@ class AdaptationService:
         self,
         goal_id: GoalId,
         *,
+        at: float,
         reason: str,
         priority: Mapping[KnowledgePointId, float] | None,
         estimator: EffortEstimator | None,
-        due_reviews: tuple[KnowledgePointId, ...],
         goal_points_changed: bool,
         time_commitments_changed: bool,
     ) -> _Proposal:
@@ -322,10 +327,10 @@ class AdaptationService:
 
         Args:
             goal_id: 目标标识 ✓✓。
+            at: 本次发生时刻（epoch 秒） ✓✓——**算到期复习要用** ✓✓。
             reason: 这次为什么调整 ✓✓。
             priority: 优先级 ✓✓。
             estimator: 估时器 ✓✓。
-            due_reviews: 到期的复习 ✓✓。
             goal_points_changed: 目标要求的点变了 ✓✓。
             time_commitments_changed: 时间承诺变了 ✓✓。
 
@@ -337,6 +342,7 @@ class AdaptationService:
         """
         goal, structure = await self._load_goal_and_structure(goal_id)
         progress = await self._load_progress(goal)
+        due_reviews = await self._due_reviews(goal, at=at)
 
         versions = await self._plans.list_for_goal(goal_id)
         current = current_plan_version(
@@ -368,6 +374,30 @@ class AdaptationService:
             adaptation=adaptation,
             explanation=explanation,
         )
+
+    async def _due_reviews(
+        self,
+        goal: LearningGoal,
+        *,
+        at: float,
+    ) -> tuple[KnowledgePointId, ...]:
+        """**哪些点该复习了** ✓✓——**从复习来源问出来** ✓✓ ✓✓。
+
+        **目标的学习者与课程就是问的对象** ✓✓--**复习是「这个人在这门课上」的
+        事** ✓✓--**不按目标问就是问错了人** ✗✗ ✓✓。
+
+        **调用方不能自己塞到期复习进来** ✗✗--**塞进来的就是编的** ✗✗--**触发必须
+        来自事实** ✓✓ ✓✓。
+
+        Args:
+            goal: 学习目标 ✓✓。
+            at: 本次发生时刻（epoch 秒） ✓✓。
+
+        Returns:
+            到期复习的知识点标识 ✓✓。
+        """
+        tasks = await self._reviews.due(goal.learner_id, goal.course_id, now=at)
+        return tuple(task.point_id for task in tasks)
 
     async def _gaps(
         self,

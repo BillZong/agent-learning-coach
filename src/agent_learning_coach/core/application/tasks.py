@@ -73,10 +73,11 @@ class TaskOutcome:
 
 @dataclass(frozen=True)
 class TaskReady:
-    """**不用等人，直接完成** ✓✓。"""
+    """**不用等人，直接做** ✓✓。
 
-    outcome: TaskOutcome
-    """**产出** ✓✓ ✓✓。"""
+    **它是一个标记，不带产出** ✓✓--**产出在 ``complete`` 之后才有** ✓✓--
+    **「准备」阶段不产生副作用** ✓✓--**副作用全在「做」那一段** ✓✓ ✓✓。
+    """
 
 
 @dataclass(frozen=True)
@@ -118,10 +119,16 @@ class TaskHandler(Protocol):
 
     **两段式** ✓✓：**``prepare`` 算** ✓✓、**``complete`` 做** ✓✓——
     **中间隔着一个人的点头** ✓✓ ✓✓。
+
+    **「不用人点头」也是一条路** ✓✓--**``prepare`` 说「不用等」** ✓✓，
+    **``complete`` 照样把事做完** ✓✓--**没有点头不等于不做** ✗✗--**不做就是
+    「悄悄丢掉」** ✗✗ ✓✓ ✓✓。
     """
 
     async def prepare(self, task: Task) -> TaskPreparation:
-        """**算清楚要做什么** ✓✓。
+        """**算清楚要做什么，要不要人点头** ✓✓。
+
+        **它没有副作用** ✓✓--**落库在 ``complete`` 里** ✓✓ ✓✓。
 
         Args:
             task: 任务 ✓✓。
@@ -131,12 +138,17 @@ class TaskHandler(Protocol):
         """
         ...
 
-    async def complete(self, task: Task, confirmation: TaskConfirmation) -> TaskOutcome:
-        """**人点头了，把事做完** ✓✓。
+    async def complete(
+        self,
+        task: Task,
+        confirmation: TaskConfirmation | None,
+    ) -> TaskOutcome:
+        """**把事做完** ✓✓。
 
         Args:
             task: 任务 ✓✓。
-            confirmation: **人确认的那一版提案** ✓✓。
+            confirmation: **人确认的那一版提案** ✓✓--**不用人点头时是 ``None``**
+                ✓✓--**那表示「直接做」** ✓✓--**不是「不用做」** ✓✓ ✓✓。
 
         Returns:
             产出 ✓✓。
@@ -456,11 +468,15 @@ class TaskService:
                     confirmation=preparation.confirmation,
                 )
                 return
+            # **不用人点头也要做** ✓✓--**「不需要确认」不等于「不需要做」** ✗✗--
+            # **在 ``prepare`` 里悄悄丢掉就是「任务说完成了，其实什么也没发生」**
+            # ✗✗ ✓✓。
+            outcome = await handler.complete(started.value, None)
             await self._append(
                 started,
                 succeed_task,
-                message=preparation.outcome.message or "完成",
-                result=preparation.outcome.result,
+                message=outcome.message or "完成",
+                result=outcome.result,
             )
         except Exception as exc:
             await self._record_failure(record.value.id, exc)

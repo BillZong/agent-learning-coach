@@ -91,3 +91,4 @@
 | [0070](0070-api-authentication.md) | API 认证--凭证跟着学习者走 | 已接受 |
 | [0071](0071-sql-adapter.md) | SQL 适配器--同一套仓储契约,两种实现,答案必须一样 | 已接受 |
 | [0072](0072-review-history-persistence.md) | 复习记录--历史要存下来,间隔才算得出来 | 已接受 |
+| [0073](0073-due-reviews-into-adaptation.md) | 到期复习接进自适应--触发要问出来,不是塞进来 | 已接受 |

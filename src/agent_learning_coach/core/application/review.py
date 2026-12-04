@@ -3,8 +3,11 @@
 **它补的是 P4-8** ✓✓（**复习记录没有持久化** ✗✗）✓✓。
 
 **之前的状态** ✓✓--**领域层有 ``ReviewRecord`` ✓✓、有 ``due_reviews`` ✓✓，
-但没人写它、也没人读它** ✗✗--**``AdaptationService.adapt(due_reviews=...)`` 的那个
-参数是调用方塞进来的** ✗✗--**而生产代码里没有调用方** ✗✗ ✓✓。
+但没人写它、也没人读它** ✗✗--**``AdaptationService`` 的「到期的复习」那个参数是
+调用方塞进来的** ✗✗--**而生产代码里没有调用方** ✗✗ ✓✓。
+
+**Day 69 把它接上了** ✓✓--**自适应自己去问「哪些点该复习了」** ✓✓--**塞进来的
+就是编的** ✗✗ ✓✓。
 
 **这个模块给出那两个缺口** ✓✓：
 
@@ -30,6 +33,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
 
 from agent_learning_coach.core.application.workflow import NotFoundError
 from agent_learning_coach.core.learning.domain import CourseId, KnowledgePointId, LearnerId
@@ -47,6 +51,39 @@ from agent_learning_coach.core.storage import (
     ReviewRepository,
     Stored,
 )
+
+
+@runtime_checkable
+class DueReviewSource(Protocol):
+    """**到期复习的来源** ✓✓--**窄端口** ✓✓。
+
+    **为什么是端口而不是直接依赖 ``ReviewService``** ✓✓--**要到期复习的不只自适
+    应** ✓✓--**「今天该复习哪些点」是一个问题** ✓✓，**问它的不止一家** ✓✓
+    （**自适应是一家** ✓✓，**看板是一家** ✓✓）✓✓--**端口让它们问同一个问题**
+    ✓✓ ✓✓。
+
+    **``ReviewService`` 满足这个协议** ✓✓--**它就是按这个形状写的** ✓✓ ✓✓。
+    """
+
+    async def due(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        *,
+        now: float,
+    ) -> tuple[ReviewTask, ...]:
+        """**哪些点该复习了** ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+            now: 当前时刻（epoch 秒） ✓✓--**由调用方传入** ✓✓--**领域层与应用层
+                都不读时钟** ✓✓（ADR-0053 ✓✓）✓✓。
+
+        Returns:
+            到期的复习任务 ✓✓，**按到期时刻排** ✓✓ ✓✓。
+        """
+        ...
 
 
 @dataclass(frozen=True)
@@ -160,7 +197,12 @@ class ReviewService:
         Returns:
             到期的复习任务 ✓✓，**按到期时刻排** ✓✓ ✓✓。
         """
-        progress = await self._load_progress(learner_id, course_id)
+        progress = await self._progresses.load(learner_id, course_id)
+        if progress is None:
+            # **没有进度就是「什么都没学会」** ✓✓--**没学会就没有可复习的** ✓✓--
+            # **这是答案，不是错误** ✓✓--**抛错会让「问一句到期没有」变成「炸掉」
+            # ** ✗✗ ✓✓。
+            return ()
         stored = await self._reviews.load(learner_id, course_id)
         history = (
             stored.value
@@ -172,7 +214,7 @@ class ReviewService:
         )
         learned_at = {
             point.point_id: learned
-            for point in progress.points
+            for point in progress.value.points
             if point.is_learned and (learned := point.learned_at) is not None
         }
         return due_reviews(
@@ -207,6 +249,7 @@ class ReviewService:
 
 
 __all__ = [
+    "DueReviewSource",
     "ReviewOutcome",
     "ReviewService",
 ]

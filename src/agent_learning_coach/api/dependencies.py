@@ -203,11 +203,18 @@ def build_services(
         progresses=repositories.progresses,
         exercises=repositories.exercises,
     )
+    review_service = ReviewService(
+        progresses=repositories.progresses,
+        reviews=repositories.reviews,
+    )
     adaptation = AdaptationService(
         goals=repositories.goals,
         courses=repositories.courses,
         progresses=repositories.progresses,
         plans=repositories.plans,
+        # **「哪些点该复习了」从复习服务问** ✓✓--**自适应自己不存复习历史** ✗✗--
+        # **那是复习服务的活** ✓✓ ✓✓。
+        reviews=review_service,
     )
     return Services(
         registration=RegistrationService(
@@ -265,10 +272,7 @@ def build_services(
             learners=repositories.learners,
             pepper=auth_pepper,
         ),
-        reviews=ReviewService(
-            progresses=repositories.progresses,
-            reviews=repositories.reviews,
-        ),
+        reviews=review_service,
         dashboard=DashboardService(
             progresses=repositories.progresses,
             mastery=evidence_mastery,

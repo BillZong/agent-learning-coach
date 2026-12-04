@@ -130,6 +130,20 @@ def test_a_review_of_an_unknown_point_is_refused() -> None:
         )
 
 
+def test_a_learner_without_progress_has_nothing_due() -> None:
+    """**没有进度就是「什么都没学会」** ✓✓--**没学会就没有可复习的** ✓✓--**这是答案，
+    不是错误** ✓✓ ✓✓。
+
+    **「问一句到期没有」不该变成「炸掉」** ✗✗--**自适应会问这个问题** ✓✓--**它问的
+    时候学习者可能还没开始学** ✓✓ ✓✓。
+    """
+    harness = _harness()
+
+    due = asyncio.run(harness.service.due(LEARNER, COURSE, now=1000.0))
+
+    assert due == ()
+
+
 def test_a_learned_point_becomes_due_after_the_interval() -> None:
     """**学会之后过了间隔就该复习** ✓✓--**间隔是算出来的** ✓✓ ✓✓。"""
     harness = _harness()

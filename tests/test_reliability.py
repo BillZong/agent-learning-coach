@@ -203,7 +203,7 @@ class _OkHandler:
     """**正常完成的处理器** ✓✓ ✓✓。"""
 
     async def prepare(self, task: Task) -> TaskPreparation:
-        """直接完成 ✓✓。
+        """不用人点头 ✓✓。
 
         Args:
             task: 任务 ✓✓。
@@ -211,24 +211,22 @@ class _OkHandler:
         Returns:
             准备结果 ✓✓。
         """
-        return TaskReady(
-            outcome=TaskOutcome(
-                message="好了",
-                result=TaskResult(kind="demo", id="r1"),
-            ),
-        )
+        return TaskReady()
 
     async def complete(self, task: Task, confirmation: Any) -> TaskOutcome:
-        """用不到 ✓✓。
+        """把事做完 ✓✓。
 
         Args:
             task: 任务 ✓✓。
-            confirmation: 确认 ✓✓。
+            confirmation: 确认 ✓✓--**不用人点头时是 ``None``** ✓✓ ✓✓。
 
-        Raises:
-            NotImplementedError: 永远。
+        Returns:
+            产出 ✓✓。
         """
-        raise NotImplementedError
+        return TaskOutcome(
+            message="好了",
+            result=TaskResult(kind="demo", id="r1"),
+        )
 
 
 def _failure_message(task: Task) -> str:

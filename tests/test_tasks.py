@@ -120,7 +120,11 @@ class _Recorder:
             ),
         )
 
-    async def complete(self, task: Task, confirmation: TaskConfirmation) -> TaskOutcome:
+    async def complete(
+        self,
+        task: Task,
+        confirmation: TaskConfirmation | None,
+    ) -> TaskOutcome:
         """**记一次「做」** ✓✓。
 
         Args:
@@ -164,7 +168,11 @@ class _Failing:
 class _Drifting(_Recorder):
     """**提案会变的处理器** ✓✓。"""
 
-    async def complete(self, task: Task, confirmation: TaskConfirmation) -> TaskOutcome:
+    async def complete(
+        self,
+        task: Task,
+        confirmation: TaskConfirmation | None,
+    ) -> TaskOutcome:
         """**说提案变了** ✓✓。
 
         Args:

@@ -37,6 +37,7 @@ from agent_learning_coach.core.learning import (
     LearningProgress,
     PlanId,
     PlanVersionId,
+    ReviewTask,
     TimeWindow,
     start_plan,
 )
@@ -100,8 +101,57 @@ def _goal() -> LearningGoal:
     )
 
 
-def _service() -> tuple[AdaptationService, GoalId]:
+class _Reviews:
+    """**一个假的到期复习来源** ✓✓--**公开注入点** ✓✓ ✓✓。
+
+    **它按给定的点回答** ✓✓--**「哪些点该复习了」是测试要控制的输入** ✓✓
+    ✓✓。
+    """
+
+    def __init__(self, points: tuple[KnowledgePointId, ...] = ()) -> None:
+        """记下要回答哪些点 ✓✓。
+
+        Args:
+            points: 该说哪些点到期了 ✓✓。
+        """
+        self.points = points
+        """该说哪些点到期了 ✓✓。"""
+
+    async def due(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        *,
+        now: float,
+    ) -> tuple[ReviewTask, ...]:
+        """**按给定的点回答** ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+            now: 当前时刻 ✓✓。
+
+        Returns:
+            到期的复习任务 ✓✓。
+        """
+        return tuple(
+            ReviewTask(
+                point_id=point_id,
+                due_at=now,
+                interval_days=1,
+                reason=f"{point_id} 该复习了",
+            )
+            for point_id in self.points
+        )
+
+
+def _service(
+    reviews: _Reviews | None = None,
+) -> tuple[AdaptationService, GoalId]:
     """**造一套带计划的自适应服务** ✓✓。
+
+    Args:
+        reviews: 到期复习的来源 ✓✓--**不给就是「没有复习到期」** ✓✓ ✓✓。
 
     Returns:
         服务与目标 id ✓✓。
@@ -139,6 +189,7 @@ def _service() -> tuple[AdaptationService, GoalId]:
         courses=courses,
         progresses=progresses,
         plans=plans,
+        reviews=reviews if reviews is not None else _Reviews(),
     )
     return service, goal.id
 

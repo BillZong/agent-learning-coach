@@ -369,10 +369,21 @@ class AdaptationPolicy:
         else:
             reordered = ()
 
+        # **触发先算** ✓✓--**「计划没变」不等于「什么事实都没有」** ✗✗--**有到期的
+        # 复习就是一个事实** ✓✓--**它要报出来** ✓✓--**报出来才知道「为什么没动」
+        # ✓✓ ✓✓。
+        triggers = adaptation_triggers(
+            gaps=relevant_gaps,
+            learned_now=learned_now,
+            learned_before=learned_before,
+            due_reviews=due_reviews,
+            order_changed=bool(reordered),
+        )
         if not inserted and not reordered and not updated:
             return Adaptation(
                 plan=plan,
-                reason="无需调整：没有新的前置不足，顺序也没变",
+                reason=_no_change_reason(due_reviews),
+                triggers=triggers,
                 out_of_scope_gaps=out_of_scope,
             )
 
@@ -391,13 +402,6 @@ class AdaptationPolicy:
             diagnosis_id=plan.diagnosis_id,
         )
         reason = _reason(inserted, reordered, updated)
-        triggers = adaptation_triggers(
-            gaps=relevant_gaps,
-            learned_now=learned_now,
-            learned_before=learned_before,
-            due_reviews=due_reviews,
-            order_changed=bool(reordered),
-        )
         violations = check_constraints(plan, adapted)
         confirm, confirm_reason = needs_confirmation(
             violations=violations,
@@ -499,6 +503,26 @@ def _with_dependencies(
         )
         for unit in units
     ]
+
+
+def _no_change_reason(due_reviews: tuple[KnowledgePointId, ...]) -> str:
+    """**没调整也要说清为什么** ✓✓。
+
+    **「有到期的复习」是一个理由** ✓✓--**不说就变成「什么事实都没有」** ✗✗--
+    **而明明有** ✗✗ ✓✓。
+
+    **「计划内容没变」是实话** ✓✓--**复习任务还没进计划** ✗✗--**那是 P4-2** ✗✗
+    （**结构性调整** ✗✗）✓✓--**今天只报，不排** ✓✓ ✓✓。
+
+    Args:
+        due_reviews: 到期的复习 ✓✓。
+
+    Returns:
+        理由 ✓✓。
+    """
+    if due_reviews:
+        return f"无需调整：有 {len(due_reviews)} 个点该复习了，计划内容没变"
+    return "无需调整：没有新的前置不足，顺序也没变"
 
 
 def _reason(

@@ -66,6 +66,7 @@ class AdaptationTaskHandler:
         """
         outcome = await self.adaptation.preview(
             GoalId(task.subject),
+            at=self._at(task),
             reason=self._reason(task),
             goal_points_changed=self._flag(task, "goal_points_changed"),
             time_commitments_changed=self._flag(task, "time_commitments_changed"),
@@ -81,21 +82,29 @@ class AdaptationTaskHandler:
                     fingerprint=proposal_fingerprint(outcome.adaptation),
                 ),
             )
-        return TaskReady(outcome=TaskOutcome(message="没有需要调整的地方"))
+        return TaskReady()
 
     async def complete(
         self,
         task: Task,
-        confirmation: TaskConfirmation,
+        confirmation: TaskConfirmation | None,
     ) -> TaskOutcome:
-        """**人点头了，把调整落成版本** ✓✓。
+        """**把调整落成版本** ✓✓。
 
-        **先比指纹** ✓✓——**人确认的是具体的一版** ✓✓，**变了就重新问** ✓✓
-        ✓✓。
+        **两条路** ✓✓：
+
+        - **有人点头** ✓✓--**先比指纹** ✓✓——**人确认的是具体的一版** ✓✓，
+          **变了就重新问** ✓✓ ✓✓；
+        - **不用人点头** ✓✓--**直接做** ✓✓--**「不需要确认」不等于「不需要做」**
+          ✗✗ ✓✓。
+
+        **不用人点头时 ``confirmed`` 给 ``False``** ✓✓--**万一现在又需要确认了，
+        就不写** ✓✓--**宁可少写，不可乱写** ✓✓ ✓✓。
 
         Args:
             task: 任务 ✓✓。
-            confirmation: **人确认的那一版提案** ✓✓。
+            confirmation: **人确认的那一版提案** ✓✓--**不用人点头时是 ``None``**
+                ✓✓ ✓✓。
 
         Returns:
             产出 ✓✓。
@@ -103,8 +112,11 @@ class AdaptationTaskHandler:
         Raises:
             ConfirmationDrifted: 提案变了 ✓✓。
         """
+        if confirmation is None:
+            return await self._apply(task, confirmed=False)
         probe = await self.adaptation.preview(
             GoalId(task.subject),
+            at=self._at(task),
             reason=self._reason(task),
             goal_points_changed=self._flag(task, "goal_points_changed"),
             time_commitments_changed=self._flag(task, "time_commitments_changed"),
@@ -122,16 +134,31 @@ class AdaptationTaskHandler:
                         fingerprint=current,
                     ),
                 )
+        return await self._apply(task, confirmed=True)
+
+    async def _apply(self, task: Task, *, confirmed: bool) -> TaskOutcome:
+        """**把调整落成版本** ✓✓。
+
+        Args:
+            task: 任务 ✓✓。
+            confirmed: **学习者已经点头了吗** ✓✓。
+
+        Returns:
+            产出 ✓✓。
+        """
         outcome = await self.adaptation.adapt(
             GoalId(task.subject),
             at=self._at(task),
             reason=self._reason(task),
             goal_points_changed=self._flag(task, "goal_points_changed"),
             time_commitments_changed=self._flag(task, "time_commitments_changed"),
-            confirmed=True,
+            confirmed=confirmed,
         )
         if outcome.version is None:
-            return TaskOutcome(message="没有需要写入的调整")
+            # **没写版本也要说清为什么** ✓✓--**「没有需要写入的调整」是一句话，
+            # 但它得是真的** ✓✓--**到期复习这种「报了但没排」的情况要说出来** ✓✓
+            # ✓✓。
+            return TaskOutcome(message=outcome.adaptation.describe())
         return TaskOutcome(
             message=outcome.adaptation.describe(),
             result=TaskResult(

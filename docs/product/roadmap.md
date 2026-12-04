@@ -631,6 +631,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 
 - [x] 完整的后端 API。**vv(Day 57–63 ✓✓)**
 - [x] 核心业务状态持久化。**✓✓（Day 68 ✓✓）**--**「数据活过进程重启」有测试为证** ✓✓（[ADR-0071](../architecture/decisions/0071-sql-adapter.md) ✓✓）✓✓
+- [x] 计划自适应真的落版本。**✓✓（Day 69 ✓✓）**--**到期复习接进自适应** ✓✓（[ADR-0073](../architecture/decisions/0073-due-reviews-into-adaptation.md) ✓✓）--**不用人点头的那条路也落版本** ✓✓ ✓✓
 - [x] API 认证。**vv(Day 67 ✓✓)**--**每学习者一把密钥** ✓✓，**学习者与目标作用域的端点都保护了** ✓✓（[ADR-0070](../architecture/decisions/0070-api-authentication.md) ✓✓）✓✓
 - [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**
 - [x] 完整学习流程演示。**vv(Day 66 ✓✓)**--**`docs/product/demo-guide.md`** ✓✓

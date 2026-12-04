@@ -29,6 +29,7 @@ from agent_learning_coach.core.application import (
     LearningWorkflow,
 )
 from agent_learning_coach.core.application.mastery import EvidenceMasterySource
+from agent_learning_coach.core.application.review import ReviewService
 from agent_learning_coach.core.application.submission import SubmissionService
 from agent_learning_coach.core.application.weakness import WeaknessService
 from agent_learning_coach.core.learning import (
@@ -70,6 +71,7 @@ from agent_learning_coach.core.storage import (
     InMemoryGoalRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryReviewRepository,
     InMemorySubmissionRepository,
     Stored,
 )
@@ -268,6 +270,7 @@ def _build() -> _Chain:
     goals = InMemoryGoalRepository()
     courses = InMemoryCourseRepository()
     progresses = InMemoryProgressRepository()
+    reviews = InMemoryReviewRepository()
     diagnoses = InMemoryDiagnosisRepository()
     plans = InMemoryPlanVersionRepository()
     exercises = InMemoryExerciseRepository()
@@ -297,6 +300,10 @@ def _build() -> _Chain:
             courses=courses,
             progresses=progresses,
             plans=plans,
+            reviews=ReviewService(
+                progresses=progresses,
+                reviews=reviews,
+            ),
             estimates=mastery,
         ),
         assessment=AssessmentService(
