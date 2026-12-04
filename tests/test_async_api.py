@@ -38,6 +38,7 @@ from agent_learning_coach.core.storage import (
     InMemorySubmissionRepository,
     InMemoryTaskRepository,
 )
+from support import authenticate
 
 AT = 1_700_000_000.0
 """固定时刻 ✓✓——**测试不读真实时钟** ✓✓。"""
@@ -171,6 +172,7 @@ def _register_goal(client: TestClient) -> str:
         目标 id ✓✓。
     """
     learner = client.post(f"{API_PREFIX}/learners", json={"name": "小林"})
+    authenticate(client, str(learner.json()["api_key"]))
     learner_id = learner.json()["id"]
     course = client.post(
         f"{API_PREFIX}/courses",

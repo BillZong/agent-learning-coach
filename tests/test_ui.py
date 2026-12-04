@@ -45,6 +45,7 @@ from agent_learning_coach.core.storage import (
     InMemorySubmissionRepository,
     InMemoryTaskRepository,
 )
+from support import authenticate
 
 AT = 1_700_000_000.0
 """固定时刻 ✓✓——**测试不读真实时钟** ✓✓。"""
@@ -166,6 +167,7 @@ def test_the_flow_the_ui_walks_through_works(client: TestClient) -> None:
     """
     # 1. 登记学习者——界面第一屏。
     learner = client.post(f"{API_PREFIX}/learners", json={"name": "小林"}).json()
+    authenticate(client, str(learner["api_key"]))
     learner_id = learner["id"]
 
     # 2. 建课——界面折叠区里的表单。

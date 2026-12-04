@@ -24,6 +24,7 @@ from agent_learning_coach.core.application.adaptation_task import (
     AdaptationTaskHandler,
 )
 from agent_learning_coach.core.application.assessment import AssessmentService
+from agent_learning_coach.core.application.authentication import AuthenticationService
 from agent_learning_coach.core.application.dashboard import DashboardService
 from agent_learning_coach.core.application.grounding import GroundingPolicy
 from agent_learning_coach.core.application.mastery import (
@@ -152,11 +153,15 @@ class Services:
     dashboard: DashboardService
     """**学习看板** ✓✓--**一屏看完进度、掌握度、薄弱点与计划** ✓✓。"""
 
+    authentication: AuthenticationService
+    """**认证** ✓✓--**签发与校验凭证** ✓✓（**S-1** ✓✓）✓✓。"""
+
 
 def build_services(
     repositories: Repositories,
     *,
     llm: LLMClient,
+    auth_pepper: str = "",
 ) -> Services:
     """用仓储装配出应用服务 ✓✓。
 
@@ -230,6 +235,10 @@ def build_services(
             courses=repositories.courses,
         ),
         rubrics=repositories.rubrics,
+        authentication=AuthenticationService(
+            learners=repositories.learners,
+            pepper=auth_pepper,
+        ),
         dashboard=DashboardService(
             progresses=repositories.progresses,
             mastery=evidence_mastery,

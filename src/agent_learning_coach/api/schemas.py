@@ -68,14 +68,24 @@ class LearnerResponse(BaseModel):
     background: list[str]
     preferences: list[str]
     revision: int
+    api_key: str | None = None
+    """**签发的凭证** ✓✓--**只在登记与重签发时出现一次** ✓✓。
+
+    **之后谁都没有** ✗✗--**只存哈希** ✗✗ ✓✓。**客户端要自己存好** ✓✓ ✓✓。
+    """
 
 
-def learner_to_response(learner: Learner, revision: int) -> LearnerResponse:
+def learner_to_response(
+    learner: Learner,
+    revision: int,
+    api_key: str | None = None,
+) -> LearnerResponse:
     """学习者 → 响应体 ✓✓。
 
     Args:
         learner: 学习者 ✓✓。
         revision: 存储版本号 ✓✓。
+        api_key: **刚签发的凭证** ✓✓；不给就不出现 ✓✓ ✓✓。
 
     Returns:
         响应体 ✓✓。
@@ -86,6 +96,7 @@ def learner_to_response(learner: Learner, revision: int) -> LearnerResponse:
         background=list(learner.background),
         preferences=list(learner.preferences),
         revision=revision,
+        api_key=api_key,
     )
 
 

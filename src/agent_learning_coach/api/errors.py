@@ -52,6 +52,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from agent_learning_coach.core.application.authentication import UnauthorizedError
 from agent_learning_coach.core.application.submission import ExerciseNotFoundError
 from agent_learning_coach.core.application.workflow import NotFoundError, WorkflowError
 from agent_learning_coach.core.learning.domain import DomainError
@@ -71,6 +72,13 @@ WORKFLOW_ERROR = "workflow_error"
 
 CONFLICT = "conflict"
 """乐观锁冲突 ✓✓。"""
+
+UNAUTHORIZED = "unauthorized"
+"""**凭证不对** ✓✓--**401** ✓✓。
+
+**它只有一个 code** ✓✓--**「密钥错了」与「这个凭证不是那个学习者的」不分开** ✗✗
+（**分开就成了枚举口** ✗✗）✓✓ ✓✓。
+"""
 
 INTERNAL_ERROR = "internal_error"
 """服务端问题 ✓✓。"""
@@ -141,6 +149,23 @@ def install_error_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=422,
             content=_error_body(DOMAIN_ERROR, str(exc)),
+        )
+
+    @app.exception_handler(UnauthorizedError)
+    async def _unauthorized(request: Request, exc: UnauthorizedError) -> JSONResponse:
+        """**凭证不对** ✓✓。
+
+        Args:
+            request: 请求 ✓✓。
+            exc: 认证异常 ✓✓。
+
+        Returns:
+            401 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=401,
+            content=_error_body(UNAUTHORIZED, str(exc)),
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     @app.exception_handler(NotFoundError)
@@ -256,6 +281,7 @@ __all__ = [
     "DOMAIN_ERROR",
     "INTERNAL_ERROR",
     "NOT_FOUND",
+    "UNAUTHORIZED",
     "VALIDATION_ERROR",
     "WORKFLOW_ERROR",
     "install_error_handlers",

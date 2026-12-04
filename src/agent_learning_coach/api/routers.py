@@ -77,6 +77,7 @@ from agent_learning_coach.api.schemas import (
     task_to_response,
     verdict_input_to_domain,
 )
+from agent_learning_coach.core.application.authentication import UnauthorizedError
 from agent_learning_coach.core.application.tutor import TutorRequest
 from agent_learning_coach.core.application.workflow import NotFoundError
 from agent_learning_coach.core.learning.domain import (
@@ -165,6 +166,50 @@ task_router = APIRouter(prefix="/tasks", tags=["异步任务"])
 """
 
 
+async def _principal(
+    request: Request,
+    authorization: Annotated[str | None, Header(description="**Bearer 凭证**")] = None,
+) -> LearnerId:
+    """**解析调用方** ✓✓--**「你是谁」** ✓✓。
+
+    **没有凭证就是 401** ✗✗--**学习者标识是请求参数，不是凭证** ✗✗（安全评审 S-1
+    ✓✓）✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        authorization: **Authorization 头** ✓✓。
+
+    Returns:
+        调用方对应的学习者 ✓✓。
+
+    Raises:
+        UnauthorizedError: 没有凭证或凭证不对 ✓✓。
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise UnauthorizedError("缺少凭证")
+    token = authorization[len("Bearer ") :].strip()
+    if not token:
+        raise UnauthorizedError("缺少凭证")
+    return await _services(request).authentication.authenticate(token)
+
+
+def _same_learner(principal: LearnerId, learner_id: LearnerId) -> None:
+    """**凭证与请求里的学习者必须一致** ✓✓。
+
+    **不一致就是 401** ✗✗--**不给 403** ✗✗：**分开就成了枚举口** ✗✗
+    （**「这个凭证不是那个学习者的」已经够泄露了** ✗✗）✓✓ ✓✓。
+
+    Args:
+        principal: 凭证对应的学习者 ✓✓。
+        learner_id: 请求里指的学习者 ✓✓。
+
+    Raises:
+        UnauthorizedError: 不是同一个学习者 ✓✓。
+    """
+    if principal != learner_id:
+        raise UnauthorizedError("凭证与学习者不匹配")
+
+
 def _services(request: Request) -> Services:
     """从应用状态里取应用服务 ✓✓。
 
@@ -205,7 +250,8 @@ async def register_learner(
         background=tuple(body.background),
         preferences=tuple(body.preferences),
     )
-    return learner_to_response(record.value, record.revision)
+    api_key = await _services(request).authentication.issue(record.value.id)
+    return learner_to_response(record.value, record.revision, api_key=api_key)
 
 
 @learner_router.get(
@@ -216,6 +262,7 @@ async def register_learner(
 async def read_learner(
     request: Request,
     learner_id: Annotated[str, Path(description="学习者标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> LearnerResponse:
     """读取一个学习者 ✓✓。
 
@@ -229,6 +276,7 @@ async def read_learner(
     Raises:
         NotFoundError: 学习者不存在 ✓✓。
     """
+    _same_learner(principal, LearnerId(learner_id))
     record = await _services(request).registration.get_learner(LearnerId(learner_id))
     return learner_to_response(record.value, record.revision)
 
@@ -241,6 +289,7 @@ async def read_learner(
 async def list_learner_goals(
     request: Request,
     learner_id: Annotated[str, Path(description="学习者标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> list[GoalResponse]:
     """**列出一个学习者的全部目标** ✓✓。
 
@@ -253,6 +302,7 @@ async def list_learner_goals(
     Returns:
         目标列表 ✓✓。
     """
+    _same_learner(principal, LearnerId(learner_id))
     goals = await _services(request).registration.list_goals(LearnerId(learner_id))
     return [goal_to_response(goal.value, goal.revision) for goal in goals]
 
@@ -729,6 +779,7 @@ async def read_progress(
     request: Request,
     learner_id: Annotated[str, Query(description="学习者标识")],
     course_id: Annotated[str, Query(description="课程标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> ProgressResponse:
     """**读某学习者在某门课上的进度** ✓✓。
 
@@ -746,6 +797,7 @@ async def read_progress(
     Raises:
         NotFoundError: 还没有记录过进度 ✓✓。
     """
+    _same_learner(principal, LearnerId(learner_id))
     progress = await _services(request).workflow.progress(
         LearnerId(learner_id),
         CourseId(course_id),
@@ -762,6 +814,7 @@ async def read_dashboard(
     request: Request,
     learner_id: Annotated[str, Query(description="学习者标识")],
     course_id: Annotated[str, Query(description="课程标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
     goal_id: Annotated[
         str | None,
         Query(description="目标标识；不给就只看课程级的部分"),
@@ -787,6 +840,7 @@ async def read_dashboard(
     Raises:
         NotFoundError: 给了目标但它不存在 ✓✓。
     """
+    _same_learner(principal, LearnerId(learner_id))
     view = await _services(request).dashboard.view(
         learner_id=LearnerId(learner_id),
         course_id=CourseId(course_id),

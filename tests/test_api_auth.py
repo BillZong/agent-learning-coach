@@ -1,0 +1,238 @@
+"""API 认证的测试（Day 67 · S-1）。
+
+**认证解决的是什么问题** ✓✓--**学习者标识是请求参数，不是凭证** ✗✗--
+**知道 id 就能读别人的数据** ✗✗ ✗✗（安全评审 S-1 ✓✓）✓✓。
+
+**测六件事** ✓✓：
+
+1. **登记时给一把钥匙** ✓✓--**明文只出现一次** ✗✗ ✓✓；
+2. **没有凭证就是 401** ✓✓ ✓✓；
+3. **错的凭证也是 401** ✓✓ ✓✓；
+4. **别人的凭证读别人的数据也是 401** ✓✓--**404 与 401 一样** ✓✓--**分开就成了
+   枚举口** ✗✗ ✓✓ ✓✓；
+5. **库里没有明文** ✗✗ ✓✓；
+6. **同一把钥匙能正常用** ✓✓ ✓✓。
+
+**完全离线** ✓✓--**内存仓储 + 脚本化模型** ✓✓ ✓✓。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agent_learning_coach.api.app import API_PREFIX, create_app_with
+from agent_learning_coach.api.dependencies import Repositories
+from agent_learning_coach.core.storage import (
+    InMemoryAssessmentRepository,
+    InMemoryCourseRepository,
+    InMemoryDiagnosisRepository,
+    InMemoryDiagnosticExerciseRepository,
+    InMemoryEvidenceRepository,
+    InMemoryExerciseRepository,
+    InMemoryGoalRepository,
+    InMemoryLearnerRepository,
+    InMemoryLearningSessionRepository,
+    InMemoryPlanVersionRepository,
+    InMemoryProgressRepository,
+    InMemoryRubricRepository,
+    InMemorySubmissionRepository,
+    InMemoryTaskRepository,
+)
+
+
+def _repositories() -> Repositories:
+    """造一套内存仓储 ✓✓。
+
+    Returns:
+        仓储盒子 ✓✓。
+    """
+    return Repositories(
+        learners=InMemoryLearnerRepository(),
+        courses=InMemoryCourseRepository(),
+        goals=InMemoryGoalRepository(),
+        progresses=InMemoryProgressRepository(),
+        diagnoses=InMemoryDiagnosisRepository(),
+        plans=InMemoryPlanVersionRepository(),
+        diagnostic_exercises=InMemoryDiagnosticExerciseRepository(),
+        tasks=InMemoryTaskRepository(),
+        exercises=InMemoryExerciseRepository(),
+        rubrics=InMemoryRubricRepository(),
+        submissions=InMemorySubmissionRepository(),
+        assessments=InMemoryAssessmentRepository(),
+        evidences=InMemoryEvidenceRepository(),
+        sessions=InMemoryLearningSessionRepository(),
+    )
+
+
+@pytest.fixture
+def repositories() -> Iterator[Repositories]:
+    """**一套带学习者的仓储** ✓✓。
+
+    Yields:
+        仓储盒子 ✓✓。
+    """
+    yield _repositories()
+
+
+@pytest.fixture
+def client(repositories: Repositories) -> Iterator[TestClient]:
+    """造一个客户端 ✓✓。
+
+    Yields:
+        测试客户端 ✓✓。
+    """
+    with TestClient(create_app_with(repositories)) as test_client:
+        yield test_client
+
+
+def _register(client: TestClient, name: str = "小林") -> dict[str, Any]:
+    """**登记一个学习者** ✓✓--**返回带 api_key 的响应体** ✓✓ ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+        name: 名字 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    response = client.post(f"{API_PREFIX}/learners", json={"name": name})
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_registration_issues_a_key_once(client: TestClient) -> None:
+    """**登记时给一把钥匙** ✓✓--**明文只出现这一次** ✗✗ ✓✓。"""
+    body = _register(client)
+
+    assert body["api_key"]
+    assert body["api_key"].startswith("aglc.")
+
+
+def test_the_key_is_not_stored_in_plaintext(
+    client: TestClient,
+    repositories: Repositories,
+) -> None:
+    """**库里没有明文** ✗✗--**只有哈希** ✗✗ ✓✓。"""
+    body = _register(client)
+    api_key = str(body["api_key"])
+
+    record = asyncio_run_learner(repositories, str(body["id"]))
+
+    assert api_key not in record.credential_hash
+    assert record.credential_hash.startswith("pbkdf2_sha256$")
+
+
+def asyncio_run_learner(repositories: Repositories, learner_id: str) -> Any:
+    """**读出学习者记录** ✓✓。
+
+    Args:
+        repositories: 仓储盒子 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+
+    Returns:
+        学习者 ✓✓。
+    """
+    import asyncio
+
+    from agent_learning_coach.core.learning.domain import LearnerId
+
+    record = asyncio.run(repositories.learners.load(LearnerId(learner_id)))
+    assert record is not None
+    return record.value
+
+
+def test_reading_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证就是 401** ✓✓--**标识不是凭证** ✗✗ ✓✓。"""
+    body = _register(client)
+
+    response = client.get(f"{API_PREFIX}/learners/{body['id']}")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_with_a_wrong_key_is_401(client: TestClient) -> None:
+    """**错的凭证也是 401** ✓✓ ✓✓。"""
+    body = _register(client)
+
+    response = client.get(
+        f"{API_PREFIX}/learners/{body['id']}",
+        headers={"Authorization": "Bearer aglc.learner-x.not-a-real-key"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_another_learner_with_your_own_key_is_401(client: TestClient) -> None:
+    """**拿自己的钥匙读别人的数据也是 401** ✓✓--**枚举口要堵上** ✗✗ ✓✓。"""
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+
+    response = client.get(
+        f"{API_PREFIX}/learners/{other['id']}",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_with_its_own_key_works(client: TestClient) -> None:
+    """**用自己的钥匙就能读自己的数据** ✓✓ ✓✓。"""
+    body = _register(client)
+
+    response = client.get(
+        f"{API_PREFIX}/learners/{body['id']}",
+        headers={"Authorization": f"Bearer {body['api_key']}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == body["id"]
+
+
+def test_the_response_never_carries_the_hash(client: TestClient) -> None:
+    """**读学习者不返回哈希** ✗✗--**哈希也不该到处传** ✗✗ ✓✓。"""
+    body = _register(client)
+
+    response = client.get(
+        f"{API_PREFIX}/learners/{body['id']}",
+        headers={"Authorization": f"Bearer {body['api_key']}"},
+    )
+
+    assert "credential_hash" not in response.text
+    assert "pbkdf2" not in response.text
+
+
+def test_the_key_survives_a_new_server(repositories: Repositories) -> None:
+    """**同一把钥匙在新进程里照样能用** ✓✓--**它不是内存里的临时状态** ✗✗ ✓✓。"""
+    from agent_learning_coach.core.application.authentication import AuthenticationService
+    from agent_learning_coach.core.learning.domain import LearnerId
+
+    first = TestClient(create_app_with(repositories))
+    body = _register(first)
+    api_key = str(body["api_key"])
+
+    service = AuthenticationService(learners=repositories.learners)
+
+    assert asyncio_run_authenticate(service, api_key) == LearnerId(str(body["id"]))
+
+
+def asyncio_run_authenticate(service: Any, api_key: str) -> Any:
+    """**跑一次认证** ✓✓。
+
+    Args:
+        service: 认证服务 ✓✓。
+        api_key: 明文令牌 ✓✓。
+
+    Returns:
+        学习者标识 ✓✓。
+    """
+    import asyncio
+
+    return asyncio.run(service.authenticate(api_key))

@@ -23,6 +23,22 @@ from agent_learning_coach.core.llm.types import Message, ToolCall
 from agent_learning_coach.core.tools.mcp import serve
 
 
+def authenticate(client: Any, api_key: str) -> None:
+    """**把凭证挂到客户端的默认头上** ✓✓。
+
+    **为什么这么做** ✓✓--**认证之后，每个学习者作用域的请求都要带凭证** ✗✗，
+    **而测试里到处都要带** ✗✗--**逐个加 ``headers=`` 会把每个用例都弄脏** ✗✗
+    ✓✓。**挂在客户端上** ✓✓--**一次设置，处处生效** ✓✓ ✓✓。
+
+    **认证本身另有测试** ✓✓--**这里只是不让每个用例都写一遍认证** ✗✗ ✓✓。
+
+    Args:
+        client: HTTP 客户端 ✓✓。
+        api_key: **明文凭证** ✓✓。
+    """
+    client.headers["Authorization"] = f"Bearer {api_key}"
+
+
 @asynccontextmanager
 async def mcp_client_session(server: Server) -> AsyncIterator[ClientSession]:
     """在内存传输上建立 MCP 客户端会话。

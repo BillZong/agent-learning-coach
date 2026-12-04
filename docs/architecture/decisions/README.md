@@ -88,3 +88,4 @@
 | [0067](0067-reliability-testing.md) | 可靠性--把故障注入进去,再决定还缺什么 | 已接受 |
 | [0068](0068-security-review.md) | 安全评审--把威胁模型写下来,再把剩余风险记进台账 | 已接受 |
 | [0069](0069-delivery-docs-and-demo.md) | 交付收口--能跑起来才算交付 | 已接受 |
+| [0070](0070-api-authentication.md) | API 认证--凭证跟着学习者走 | 已接受 |

@@ -338,6 +338,7 @@ def learner_to_dict(learner: Learner) -> dict[str, Any]:
             "name": learner.name,
             "background": list(learner.background),
             "preferences": list(learner.preferences),
+            "credential_hash": learner.credential_hash,
         },
     )
 
@@ -361,6 +362,7 @@ def learner_from_dict(payload: dict[str, Any]) -> Learner:
         name=_text(body, "name"),
         background=_strings(body, "background"),
         preferences=_strings(body, "preferences"),
+        credential_hash=str(body.get("credential_hash", "")),
     )
 
 

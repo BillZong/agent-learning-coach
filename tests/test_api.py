@@ -45,6 +45,7 @@ from agent_learning_coach.core.storage import (
     InMemoryTaskRepository,
     Stored,
 )
+from support import authenticate
 
 AT = 1_700_000_000.0
 """固定时刻 ✓✓——**测试不读真实时钟** ✓✓。"""
@@ -87,6 +88,8 @@ def client() -> TestClient:
 def _register_learner(client: TestClient) -> str:
     """登记一个学习者并返回它的 id ✓✓。
 
+    **顺手把凭证挂到客户端上** ✓✓--**之后这个客户端的请求都带着它** ✓✓ ✓✓。
+
     Args:
         client: 客户端 ✓✓。
 
@@ -98,7 +101,9 @@ def _register_learner(client: TestClient) -> str:
         json={"name": "小林", "background": ["有 Python 经验"]},
     )
     assert response.status_code == 201, response.text
-    return str(response.json()["id"])
+    body = response.json()
+    authenticate(client, str(body["api_key"]))
+    return str(body["id"])
 
 
 def _register_course(client: TestClient) -> str:
@@ -212,16 +217,19 @@ def test_read_learner_returns_the_record(client: TestClient) -> None:
     assert response.json()["name"] == "小林"
 
 
-def test_read_unknown_learner_returns_404_with_the_unified_body(
+def test_reading_someone_elses_learner_returns_401(
     client: TestClient,
 ) -> None:
-    """读不存在的学习者返回 404 与统一错误体 ✓✓。"""
-    response = client.get(f"{API_PREFIX}/learners/nobody")
+    """**读别人的学习者是 401** ✓✓--**不是 404** ✗✗。
 
-    assert response.status_code == 404
-    body = response.json()
-    assert body["error"]["code"] == "not_found"
-    assert "nobody" in body["error"]["message"]
+    **404 与 401 要一样** ✓✓--**分开就成了枚举口** ✗✗（**「存在但不是你的」与
+    「压根不存在」给一样的答案** ✓✓）✓✓ ✓✓。
+    """
+    _register_learner(client)
+    response = client.get(f"{API_PREFIX}/learners/learner-nobody")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
 
 
 # --- 课程 -----------------------------------------------------------------
