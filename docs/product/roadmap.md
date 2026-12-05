@@ -644,7 +644,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 - [x] 部署与运行文档。**vv(Day 66 ✓✓)**--**Docker + Compose** ✓✓
 - [x] 完整架构文档。**vv(Day 66 ✓✓)**
 - [x] 项目 Demo。**vv(Day 66 ✓✓)**
-- [ ] 项目技术总结。**（四篇知识输出 + 各阶段评审报告 ✓✓）** ✗✗
+- [x] 项目技术总结。**✓✓（Day 74 ✓✓）**--[**技术总结**](../technical-summary.md) ✓✓--**先读这一篇** ✓✓（[ADR-0078](../architecture/decisions/0078-technical-summary.md) ✓✓）✓✓
 
 #### 阶段验收标准
 
