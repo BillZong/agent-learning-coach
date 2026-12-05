@@ -114,3 +114,4 @@
 | 69 | 到期复习接进自适应 | [day-69](69-due-reviews-into-adaptation.md) |
 | 70 | 看板接上到期复习 | [day-70](70-dashboard-due-reviews.md) |
 | 71 | 界面进 CI | [day-71](71-ui-in-ci.md) |
+| 72 | Phase 5 验收 | [day-72](72-phase-5-acceptance.md) |

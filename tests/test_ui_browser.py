@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Iterator
@@ -129,13 +130,17 @@ def _watch(screen: Screen) -> None:
     screen.page.on("pageerror", on_page_error)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def base_url() -> Iterator[str]:
     """**起一个真的 HTTP 服务** ✓✓--**浏览器要真的 HTTP** ✗✗--**TestClient
     不是浏览器** ✗✗ ✓✓。
 
     **端口用 0** ✓✓--**让操作系统给一个空着的端口** ✓✓--**并行跑的时候不会
     撞车** ✓✓ ✓✓。
+
+    **每个用例一套干净的仓储** ✓✓--**共享会串味** ✗✗--**诊断题是挂在知识点上
+    的** ✗✗--**上一个用例建的题，下一个用例也会看见** ✗✗--**那不是「多了一行」
+    就能解释的** ✗✗ ✓✓。
 
     Yields:
         服务根地址 ✓✓。
@@ -205,6 +210,21 @@ def screen(browser: Any) -> Iterator[Screen]:
         context.close()
 
 
+def _open(page: Any, url: str) -> None:
+    """**打开一个页面** ✓✓--**等它的模块脚本加载完** ✓✓。
+
+    **为什么必须等** ✗✗--**页面的脚本是 ES 模块** ✗✗--**它加载完之前按钮上还没有
+    事件** ✗✗--**点下去什么也不会发生** ✗✗--**而且不会报错** ✗✗--**测试就卡在
+    等提示上** ✗✗ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        url: 要打开的地址 ✓✓。
+    """
+    page.goto(url)
+    page.wait_for_load_state("load")
+
+
 def _register(page: Any, base: str) -> tuple[str, str]:
     """**在浏览器里登记一个学习者** ✓✓--**就像一个人那样做** ✓✓ ✓✓。
 
@@ -218,7 +238,7 @@ def _register(page: Any, base: str) -> tuple[str, str]:
     Returns:
         学习者标识与明文凭证 ✓✓。
     """
-    page.goto(f"{base}/ui/index.html")
+    _open(page, f"{base}/ui/index.html")
     page.fill("#learner-name", "小林")
     page.click("#register-learner")
     # **等登记真的做完** ✓✓--**「#current-learner」一开始就在** ✗✗--**不等那句
@@ -324,6 +344,36 @@ def _seed_review(base: str, learner_id: str, api_key: str, *, at: float) -> str:
     return course_id
 
 
+def _register_practice_exercise(base: str, api_key: str, course_id: str) -> None:
+    """**登记一道练习** ✓✓--**界面里没有生成入口** ✗✗--**生成要调模型** ✗✗ ✓✓。
+
+    **所以这一步走接口** ✓✓--**界面那部分等生成入口接上了再说** ✗✗ ✓✓。
+
+    Args:
+        base: 服务根地址 ✓✓。
+        api_key: 明文凭证 ✓✓。
+        course_id: 课程标识 ✓✓。
+    """
+    with httpx.Client(base_url=f"{base}/api/v1", timeout=30) as client:
+        response = client.post(
+            "/exercises",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "course_id": course_id,
+                "type": "choice",
+                "prompt": "函数内的变量在函数外能访问到吗？",
+                "difficulty": "basic",
+                "point_ids": ["k2"],
+                "choices": [
+                    {"id": "a", "text": "能"},
+                    {"id": "b", "text": "不能"},
+                ],
+                "correct_choices": ["b"],
+            },
+        )
+        response.raise_for_status()
+
+
 # --- 凭证链路 -------------------------------------------------------------
 
 
@@ -337,7 +387,7 @@ def test_registering_a_learner_makes_the_page_work(screen: Screen, base_url: str
         screen: 浏览器页面 ✓✓。
         base_url: 服务根地址 ✓✓。
     """
-    screen.page.goto(f"{base_url}/ui/index.html")
+    _open(screen.page, f"{base_url}/ui/index.html")
     screen.page.fill("#learner-name", "小林")
     screen.page.click("#register-learner")
     screen.page.wait_for_selector("#message .notice:has-text('登记好了')")
@@ -359,7 +409,7 @@ def test_the_page_says_what_to_do_without_a_key(screen: Screen, base_url: str) -
         screen: 浏览器页面 ✓✓。
         base_url: 服务根地址 ✓✓。
     """
-    screen.page.goto(f"{base_url}/ui/dashboard.html")
+    _open(screen.page, f"{base_url}/ui/dashboard.html")
     screen.page.fill("#learner-id", "learner-someone")
     screen.page.fill("#course-id", "course-someone")
     screen.page.click("#load")
@@ -391,7 +441,7 @@ def test_the_board_shows_the_reviews_that_are_due(screen: Screen, base_url: str)
         at=time.time() - 14 * 86400,
     )
 
-    screen.page.goto(f"{base_url}/ui/dashboard.html")
+    _open(screen.page, f"{base_url}/ui/dashboard.html")
     screen.page.fill("#learner-id", learner_id)
     screen.page.fill("#course-id", course_id)
     screen.page.click("#load")
@@ -401,6 +451,206 @@ def test_the_board_shows_the_reviews_that_are_due(screen: Screen, base_url: str)
     assert "作用域" in reviews
     assert "复习" in reviews
     assert screen.page.locator("#message .error").count() == 0
+    assert screen.failures == []
+
+
+# --- 完整闭环 -------------------------------------------------------------
+
+
+def _make_course(page: Any, base: str) -> str:
+    """**建一门课** ✓✓--**表单藏在折叠区里，先把它展开** ✓✓ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        base: 服务根地址 ✓✓。
+
+    Returns:
+        课程标识 ✓✓。
+    """
+    _open(page, f"{base}/ui/index.html")
+    page.click("main details summary")
+    page.fill("#course-title", "Python 基础")
+    page.fill(
+        "#course-points",
+        "k1 | 作用域 | 会解释作用域\nk2 | 闭包 | 会解释闭包",
+    )
+    page.click("#create-course")
+    page.wait_for_selector("#message .notice:has-text('课程建好了')")
+    course_id = page.input_value("#course-id")
+    assert course_id
+    return str(course_id)
+
+
+def _make_goal(page: Any) -> str:
+    """**建一个目标** ✓✓--**两个点都要** ✓✓--**诊断只覆盖一个** ✓✓ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+
+    Returns:
+        目标标识 ✓✓。
+    """
+    page.fill("#goal-statement", "掌握作用域与闭包")
+    page.fill("#goal-outcomes", "能解释作用域\n能解释闭包")
+    page.fill("#goal-requirements", "k1 | 能解释作用域\nk2 | 能解释闭包")
+    page.click("#create-goal")
+    page.wait_for_selector("#message .notice:has-text('目标建好了')")
+    notice = page.locator("#message").inner_text()
+    match = re.search(r"目标建好了（(.+?)）", notice)
+    assert match, notice
+    return str(match.group(1))
+
+
+def _activate_goal(page: Any) -> None:
+    """**激活它** ✓✓--**草稿不能规划** ✓✓ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+    """
+    page.click("#goals button:has-text('激活它')")
+    page.wait_for_selector("#message .notice:has-text('状态改了')")
+
+
+def _diagnose(page: Any, base: str, goal_id: str) -> None:
+    """**做一次诊断** ✓✓--**加一道题、答它、提交** ✓✓ ✓✓。
+
+    **答「对」** ✓✓--**所以这个点被判成「会」** ✓✓--**计划那一步会把它同步进
+    进度** ✓✓（ADR-0027 ✓✓）✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        base: 服务根地址 ✓✓。
+        goal_id: 目标标识 ✓✓。
+    """
+    _open(page, f"{base}/ui/diagnosis.html")
+    page.fill("#goal-id", goal_id)
+    page.click("#load")
+    page.wait_for_selector("#exercises")
+    page.click("main details summary")
+    page.fill("#ex-point", "k1")
+    page.fill("#ex-prompt", "x = 1 在函数外能访问到吗？")
+    page.fill("#ex-answer", "不能")
+    page.click("#create-exercise")
+    page.wait_for_selector("#message .notice:has-text('题加好了')")
+    # **等表格真的重画完再填** ✓✓--**加完题会重新渲染** ✗✗--**提示先出来、表格
+    # 后换** ✗✗--**填到旧输入框上等于没填** ✗✗--**那一步会「至少答一道题」**
+    # ✗✗--**所以等行数对上，不等「有行」** ✗✗--**旧表格本来就有行** ✗✗ ✓✓。
+    page.wait_for_function("() => document.querySelectorAll('#exercises tbody tr').length === 1")
+    page.fill("#exercises tbody tr:first-child td:nth-child(3) input", "不能")
+    page.select_option("#exercises tbody tr:first-child td:nth-child(4) select", "correct")
+    page.click("#record")
+    page.wait_for_selector("#message .notice:has-text('诊断记下了')")
+
+
+def _make_plan(page: Any, base: str, goal_id: str) -> str:
+    """**排一份计划** ✓✓--**诊断 → 进度 → 计划是一步** ✓✓（ADR-0027 ✓✓）✓✓。
+
+    **k1 已经会了** ✓✓--**所以计划里只剩 k2** ✓✓--**范围 = 要求的点 − 已学会**
+    ✓✓（ADR-0024 ✓✓）✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        base: 服务根地址 ✓✓。
+        goal_id: 目标标识 ✓✓。
+
+    Returns:
+        计划的文字 ✓✓。
+    """
+    _open(page, f"{base}/ui/plan.html")
+    page.fill("#goal-id", goal_id)
+    page.click("#generate")
+    page.wait_for_selector("#plan table tbody tr")
+    plan = page.locator("#plan").inner_text()
+    assert "闭包" in plan, plan
+    assert "作用域" not in plan, plan
+    return str(plan)
+
+
+def _practice(page: Any, base: str, learner_id: str, course_id: str) -> None:
+    """**做一道练习** ✓✓--**会话 → 选题 → 作答 → 反馈** ✓✓ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        base: 服务根地址 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+    """
+    _open(page, f"{base}/ui/session.html")
+    page.fill("#learner-id", learner_id)
+    page.fill("#course-id", course_id)
+    page.fill("#point-id", "k2")
+    page.click("#start")
+    page.wait_for_selector("#exercises button:has-text('做这道')")
+    page.click("#exercises button:has-text('做这道')")
+    page.wait_for_selector("#exercise-detail input[type='radio']")
+    page.check("#exercise-detail input[type='radio']")
+    page.click("#submit-answer")
+    page.wait_for_selector("#feedback .item-title, #feedback p:not(.empty)")
+
+
+def _read_board(page: Any, base: str, learner_id: str, course_id: str) -> tuple[str, str]:
+    """**看一屏看板** ✓✓--**知识点那一段与下一步** ✓✓ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        base: 服务根地址 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        course_id: 课程标识 ✓✓。
+
+    Returns:
+        知识点那一段的文字与下一步的文字 ✓✓。
+    """
+    _open(page, f"{base}/ui/dashboard.html")
+    page.fill("#learner-id", learner_id)
+    page.fill("#course-id", course_id)
+    page.click("#load")
+    page.wait_for_selector("#points .item-title")
+    return (
+        page.locator("#points").inner_text(),
+        page.locator("#next-step").inner_text(),
+    )
+
+
+def test_a_learner_can_walk_the_whole_loop(screen: Screen, base_url: str) -> None:
+    """**一个人能在界面里走完整条闭环** ✓✓--**这是验收标准，不是接口清单** ✓✓。
+
+    **九步** ✓✓--**登记 → 建课 → 建目标 → 激活 → 诊断 → 计划 → 练习 → 作答 →
+    看板** ✓✓ ✓✓。
+
+    **为什么要有这一条** ✓✓--**「接口都通」不等于「学习者走得完」** ✗✗--**这条
+    走的是界面** ✓✓--**每一步都是真的点** ✓✓ ✓✓。
+
+    **练习那一步是登记的,不是生成的** ✗✗--**生成要调模型** ✗✗--**界面里没有
+    生成入口** ✗✗--**那是已知欠账** ✗✗（Day 60 主题笔记 §八 ✓✓）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+
+    # 1. 登记学习者——凭证就在这一刻拿到。
+    learner_id, api_key = _register(page, base_url)
+
+    # 2. 建课 → 3. 建目标 → 4. 激活。
+    course_id = _make_course(page, base_url)
+    goal_id = _make_goal(page)
+    _activate_goal(page)
+
+    # 5. 诊断 → 6. 计划。
+    _diagnose(page, base_url, goal_id)
+    _make_plan(page, base_url, goal_id)
+
+    # 7. 练习（登记的）→ 8. 作答与反馈。
+    _register_practice_exercise(base_url, api_key, course_id)
+    _practice(page, base_url, learner_id, course_id)
+
+    # 9. 看板——一屏看完。
+    board, next_step = _read_board(page, base_url, learner_id, course_id)
+    assert "已学会" in board, board
+    assert "未开始" in board, board
+    # **下一步是还没学会的那个** ✓✓--**计划是快照，进度会往前走** ✓✓ ✓✓。
+    assert "闭包" in next_step, next_step
     assert screen.failures == []
 
 
@@ -426,7 +676,7 @@ def test_every_page_loads_without_a_failed_request(
     )
 
     for page in _PAGES:
-        screen.page.goto(f"{base_url}/ui/{page}")
+        _open(screen.page, f"{base_url}/ui/{page}")
         screen.page.wait_for_load_state("networkidle")
 
     assert screen.failures == []
@@ -443,7 +693,7 @@ def test_every_page_loads_without_a_script_error(screen: Screen, base_url: str) 
         base_url: 服务根地址 ✓✓。
     """
     for page in _PAGES:
-        screen.page.goto(f"{base_url}/ui/{page}")
+        _open(screen.page, f"{base_url}/ui/{page}")
         screen.page.wait_for_load_state("networkidle")
 
     script_errors = [item for item in screen.failures if item.startswith("JS 报错")]
