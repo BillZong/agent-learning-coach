@@ -475,6 +475,34 @@ def test_a_wrong_key_does_not_take_over_the_session(
     assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is not None
 
 
+def test_the_session_page_can_generate_an_exercise(screen: Screen, base_url: str) -> None:
+    """**会话页能出一道练习** ✓✓--**界面这一侧不再是「只能登记」** ✓✓ ✓✓。
+
+    **P5-7** ✓✓--**生成器有、端点有、界面也能用** ✓✓--**不然「机制有、端点无」只是
+    换了个地方** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, _ = _register(page, base_url)
+    course_id = _make_course(page, base_url)
+
+    page.goto(f"{base_url}/ui/session.html")
+    page.fill("#learner-id", learner_id)
+    page.fill("#course-id", course_id)
+    page.fill("#point-id", "k1")
+    page.click("#start")
+    page.wait_for_selector("#session-label")
+    page.click("#generate-exercise")
+    page.wait_for_selector("#exercises tbody tr")
+
+    assert "作用域" in page.locator("#exercises").inner_text()
+    assert page.locator("#message .error").count() == 0
+    assert screen.failures == []
+
+
 # --- 看板 -----------------------------------------------------------------
 
 
