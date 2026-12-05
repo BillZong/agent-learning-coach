@@ -96,12 +96,13 @@ make test-browser      # 真浏览器里点一遍六个页面
 
 | 文档 | 讲什么 |
 | ---- | ------ |
+| [**技术总结**](docs/technical-summary.md) ✓✓ | **先读这一篇** ✓✓--**这个系统是什么、怎么搭的、踩过什么坑、还欠什么** ✓✓ |
 | [`docs/architecture/architecture.md`](docs/architecture/architecture.md) | **架构** ✓✓--分层、依赖方向、边界 ✓✓ |
 | [`docs/engineering/threat-model.md`](docs/engineering/threat-model.md) | **威胁模型** ✓✓--T1–T17 逐条、资产、信任边界、攻击路径 ✓✓ |
-| [`docs/architecture/decisions/`](docs/architecture/decisions/README.md) | **68 条 ADR** ✓✓--每个决定为什么 ✓✓ |
+| [`docs/architecture/decisions/`](docs/architecture/decisions/README.md) | **77 条 ADR** ✓✓--每个决定为什么 ✓✓ |
 | [`docs/engineering/`](docs/engineering/) | **工程文档** ✓✓--评估、存储、检索、学习领域 ✓✓ |
 | [`docs/product/`](docs/product/) | **产品文档** ✓✓--路线图、PRD、评审报告、**欠账优先级** ✓✓ |
-| [`docs/learning/`](docs/learning/) | **66 天的学习笔记** ✓✓--每天的问题、资料、实践、反思 ✓✓ |
+| [`docs/learning/`](docs/learning/) | **73 天的学习笔记** ✓✓--每天的问题、资料、实践、反思 ✓✓ |
 | [`docs/articles/`](docs/articles/) | **四篇知识输出** ✓✓--运行时、可靠性、记忆与检索、评估与可观测性 ✓✓ |
 
 **评审报告** ✓✓：[Agent 评估](docs/product/agent-evaluation-report.md) ✓✓、
@@ -115,10 +116,11 @@ make test-browser      # 真浏览器里点一遍六个页面
 
 **这个系统还没有** ✗✗：
 
-- **多用户与登录** ✗✗--**API 层没有认证** ✗✗（**学习者标识是请求参数** ✗✗，
-  **见安全评审 S-1** ✓✓）✓✓；
 - **真实学习效果证据** ✗✗--**评估都在合成数据上** ✗✗（**见学习评估报告 §5** ✓✓）✓✓；
-- **SQL 适配器** ✗✗--**应用跑在内存仓储上** ✗✗（**ADR-0019** ✓✓）✓✓；
-- **分布式可靠性** ✗✗--**没有租约、没有断点续跑、没有告警阈值** ✗✗ ✓✓。
+- **多角色** ✗✗--**认证与登录有了** ✓✓（**Day 67 与 Day 73 ✓✓**），**但学习者是
+  唯一的角色** ✗✗--**没有教师与管理员** ✗✗ ✓✓；
+- **分布式可靠性** ✗✗--**没有租约、没有断点续跑、没有告警阈值** ✗✗ ✓✓；
+- **Linux 上没验过 Docker** ✗✗--**只在 macOS 上验过** ✗✗--**CI 里没有 Docker**
+  ✗✗ ✓✓。
 
 **它们都写在台账上** ✓✓--**不是疏漏，是还没做** ✗✗ ✓✓。

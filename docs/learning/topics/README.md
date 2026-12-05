@@ -116,3 +116,4 @@
 | 71 | 界面进 CI | [day-71](71-ui-in-ci.md) |
 | 72 | Phase 5 验收 | [day-72](72-phase-5-acceptance.md) |
 | 73 | 登录界面与对话的访问控制 | [day-73](73-login-and-conversation-access.md) |
+| 74 | 技术总结 | [day-74](74-technical-summary.md) |

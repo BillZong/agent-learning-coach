@@ -96,3 +96,4 @@
 | [0075](0075-ui-credentials.md) | 界面带上凭证--ADR-0070 欠下的那笔账 | 已接受 |
 | [0076](0076-ui-in-ci.md) | 界面进 CI--用真浏览器点 | 已接受 |
 | [0077](0077-login-and-conversation-access.md) | 登录界面--一把密钥就能回到自己的学习者 | 已接受 |
+| [0078](0078-technical-summary.md) | 技术总结--先读这一篇 | 已接受 |
