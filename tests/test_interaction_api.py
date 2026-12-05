@@ -164,6 +164,79 @@ def test_a_session_can_be_started_and_read(client: TestClient) -> None:
     assert [item["session_id"] for item in listed.json()] == [session["session_id"]]
 
 
+def test_generating_an_exercise_creates_one(client: TestClient) -> None:
+    """**「出一道练习」这条路通了** ✓✓--**题目真的进库了** ✓✓ ✓✓。
+
+    **这是 P5-7** ✓✓--**生成器早就有** ✗✗--**但没有端点调它** ✗✗--**界面里只能
+    「先登记一道」** ✗✗ ✓✓。
+    """
+    _learner_id, course_id = _seed(client)
+
+    response = client.post(
+        f"{API_PREFIX}/exercises/generate",
+        json={
+            "course_id": course_id,
+            "point_ids": ["k1"],
+            "type": "choice",
+            "difficulty": "basic",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["course_id"] == course_id
+    assert body["knowledge"] == ["k1"]
+    assert body["prompt"]
+    listed = client.get(f"{API_PREFIX}/exercises", params={"point_id": "k1"})
+    assert [item["id"] for item in listed.json()] == [body["id"]]
+
+
+def test_the_same_exercise_is_not_stored_twice(client: TestClient) -> None:
+    """**同内容不重复入库** ✓✓--**再出一次拿回的还是那一条** ✓✓--**所以是 200** ✓✓ ✓✓。
+
+    **标识由内容推导** ✓✓--**同一次出题得到同一个标识** ✓✓ ✓✓。
+    """
+    _learner_id, course_id = _seed(client)
+    payload = {
+        "course_id": course_id,
+        "point_ids": ["k1"],
+        "type": "choice",
+        "difficulty": "basic",
+    }
+
+    first = client.post(f"{API_PREFIX}/exercises/generate", json=payload)
+    second = client.post(f"{API_PREFIX}/exercises/generate", json=payload)
+
+    assert first.status_code == 201, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["id"] == second.json()["id"]
+    listed = client.get(f"{API_PREFIX}/exercises", params={"point_id": "k1"})
+    assert len(listed.json()) == 1
+
+
+def test_a_generated_exercise_does_not_carry_the_answer(client: TestClient) -> None:
+    """**生成的题不外泄答案** ✓✓--**响应体里没有正确选项** ✓✓ ✓✓。
+
+    **把正确选项发给浏览器等于把题抄在客户端** ✗✗ ✓✓。
+    """
+    _learner_id, course_id = _seed(client)
+
+    response = client.post(
+        f"{API_PREFIX}/exercises/generate",
+        json={
+            "course_id": course_id,
+            "point_ids": ["k1"],
+            "type": "choice",
+            "difficulty": "basic",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert "correct_choices" not in body
+    assert "expected_answer" not in body
+
+
 def test_another_learner_cannot_read_the_conversation(client: TestClient) -> None:
     """**完整的对话只给它的主人** ✗✗--**S-2** ✓✓--**限制访问比脱敏更对** ✓✓ ✓✓。
 

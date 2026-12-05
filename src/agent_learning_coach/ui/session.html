@@ -208,7 +208,7 @@
         exerciseCount.textContent = list.length ? `${list.length} 道` : "";
         if (!list.length) {
           exerciseBox.append(
-            el("p", { class: "empty", text: "这个知识点还没有练习——先登记一道。" }),
+            el("p", { class: "empty", text: "这个知识点还没有练习——出一道，或者登记一道。" }),
           );
           return;
         }
@@ -419,6 +419,27 @@
         }
       }
 
+      async function generateExercise() {
+        const pointId = document.getElementById("point-id").value.trim();
+        const courseId = document.getElementById("course-id").value.trim();
+        if (!courseId || !pointId) {
+          showNotice(message, "课程与知识点都要填。", "warn");
+          return;
+        }
+        try {
+          const created = await api("/exercises/generate", {
+            method: "POST",
+            body: { course_id: courseId, point_ids: [pointId], type: "choice", difficulty: "basic" },
+          });
+          const list = await api(`/exercises?point_id=${encodeURIComponent(pointId)}`);
+          renderExercises(list);
+          showNotice(message, `出了一道练习：${created.prompt}`);
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      document.getElementById("generate-exercise").addEventListener("click", generateExercise);
       document.getElementById("start").addEventListener("click", startSession);
       askButton.addEventListener("click", ask);
       askInput.addEventListener("keydown", (event) => {

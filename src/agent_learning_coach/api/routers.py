@@ -26,7 +26,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from agent_learning_coach.api.dependencies import Services
@@ -53,6 +53,7 @@ from agent_learning_coach.api.schemas import (
     MessageCreate,
     PlanVersionResponse,
     PracticeExerciseCreate,
+    PracticeExerciseGenerate,
     ProgressResponse,
     ReviewCreate,
     ReviewHistoryResponse,
@@ -99,6 +100,10 @@ from agent_learning_coach.core.learning.exercise import (
     ExerciseChoice,
     KnowledgeMapping,
     derive_exercise_id,
+)
+from agent_learning_coach.core.learning.exercise_generation import (
+    ExercisePointBrief,
+    PracticeExerciseRequest,
 )
 from agent_learning_coach.core.learning.goal import (
     CapabilityRequirement,
