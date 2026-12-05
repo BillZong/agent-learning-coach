@@ -24,12 +24,13 @@ export class ApiError extends Error {
  * 调一次 API。
  *
  * @param {string} path 相对于 `/api/v1` 的路径。
- * @param {{method?: string, body?: unknown}} options 请求选项。
+ * @param {{method?: string, body?: unknown, key?: string}} options 请求选项。
+ *   `key` 是**这一次要用的那把密钥**——登录时手里拿着的可能是另一把。
  * @returns {Promise<any>} 响应体。
  */
 export async function api(path, options = {}) {
   const init = { method: options.method || "GET", headers: {} };
-  const key = currentApiKey();
+  const key = options.key || currentApiKey();
   if (key) {
     init.headers["Authorization"] = `Bearer ${key}`;
   }

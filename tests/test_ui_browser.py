@@ -420,6 +420,61 @@ def test_the_page_says_what_to_do_without_a_key(screen: Screen, base_url: str) -
     assert "登记" in message
 
 
+# --- 登录 -----------------------------------------------------------------
+
+
+def test_logging_in_with_a_key_gets_you_back_in(screen: Screen, base_url: str) -> None:
+    """**登出之后能用密钥登录回来** ✓✓--**这才是「登录」** ✓✓。
+
+    **密钥只在登记那一刻给一次** ✓✓--**换台电脑就靠它** ✓✓--**没有它，这个
+    浏览器什么都做不了** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+
+    page.click("#logout")
+    page.wait_for_selector("#message .notice:has-text('登出了')")
+    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is None
+    assert page.evaluate("() => localStorage.getItem('aglc.learner')") == ""
+
+    page.fill("#api-key", api_key)
+    page.click("#login")
+    page.wait_for_selector("#message .notice:has-text('登录了')")
+
+    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") == api_key
+    assert page.evaluate("() => localStorage.getItem('aglc.learner')") == learner_id
+    assert page.locator("#message .error").count() == 0
+    assert screen.failures == []
+
+
+def test_a_wrong_key_does_not_take_over_the_session(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**错的密钥不能顶掉原来那个学习者** ✗✗--**先问再存** ✓✓ ✓✓。
+
+    **为什么** ✗✗--**先存再问的话** ✗✗--**一把错的密钥就把原来那个学习者踢下线
+    了** ✗✗--**而学习者不知道自己被顶掉了** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, _ = _register(page, base_url)
+
+    page.fill("#api-key", "aglc.learner-nobody.secret")
+    page.click("#login")
+    page.wait_for_selector("#message .error")
+
+    assert page.evaluate("() => localStorage.getItem('aglc.learner')") == learner_id
+    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is not None
+
+
 # --- 看板 -----------------------------------------------------------------
 
 

@@ -351,6 +351,37 @@ async def register_learner(
 
 
 @learner_router.get(
+    "/me",
+    response_model=LearnerResponse,
+    summary="我是谁",
+)
+async def read_current_learner(
+    request: Request,
+    principal: Annotated[LearnerId, Depends(_principal)],
+) -> LearnerResponse:
+    """**凭证对应的是哪个学习者** ✓✓--**界面登录时靠它** ✓✓。
+
+    **为什么要有它** ✓✓--**密钥里带着学习者标识** ✗✗--**但界面不该去拆那个
+    格式** ✗✗--**那是令牌的内部** ✗✗--**问服务端** ✓✓ ✓✓。
+
+    **它必须在 ``/learners/{learner_id}`` 之前声明** ✗✗--**否则「me」会被当成
+    一个学习者标识** ✗✗--**FastAPI 按声明顺序匹配** ✗✗ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        principal: 调用方 ✓✓。
+
+    Returns:
+        凭证对应的学习者 ✓✓。
+
+    Raises:
+        NotFoundError: 学习者不存在 ✓✓。
+    """
+    record = await _services(request).registration.get_learner(principal)
+    return learner_to_response(record.value, record.revision)
+
+
+@learner_router.get(
     "/{learner_id}",
     response_model=LearnerResponse,
     summary="读取学习者",

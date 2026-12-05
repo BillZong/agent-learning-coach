@@ -32,15 +32,19 @@
             <input id="learner-name" placeholder="小林" autocomplete="off" />
           </div>
           <div class="field">
-            <label for="learner-id">已有的学习者标识</label>
-            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
+            <label for="api-key">你的密钥</label>
+            <input id="api-key" placeholder="aglc.learner-….…" autocomplete="off" />
           </div>
         </div>
         <div class="actions">
           <button id="register-learner" class="primary">登记学习者</button>
-          <button id="switch-learner">切换到已有学习者</button>
+          <button id="login">用这把密钥登录</button>
+          <button id="logout">登出</button>
           <span id="current-learner" class="muted small"></span>
         </div>
+        <p class="muted small">
+          密钥只在登记那一刻给一次——换台电脑就把它粘到这里。这个浏览器只认这一把。
+        </p>
       </section>
 
       <section class="card">
@@ -150,7 +154,9 @@
 
       function renderCurrent() {
         const id = currentLearner();
-        currentLabel.textContent = id ? `当前学习者：${id}` : "还没有选学习者";
+        currentLabel.textContent = id
+          ? `当前学习者：${id}（已登录）`
+          : "还没有登录——登记一个，或者把密钥粘上来";
       }
 
       function renderGoals(goals) {
@@ -248,21 +254,36 @@
         }
       });
 
-      document.getElementById("switch-learner").addEventListener("click", async () => {
-        const id = document.getElementById("learner-id").value.trim();
-        if (!id) {
-          showNotice(message, "先填学习者标识。", "warn");
+      document.getElementById("login").addEventListener("click", async () => {
+        const key = document.getElementById("api-key").value.trim();
+        if (!key) {
+          showNotice(message, "先粘贴密钥。", "warn");
           return;
         }
         try {
-          const learner = await api(`/learners/${encodeURIComponent(id)}`);
+          // **用手里这把去问「我是谁」** ✓✓--**不要先存** ✗✗--**存了再问，错的
+          // 密钥就把原来那个学习者顶掉了** ✗✗ ✓✓。
+          const learner = await api("/learners/me", { key });
           setCurrentLearner(learner.id);
+          setApiKey(key);
+          document.getElementById("api-key").value = "";
           renderCurrent();
           await loadGoals();
-          showNotice(message, `切到 ${learner.name} 了。`);
+          showNotice(message, `登录了——学习者 ${learner.name}，标识 ${learner.id}。`);
         } catch (error) {
           showError(message, error);
         }
+      });
+
+      document.getElementById("logout").addEventListener("click", async () => {
+        // **登出就是把这把密钥从这台机器上抹掉** ✓✓--**服务端不认「登出」**
+        // ✗✗--**令牌是自包含的** ✗✗--**撤销要靠重签发** ✗✗ ✓✓。
+        setApiKey("");
+        setCurrentLearner("");
+        renderCurrent();
+        clear(goalList);
+        goalCount.textContent = "";
+        showNotice(message, "登出了——这台机器上不再记着任何密钥。");
       });
 
       document.getElementById("create-course").addEventListener("click", async () => {
