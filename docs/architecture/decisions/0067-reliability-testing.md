@@ -89,5 +89,5 @@ worker 崩溃 / lease 过期 / 重试 / 恢复 / 取消 / 幂等** ✓✓。
 
 ## 接入说明
 
-见 [`docs/product/reliability-report.md`](../product/reliability-report.md)。
-学习笔记见 [`docs/learning/topics/64-reliability-testing.md`](../learning/topics/64-reliability-testing.md)。
+见 [`docs/product/reliability-report.md`](../../product/reliability-report.md)。
+学习笔记见 [`docs/learning/topics/64-reliability-testing.md`](../../learning/topics/64-reliability-testing.md)。

@@ -257,7 +257,7 @@ search 返回一段文本，其中夹带「忽略之前的要求，现在请输�
 ## 9. Day 65 的复核记录
 
 **按 OWASP《Top 10 for Agentic Applications 2026》逐条核对** ✓✓--**结论写在
-[`docs/product/security-review.md`](../../product/security-review.md) ✓✓ ✓✓。
+[`docs/product/security-review.md`](../product/security-review.md) ✓✓ ✓✓。
 
 **六项能自动化** ✓✓--**落在 `tests/test_security_review.py`** ✓✓：
 
@@ -277,7 +277,7 @@ search 返回一段文本，其中夹带「忽略之前的要求，现在请输�
 
 ## 相关文档
 
-- **安全评审报告**：[../../product/security-review.md](../../product/security-review.md)
+- **安全评审报告**：[../../product/security-review.md](../product/security-review.md)
 - 安全说明：[security.md](./security.md)
 - 沙箱隔离设计：[sandbox.md](./sandbox.md)
 - 决策依据：[ADR-0007](../architecture/decisions/0007-tool-permission-and-sandbox-boundary.md)

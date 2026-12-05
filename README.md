@@ -99,10 +99,10 @@ make test-browser      # 真浏览器里点一遍六个页面
 | [**技术总结**](docs/technical-summary.md) ✓✓ | **先读这一篇** ✓✓--**这个系统是什么、怎么搭的、踩过什么坑、还欠什么** ✓✓ |
 | [`docs/architecture/architecture.md`](docs/architecture/architecture.md) | **架构** ✓✓--分层、依赖方向、边界 ✓✓ |
 | [`docs/engineering/threat-model.md`](docs/engineering/threat-model.md) | **威胁模型** ✓✓--T1–T17 逐条、资产、信任边界、攻击路径 ✓✓ |
-| [`docs/architecture/decisions/`](docs/architecture/decisions/README.md) | **77 条 ADR** ✓✓--每个决定为什么 ✓✓ |
+| [`docs/architecture/decisions/`](docs/architecture/decisions/README.md) | **每个决定一条 ADR** ✓✓--为什么这么选 ✓✓ |
 | [`docs/engineering/`](docs/engineering/) | **工程文档** ✓✓--评估、存储、检索、学习领域 ✓✓ |
 | [`docs/product/`](docs/product/) | **产品文档** ✓✓--路线图、PRD、评审报告、**欠账优先级** ✓✓ |
-| [`docs/learning/`](docs/learning/) | **73 天的学习笔记** ✓✓--每天的问题、资料、实践、反思 ✓✓ |
+| [`docs/learning/`](docs/learning/) | **每天一个问题、一份笔记** ✓✓--资料、实践、反思 ✓✓ |
 | [`docs/articles/`](docs/articles/) | **四篇知识输出** ✓✓--运行时、可靠性、记忆与检索、评估与可观测性 ✓✓ |
 
 **评审报告** ✓✓：[Agent 评估](docs/product/agent-evaluation-report.md) ✓✓、

@@ -98,3 +98,4 @@
 | [0077](0077-login-and-conversation-access.md) | 登录界面--一把密钥就能回到自己的学习者 | 已接受 |
 | [0078](0078-technical-summary.md) | 技术总结--先读这一篇 | 已接受 |
 | [0079](0079-exercise-generation-entry.md) | 练习的生成入口--机制有、端点无的那一条 | 已接受 |
+| [0080](0080-docs-links-and-claims.md) | 文档的链接与说法--不给会过期的承诺 | 已接受 |

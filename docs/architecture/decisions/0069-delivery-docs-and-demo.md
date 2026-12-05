@@ -85,6 +85,6 @@ Week 12 的最后一天是「Documentation & Demo」 ✓✓。**十三项计划*
 
 ## 接入说明
 
-见 [`docs/product/demo-guide.md`](../product/demo-guide.md)、
-[`docs/engineering/api.md`](../engineering/api.md) 与
-[`README.md`](../../README.md)。
+见 [`docs/product/demo-guide.md`](../../product/demo-guide.md)、
+[`docs/engineering/api.md`](../../engineering/api.md) 与
+[`README.md`](../../../README.md)。

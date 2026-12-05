@@ -173,4 +173,4 @@ HITL 留在运行时：遇到需要确认的工具，**本步骤的工具调用�
 
 - 接入说明：[`docs/engineering/tools.md`](../../engineering/tools.md)、[`docs/engineering/rag.md`](../../engineering/rag.md)
 - 学习笔记：[`docs/learning/topics/12-rag-and-tool-extension.md`](../../learning/topics/12-rag-and-tool-extension.md)
-- 相关决策：[ADR-0009](../architecture/decisions/0009-session-persistence-and-hitl.md)（会话持久化与 HITL）、[ADR-0011](../architecture/decisions/0011-rag-pipeline-and-vector-store.md)（RAG 流水线）
+- 相关决策：[ADR-0009](../../architecture/decisions/0009-session-persistence-and-hitl.md)（会话持久化与 HITL）、[ADR-0011](../../architecture/decisions/0011-rag-pipeline-and-vector-store.md)（RAG 流水线）

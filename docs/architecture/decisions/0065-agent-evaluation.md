@@ -109,6 +109,6 @@ CI 红** ✗✗ ✓✓。**能力套件要另设一道门** ✗✗--**今天不�
 
 ## 接入说明
 
-见 [`docs/engineering/evaluation.md`](../engineering/evaluation.md) 与
-[`docs/product/agent-evaluation-report.md`](../product/agent-evaluation-report.md)。
-学习笔记见 [`docs/learning/topics/62-agent-evaluation.md`](../learning/topics/62-agent-evaluation.md)。
+见 [`docs/engineering/evaluation.md`](../../engineering/evaluation.md) 与
+[`docs/product/agent-evaluation-report.md`](../../product/agent-evaluation-report.md)。
+学习笔记见 [`docs/learning/topics/62-agent-evaluation.md`](../../learning/topics/62-agent-evaluation.md)。

@@ -118,3 +118,4 @@
 | 73 | 登录界面与对话的访问控制 | [day-73](73-login-and-conversation-access.md) |
 | 74 | 技术总结 | [day-74](74-technical-summary.md) |
 | 75 | 练习的生成入口 | [day-75](75-exercise-generation-entry.md) |
+| 76 | 文档的链接与说法 | [day-76](76-docs-links-and-claims.md) |

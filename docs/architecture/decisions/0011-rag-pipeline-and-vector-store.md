@@ -144,4 +144,4 @@ pgvector 的测试在本地没有数据库时**跳过**并给出说明。伪造�
 
 - 接入说明：[`docs/engineering/rag.md`](../../engineering/rag.md)
 - 学习笔记：[`docs/learning/topics/11-rag-basics.md`](../../learning/topics/11-rag-basics.md)
-- 相关决策：[ADR-0008](../architecture/decisions/0008-context-storage-and-presentation.md)（呈现层 token 预算）
+- 相关决策：[ADR-0008](../../architecture/decisions/0008-context-storage-and-presentation.md)（呈现层 token 预算）
