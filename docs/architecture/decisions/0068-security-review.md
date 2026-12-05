@@ -76,6 +76,6 @@ Week 12 的倒数第二天是「Security Review」 ✓✓。**十项计划** ✓
 
 ## 接入说明
 
-见 [`docs/engineering/threat-model.md`](../engineering/threat-model.md) 与
-[`docs/product/security-review.md`](../product/security-review.md)。
-学习笔记见 [`docs/learning/topics/65-security-review.md`](../learning/topics/65-security-review.md)。
+见 [`docs/engineering/threat-model.md`](../../engineering/threat-model.md) 与
+[`docs/product/security-review.md`](../../product/security-review.md)。
+学习笔记见 [`docs/learning/topics/65-security-review.md`](../../learning/topics/65-security-review.md)。
