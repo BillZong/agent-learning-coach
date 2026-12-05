@@ -1296,6 +1296,68 @@ async def register_practice_exercise(
     return exercise_to_response(record.value)
 
 
+@exercise_router.post(
+    "/generate",
+    response_model=ExerciseResponse,
+    summary="出一道练习",
+)
+async def generate_practice_exercise(
+    request: Request,
+    body: PracticeExerciseGenerate,
+    response: Response,
+) -> ExerciseResponse:
+    """**出一道练习** ✓✓--**题目由模型出** ✓✓。
+
+    **这是「机制有、端点无」的那一条** ✓✓--**生成器早就有了** ✗✗--**但没有端点
+    调它** ✗✗--**界面里只能「先登记一道」** ✗✗ ✓✓（P5-7 ✓✓）✓✓。
+
+    **考点从课程里取** ✓✓--**标题与摘要是课程侧的事实** ✓✓--**模型只写理由**
+    ✓✓ ✓✓。
+
+    **同内容不重复入库** ✓✓--**标识由内容推导** ✓✓--**再次出同一道题会拿回已有
+    的那条** ✓✓--**所以返回 200 而不是 201** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+        response: 响应对象 ✓✓--**用来区分新建与已有** ✓✓ ✓✓。
+
+    Returns:
+        练习 ✓✓。
+
+    Raises:
+        NotFoundError: 课程或知识点不存在 ✓✓。
+        PracticeExerciseGenerationError: 模型没能产出合格的题目 ✓✓。
+    """
+    course = await _services(request).registration.get_course(CourseId(body.course_id))
+    structure = course.value.structure
+    briefs = []
+    for point_id in body.point_ids:
+        point = structure.point(KnowledgePointId(point_id))
+        if point is None:
+            raise NotFoundError(f"课程里没有知识点 {point_id}")
+        briefs.append(
+            ExercisePointBrief(
+                point_id=point.id,
+                title=point.title,
+                summary=point.summary,
+                weight=1.0 / len(body.point_ids),
+            ),
+        )
+    outcome = await _services(request).practice.generate(
+        PracticeExerciseRequest(
+            course_id=CourseId(body.course_id),
+            exercise_type=body.type,
+            points=tuple(briefs),
+            difficulty=body.difficulty,
+            language=body.language,
+            target_outcome=body.target_outcome,
+        ),
+    )
+    response.status_code = 201 if outcome.created else 200
+    return exercise_to_response(outcome.exercise)
+
+
 @submission_router.post(
     "",
     response_model=FeedbackResponse,

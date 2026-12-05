@@ -90,6 +90,78 @@ UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 """**界面资源目录** ✓✓——**跟着包走** ✓✓（**打包时一并带进去** ✓✓）✓✓。"""
 
 
+_MOCK_DIFFICULTY_BY_LABEL = {"基础": "basic", "进阶": "intermediate", "高级": "advanced"}
+"""**难度标签 → 字面量** ✓✓--**请求里写的是标签** ✓✓--**答案里要写字面量** ✓✓ ✓✓。"""
+
+_MOCK_TYPE_BY_LABEL = {
+    "选择题": "choice",
+    "简答题": "short_answer",
+    "编程题": "code",
+    "开放题": "open",
+}
+"""**题型标签 → 字面量** ✓✓--**同上** ✓✓ ✓✓。"""
+
+
+def _mock_exercise_payload(text: str) -> dict[str, Any]:
+    """**按出题请求拼一份合格的题目** ✓✓。
+
+    **它读的是请求里写明的事实** ✓✓--**难度、题型、考点数** ✓✓--**不然质量闸会
+    把它拦下来** ✗✗--**拦下来就等于没有生成入口** ✗✗ ✓✓。
+
+    Args:
+        text: 出题请求的正文 ✓✓。
+
+    Returns:
+        符合结构层要求的输出 ✓✓。
+
+    Raises:
+        ValueError: 请求里读不出难度或考点数 ✗✗--**那是格式变了** ✗✗--**要让
+            演示立刻坏掉，而不是悄悄出一道错的题** ✗✗ ✓✓。
+    """
+    difficulty_match = re.search(r"要求难度：(\S+)", text)
+    type_match = re.search(r"请出一道\*\*(\S+?)\*\*", text)
+    count_match = re.search(r"请给出 (\d+) 条出题理由", text)
+    if difficulty_match is None or type_match is None or count_match is None:
+        raise ValueError(f"mock 出题看不懂这个请求：{text[:120]}")
+    difficulty = _MOCK_DIFFICULTY_BY_LABEL[difficulty_match.group(1)]
+    exercise_type = _MOCK_TYPE_BY_LABEL[type_match.group(1)]
+    count = int(count_match.group(1))
+    point_titles = re.findall(r"^- (.+?)（权重", text, re.MULTILINE)
+
+    payload: dict[str, Any] = {
+        "prompt": (
+            f"围绕「{point_titles[0] if point_titles else '这个知识点'}」："
+            "下面这段代码里的变量在外层函数里还能访问到吗？请说明理由。"
+        ),
+        "difficulty": difficulty,
+        "choices": [],
+        "correct_choices": [],
+        "expected_answer": "",
+        "language": "",
+        "starter_code": "",
+        "rationales": [
+            f"要求解释 {title} 的可见范围，暴露是否理解它的作用域规则。"
+            for title in point_titles[:count]
+        ],
+    }
+    while len(payload["rationales"]) < count:
+        payload["rationales"].append("要求说出结论并给理由，暴露是否真的理解了这一点。")
+    if exercise_type == "choice":
+        payload["choices"] = [
+            {"id": "a", "text": "不能访问"},
+            {"id": "b", "text": "能访问"},
+            {"id": "c", "text": "取决于是不是严格模式"},
+            {"id": "d", "text": "取决于有没有用 var 声明"},
+        ]
+        payload["correct_choices"] = ["a"]
+    elif exercise_type == "short_answer":
+        payload["expected_answer"] = "不能访问——变量只在定义它的函数里可见。"
+    elif exercise_type == "code":
+        payload["language"] = "python"
+        payload["starter_code"] = "def outer():\n    pass\n"
+    return payload
+
+
 def _mock_llm() -> MockLLMClient:
     """**造一个能说教学话的 mock 客户端** ✓✓。
 
@@ -99,7 +171,10 @@ def _mock_llm() -> MockLLMClient:
     **它把学习者的问题带回来** ✓✓——**这样界面上看得出「问了一句、答了一句」
     ** ✓✓，**而不是一段固定的文字** ✗✗ ✓✓。
 
-    **它不是模型** ✓✓——**接真模型要配 API key** ✓✓ ✓✓。
+    **它也会出题** ✓✓--**「出一道练习」那条路要能演示** ✓✓--**不然那条路在演示里
+    永远是坏的** ✗✗ ✓✓。
+
+    **它不是模型** ✓✓--**接真模型要配 API key** ✗✗ ✓✓。
 
     Returns:
         客户端 ✓✓。
@@ -108,21 +183,28 @@ def _mock_llm() -> MockLLMClient:
     def handler(request: LLMRequest) -> LLMResponse:
         """按提问拼一份教学输出 ✓✓。
 
+        **出题的请求走另一条路** ✓✓--**它要的是题目结构，不是教学结构** ✓✓。
+
         Args:
             request: 模型请求 ✓✓。
 
         Returns:
             模型响应 ✓✓。
         """
-        question = extract_text(request.contents)
-        payload = {
-            "explanation": f"（mock 模型的答复）你问的是：{question}",
-            "examples": [],
-            "citations": [],
-            "follow_up": "接着说说你卡在哪一步？",
-        }
+        text = extract_text(request.contents)
+        if "课程出题老师" in " ".join(request.instructions):
+            payload: dict[str, Any] = _mock_exercise_payload(text)
+            model = "mock-exercise"
+        else:
+            payload = {
+                "explanation": f"（mock 模型的答复）你问的是：{text}",
+                "examples": [],
+                "citations": [],
+                "follow_up": "接着说说你卡在哪一步？",
+            }
+            model = "mock-teaching"
         return LLMResponse(
-            model="mock-teaching",
+            model=model,
             contents=[
                 Message(role="assistant", content=json.dumps(payload, ensure_ascii=False)),
             ],

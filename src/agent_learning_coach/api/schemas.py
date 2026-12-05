@@ -1345,6 +1345,38 @@ class ExerciseChoiceInput(BaseModel):
     """**选项文字** ✓✓。"""
 
 
+class PracticeExerciseGenerate(BaseModel):
+    """**出题请求** ✓✓--**要考哪个点、什么题型、多难** ✓✓。
+
+    **跟「登记一道练习」不同** ✓✓--**登记是手写的** ✗✗--**这里是模型出的**
+    ✓✓ ✓✓。
+    """
+
+    course_id: str = Field(min_length=1, description="课程标识")
+    """**课程标识** ✓✓--**练习属于哪门课** ✓✓。"""
+
+    point_ids: list[str] = Field(min_length=1, description="考哪些知识点")
+    """**考哪些知识点** ✓✓--**至少一个** ✓✓--**顺序就是出题理由的顺序** ✓✓ ✓✓。"""
+
+    type: Literal["choice", "short_answer", "code", "open"] = Field(
+        default="choice",
+        description="题型",
+    )
+    """**题型** ✓✓--**由调用方决定** ✓✓--**模型不替它选** ✓✓ ✓✓。"""
+
+    difficulty: Literal["basic", "intermediate", "advanced"] = Field(
+        default="basic",
+        description="难度",
+    )
+    """**难度** ✓✓--**必须与题目一致** ✓✓--**不一致会被质量闸拦下** ✓✓ ✓✓。"""
+
+    language: str = Field(default="", description="编程语言（编程题必填）")
+    """**编程语言** ✓✓--**编程题必填** ✓✓ ✓✓。"""
+
+    target_outcome: str = Field(default="", description="要验证的能力")
+    """**要验证哪条能力** ✓✓--**给了模型才知道这道题服务于什么** ✓✓ ✓✓。"""
+
+
 class PracticeExerciseCreate(BaseModel):
     """登记一道练习的请求体 ✓✓。
 
