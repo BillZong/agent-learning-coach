@@ -148,6 +148,42 @@ def asyncio_run_learner(repositories: Repositories, learner_id: str) -> Any:
     return record.value
 
 
+def test_who_am_i_returns_the_learner_of_the_key(client: TestClient) -> None:
+    """**「我是谁」问的是这把钥匙对应的人** ✓✓--**界面登录靠它** ✓✓ ✓✓。"""
+    body = _register(client)
+
+    response = client.get(
+        f"{API_PREFIX}/learners/me",
+        headers={"Authorization": f"Bearer {body['api_key']}"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == body["id"]
+    assert response.json()["name"] == body["name"]
+
+
+def test_who_am_i_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证就是 401** ✗✗--**「我是谁」也不能白问** ✗✗ ✓✓。"""
+    _register(client)
+
+    response = client.get(f"{API_PREFIX}/learners/me")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_who_am_i_with_a_wrong_key_is_401(client: TestClient) -> None:
+    """**钥匙不对就是 401** ✗✗--**不告诉你它是谁** ✗✗ ✓✓。"""
+    _register(client)
+
+    response = client.get(
+        f"{API_PREFIX}/learners/me",
+        headers={"Authorization": "Bearer aglc.learner-nobody.secret"},
+    )
+
+    assert response.status_code == 401
+
+
 def test_reading_without_a_credential_is_401(client: TestClient) -> None:
     """**没有凭证就是 401** ✓✓--**标识不是凭证** ✗✗ ✓✓。"""
     body = _register(client)

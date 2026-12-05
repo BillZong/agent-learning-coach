@@ -164,6 +164,43 @@ def test_a_session_can_be_started_and_read(client: TestClient) -> None:
     assert [item["session_id"] for item in listed.json()] == [session["session_id"]]
 
 
+def test_another_learner_cannot_read_the_conversation(client: TestClient) -> None:
+    """**完整的对话只给它的主人** ✗✗--**S-2** ✓✓--**限制访问比脱敏更对** ✓✓ ✓✓。
+
+    **会话里是学习者与教练的整段对话** ✗✗--**它没有脱敏** ✗✗--**所以靠的是
+    「只有主人能读」** ✗✗--**这件事要有测试守着** ✗✗--**不然哪天守卫掉了没人
+    知道** ✗✗ ✓✓。
+
+    **别人的凭证读别人的会话也是 401** ✗✗--**404 与 401 一样** ✗✗--**分开就成了
+    枚举口** ✗✗ ✓✓。
+    """
+    learner_id, course_id = _seed(client)
+    session = client.post(
+        f"{API_PREFIX}/sessions",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "focus_point_id": "k1",
+            "mode": "direct",
+            "at": AT,
+        },
+    ).json()
+    client.post(
+        f"{API_PREFIX}/sessions/{session['session_id']}/messages",
+        json={"content": "作用域到底怎么回事？", "at": AT + 1},
+    )
+
+    other = client.post(f"{API_PREFIX}/learners", json={"name": "小红"}).json()
+
+    response = client.get(
+        f"{API_PREFIX}/sessions/{session['session_id']}",
+        headers={"Authorization": f"Bearer {other['api_key']}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
 def test_reading_an_unknown_session_returns_404(client: TestClient) -> None:
     """**读不存在的会话返回 404** ✓✓--**先认证，再看资源** ✓✓ ✓✓。"""
     _seed(client)
