@@ -119,3 +119,4 @@
 | 74 | 技术总结 | [day-74](74-technical-summary.md) |
 | 75 | 练习的生成入口 | [day-75](75-exercise-generation-entry.md) |
 | 76 | 文档的链接与说法 | [day-76](76-docs-links-and-claims.md) |
+| 77 | 看板上的复习要能直接开始 | [day-77](77-review-link-and-params.md) |
