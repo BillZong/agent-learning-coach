@@ -160,7 +160,7 @@
       import {
         api,
         clear,
-        currentGoal,
+        currentLearner,
         el,
         formatTime,
         showError,
@@ -449,9 +449,20 @@
       });
       submitButton.addEventListener("click", submitAnswer);
 
-      const goal = currentGoal();
-      if (goal) {
-        document.getElementById("point-id").value = goal;
+      // **从地址里读参数** ✓✓--**看板上的「该复习的」点进来就是填好的** ✓✓
+      // **不用手抄那个知识点标识** ✗✗ ✓✓。
+      const params = new URLSearchParams(location.search);
+      const learnerParam = params.get("learner") || currentLearner();
+      const courseParam = params.get("course");
+      const pointParam = params.get("point");
+      if (learnerParam) {
+        document.getElementById("learner-id").value = learnerParam;
+      }
+      if (courseParam) {
+        document.getElementById("course-id").value = courseParam;
+      }
+      if (pointParam) {
+        document.getElementById("point-id").value = pointParam;
       }
     </script>
   </body>
