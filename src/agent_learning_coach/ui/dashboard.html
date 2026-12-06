@@ -116,6 +116,7 @@
       const goalsHint = document.getElementById("goals-hint");
 
       learnerInput.value = currentLearner();
+      goalSelect.addEventListener("change", fillCourseFromGoal);
 
       /**把 0 到 1 的数写成百分比；没有就是「还没有证据」。 */
       function percent(value) {
@@ -346,6 +347,8 @@
               el("option", {
                 value: goal.id,
                 text: goal.statement || goal.id,
+                // **目标落在哪门课上** ✓✓--**选了目标就不用人再填课程** ✓✓。
+                "data-course": goal.course_id || "",
               }),
             );
           }
@@ -353,12 +356,22 @@
           if (remembered && goals.some((goal) => goal.id === remembered)) {
             goalSelect.value = remembered;
           }
+          fillCourseFromGoal();
           goalsHint.textContent = goals.length
             ? `这个学习者有 ${goals.length} 个目标。`
             : "这个学习者还没有目标。";
         } catch (error) {
           goalsHint.textContent = "";
           showError(message, error);
+        }
+      }
+
+      /****选了目标就把课程填上** ✓✓--**目标落在哪门课上就填哪门** ✓✓。 */
+      function fillCourseFromGoal() {
+        const option = goalSelect.selectedOptions[0];
+        const courseId = option && option.dataset.course;
+        if (courseId) {
+          courseInput.value = courseId;
         }
       }
 

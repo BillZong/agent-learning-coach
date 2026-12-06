@@ -100,3 +100,4 @@
 | [0079](0079-exercise-generation-entry.md) | 练习的生成入口--机制有、端点无的那一条 | 已接受 |
 | [0080](0080-docs-links-and-claims.md) | 文档的链接与说法--不给会过期的承诺 | 已接受 |
 | [0081](0081-review-link-and-params.md) | 看板上的复习要能直接开始 | 已接受 |
+| [0082](0082-seed-demo.md) | 一键造一个能看的学习者 | 已接受 |
