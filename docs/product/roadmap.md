@@ -638,6 +638,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
 - [x] API 认证。**vv(Day 67 ✓✓)**--**每学习者一把密钥** ✓✓，**学习者与目标作用域的端点都保护了** ✓✓（[ADR-0070](../architecture/decisions/0070-api-authentication.md) ✓✓）✓✓
 - [x] 基础 Web UI。**vv(Day 59–61 ✓✓)**--**Day 70 补上了凭证** ✓✓--**Day 67 的认证把界面打瞎了三天** ✓✓（[ADR-0075](../architecture/decisions/0075-ui-credentials.md) ✓✓）✓✓
 - [x] 完整学习流程演示。**vv(Day 66 ✓✓)**--**`docs/product/demo-guide.md`** ✓✓
+- [x] **一键造一个能看的学习者** ✓✓。**✓✓（Day 78 ✓✓）**--**`examples/seed_demo.py`** ✓✓--**看板上的每一格都是真算出来的** ✓✓--**进度来自诊断、计划来自规划器、薄弱点来自一次答错的作答** ✓✓（[ADR-0082](../architecture/decisions/0082-seed-demo.md) ✓✓）✓✓
 - [ ] Agent Observability。**（Trace / Metrics 已有 ✓✓，OpenTelemetry 未接）** ✗✗
 - [x] 核心链路测试。**vv(Day 64 ✓✓)**--**八种故障注入** ✓✓
 - [x] Agent Evaluation。**vv(Day 62 ✓✓)**
