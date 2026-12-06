@@ -171,7 +171,7 @@
        * 该复习的：到期复习是事实，不是「下一步」——看板不替计划重排。
        * 没说清时刻就是「不知道」，不能说成「没有到期」。
        */
-      function renderReviews(reviews, reviewsAt, titles) {
+      function renderReviews(reviews, reviewsAt, titles, learnerId, courseId) {
         clear(reviewsBox);
         reviewsMeta.textContent = "";
         if (reviewsAt === null || reviewsAt === undefined) {
@@ -188,9 +188,15 @@
         for (const review of reviews) {
           const item = el("li");
           const title = titles.get(review.point_id) || review.point_id;
+          // **复习要能直接开始** ✓✓--**点一下就到那一页，参数都填好** ✓✓--
+          // **不用手抄那个知识点标识** ✗✗ ✓✓。
+          const href =
+            `/ui/session.html?learner=${encodeURIComponent(learnerId)}` +
+            `&course=${encodeURIComponent(courseId)}` +
+            `&point=${encodeURIComponent(review.point_id)}`;
           item.append(
             el("div", { class: "item-title" }, [
-              el("strong", { text: title }),
+              el("a", { href, text: title }),
               el("span", { class: "muted small", text: `到期 ${formatTime(review.due_at)}` }),
             ]),
           );
@@ -375,7 +381,13 @@
           params.set("now", String(Date.now() / 1000));
           const board = await api(`/dashboard?${params.toString()}`);
           renderNext(board.next_step);
-          renderReviews(board.due_reviews, board.reviews_at, new Map(board.points.map((p) => [p.point_id, p.title])));
+          renderReviews(
+            board.due_reviews,
+            board.reviews_at,
+            new Map(board.points.map((p) => [p.point_id, p.title])),
+            learnerId,
+            courseId,
+          );
           renderPoints(board.points);
           renderWeaknesses(board.weaknesses);
           renderPlan(board.plan);

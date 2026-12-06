@@ -537,6 +537,41 @@ def test_the_board_shows_the_reviews_that_are_due(screen: Screen, base_url: str)
     assert screen.failures == []
 
 
+def test_the_due_reviews_link_to_the_session_for_that_point(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**看板上的复习能直接开始** ✓✓--**点一下参数就都填好了** ✓✓ ✓✓。
+
+    **以前学习者要手抄那个知识点标识** ✗✗--**换个页面抄一遍** ✗✗--**看板报了
+    一个事实，学习者却没法直接去做** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id = _seed_review(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    page.goto(f"{base_url}/ui/dashboard.html")
+    page.fill("#learner-id", learner_id)
+    page.fill("#course-id", course_id)
+    page.click("#load")
+    page.wait_for_selector("#reviews a")
+
+    page.click("#reviews a")
+    page.wait_for_selector("#point-id")
+    assert page.input_value("#point-id") == "k1"
+    assert page.input_value("#learner-id") == learner_id
+    assert page.input_value("#course-id") == course_id
+
+
 # --- 完整闭环 -------------------------------------------------------------
 
 
