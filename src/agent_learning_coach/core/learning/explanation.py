@@ -233,7 +233,7 @@ def explain_plan_change(change: PlanChange) -> Explanation:
     """解释**一次计划版本变更** ✓✓——**纯函数** ✓✓。
 
     **结论** ✓✓：**这一版改了什么** ✓✓；**判断依据** ✓✓：**为什么改** ✓✓（**理由
-    是版本自己的** ✓✓）；**变更明细** ✓✓：**新增 / 移除 / 改了排期或估时** ✓✓ ✓✓。
+    是版本自己的** ✓✓）；**变更明细** ✓✓：**新增 / 移除 / 改了排期、估时或种类** ✓✓ ✓✓。
 
     Args:
         change: 一次变更 ✓✓。
@@ -261,7 +261,7 @@ def explain_plan_change(change: PlanChange) -> Explanation:
                 ExplanationClaim(
                     kind="changed",
                     point_id=point_id,
-                    detail=f"{point_id} 改了排期或估时",
+                    detail=f"{point_id} 改了排期、估时或种类",
                 ),
             )
             evidence.append(str(point_id))

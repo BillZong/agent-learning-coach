@@ -16,6 +16,7 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgeRelation,
     KnowledgeStructure,
 )
+from agent_learning_coach.core.learning.planning import review_units
 from agent_learning_coach.core.learning.progress import LearningProgress, PointTransition
 from agent_learning_coach.core.learning.review import (
     DEFAULT_REVIEW_INTERVAL_DAYS,
@@ -23,7 +24,6 @@ from agent_learning_coach.core.learning.review import (
     ReviewTask,
     due_reviews,
     review_interval,
-    review_units,
 )
 
 LEARNER = "l1"
@@ -238,10 +238,15 @@ def test_the_review_units_are_learning_units() -> None:
     assert unit.title == "闭包"
     assert "复习" in unit.reason
     assert unit.estimated_minutes == 30
+    assert unit.kind == "review"
 
 
-def test_the_review_unit_carries_its_prerequisites() -> None:
-    """**复习单元也要说清它依赖谁** ✓✓。"""
+def test_the_review_unit_waits_for_nothing() -> None:
+    """**复习单元没有依赖** ✓✓--**它的前置早就学会了** ✓✓。
+
+    **为什么** ✓✓：**复习的是已经记住过的东西** ✓✓--**前置已经在脑子里了** ✓✓--
+    **等一个「复习 k1 之后才能复习 k2」是说不通的** ✗✗ ✗✗（Day 79 ✓✓）✓✓。
+    """
     tasks = due_reviews(
         learned_at={CLOSURE: 0.0},
         now=2 * DAY,
@@ -249,7 +254,7 @@ def test_the_review_unit_carries_its_prerequisites() -> None:
 
     units = review_units(tasks, _structure())
 
-    assert units[0].depends_on == (SCOPE,)
+    assert units[0].depends_on == ()
 
 
 def test_the_estimator_is_used() -> None:

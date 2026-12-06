@@ -32,6 +32,7 @@ from agent_learning_coach.core.application import (
     WorkflowError,
     sync_diagnosis,
 )
+from agent_learning_coach.core.application.review import ReviewService
 from agent_learning_coach.core.learning import (
     CapabilityRequirement,
     Course,
@@ -53,6 +54,8 @@ from agent_learning_coach.core.learning import (
     LearningGoal,
     LearningProgress,
     PlanVersion,
+    ReviewHistory,
+    ReviewRecord,
     TimeWindow,
 )
 from agent_learning_coach.core.storage import (
@@ -62,6 +65,7 @@ from agent_learning_coach.core.storage import (
     InMemoryGoalRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryReviewRepository,
     Stored,
 )
 
@@ -157,6 +161,7 @@ class _Harness:
     diagnoses: InMemoryDiagnosisRepository
     plans: InMemoryPlanVersionRepository
     courses: InMemoryCourseRepository
+    reviews: InMemoryReviewRepository
 
 
 def _harness(
@@ -182,6 +187,7 @@ def _harness(
     diagnosis_repo = InMemoryDiagnosisRepository()
     plans = InMemoryPlanVersionRepository()
     courses = InMemoryCourseRepository()
+    reviews = InMemoryReviewRepository()
 
     if with_goal:
         asyncio.run(goals.save(Stored(value=_goal(), revision=0)))
@@ -198,6 +204,8 @@ def _harness(
         diagnoses=diagnosis_repo,
         plans=plans,
         courses=courses,
+        # **复习单元要进计划** ✓✓--**问的是复习服务** ✓✓（**P4-2** ✓✓）✓✓。
+        due_reviews=ReviewService(progresses=progresses, reviews=reviews),
     )
     return _Harness(
         workflow=workflow,
@@ -206,6 +214,7 @@ def _harness(
         diagnoses=diagnosis_repo,
         plans=plans,
         courses=courses,
+        reviews=reviews,
     )
 
 
@@ -586,6 +595,10 @@ def test_progress_is_written_before_the_plan() -> None:
         diagnoses=diagnoses,
         plans=_RecordingPlanRepository(events),
         courses=courses,
+        due_reviews=ReviewService(
+            progresses=_RecordingProgressRepository(events),
+            reviews=InMemoryReviewRepository(),
+        ),
     )
 
     asyncio.run(
@@ -609,6 +622,10 @@ def test_conflict_triggers_reread_and_retry() -> None:
         diagnoses=diagnoses,
         plans=InMemoryPlanVersionRepository(),
         courses=courses,
+        due_reviews=ReviewService(
+            progresses=_ConflictingProgressRepository(),
+            reviews=InMemoryReviewRepository(),
+        ),
     )
 
     result = asyncio.run(
@@ -629,9 +646,49 @@ def test_plan_write_conflict_says_the_base_is_stale() -> None:
         diagnoses=harness.diagnoses,
         plans=_ConflictingPlanRepository(),
         courses=harness.courses,
+        due_reviews=ReviewService(
+            progresses=harness.progresses,
+            reviews=InMemoryReviewRepository(),
+        ),
     )
 
     with pytest.raises(WorkflowError, match="基线已过期"):
         asyncio.run(
             workflow.diagnose_and_plan(GoalId("goal-1"), at=2000.0, reason="初次规划"),
         )
+
+
+# --- 复习进计划（Day 79 · P4-2）-------------------------------------------
+
+
+def test_the_due_reviews_are_put_into_the_plan() -> None:
+    """**到期复习要进计划** ✓✓--**编排器自己去问** ✓✓--**不是调用方塞进来的**
+    ✗✗ ✗✗ ✓✓。
+
+    **塞进来的就是编的** ✓✓--**复习到期这件事来自复习历史与进度** ✓✓ ✓✓。
+    """
+    progress = LearningProgress(learner_id=LearnerId("learner-1"), course_id=CourseId("course-1"))
+    progress = progress.start(KnowledgePointId("k1"), at=0.0, reason="开始学")
+    progress = progress.complete(KnowledgePointId("k1"), at=1.0, reason="学会了")
+    harness = _harness(progress=progress)
+    asyncio.run(
+        harness.reviews.save(
+            Stored(
+                value=ReviewHistory(
+                    learner_id=LearnerId("learner-1"),
+                    course_id=CourseId("course-1"),
+                ).append(
+                    ReviewRecord(point_id=KnowledgePointId("k1"), at=1.0, passed=True),
+                ),
+                revision=0,
+            ),
+        ),
+    )
+
+    result = asyncio.run(
+        harness.workflow.diagnose_and_plan(GoalId("goal-1"), at=3 * 86400, reason="复习到期"),
+    )
+
+    units = result.plan_version.value.plan.units
+    assert units[0].point_id == KnowledgePointId("k1")
+    assert units[0].kind == "review"

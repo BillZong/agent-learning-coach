@@ -19,12 +19,12 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgeStructure,
     LearnerId,
 )
+from agent_learning_coach.core.learning.planning import review_units
 from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.learning.review import (
     ReviewRecord,
     due_reviews,
     review_interval,
-    review_units,
 )
 
 LEARNER = LearnerId("l1")

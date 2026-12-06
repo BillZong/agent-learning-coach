@@ -1020,6 +1020,7 @@ def _unit_to_dict(unit: LearningUnit) -> dict[str, Any]:
         "point_id": str(unit.point_id),
         "title": unit.title,
         "reason": unit.reason,
+        "kind": unit.kind,
         "outcomes": list(unit.outcomes),
         "estimated_minutes": unit.estimated_minutes,
         "depends_on": [str(item) for item in unit.depends_on],
@@ -1034,6 +1035,8 @@ def _unit_from_dict(payload: dict[str, Any]) -> LearningUnit:
         point_id=KnowledgePointId(_text(payload, "point_id")),
         title=_text(payload, "title"),
         reason=_text(payload, "reason"),
+        # **没有种类就是「学」** ✓✓--**老负载里没有复习单元** ✗✗ ✗✗ ✓✓。
+        kind=str(payload.get("kind", "learn")),
         outcomes=_strings(payload, "outcomes"),
         estimated_minutes=_int(payload, "estimated_minutes"),
         depends_on=tuple(KnowledgePointId(item) for item in _strings(payload, "depends_on")),
@@ -1128,12 +1131,17 @@ def _basis_to_dict(basis: PlanBasis) -> dict[str, Any]:
         "learned_points": [str(item) for item in basis.learned_points],
         "diagnosis_id": str(basis.diagnosis_id) if basis.diagnosis_id is not None else None,
         "structure_fingerprint": basis.structure_fingerprint,
+        "review_points": [str(item) for item in basis.review_points],
+        "time_window": list(basis.time_window) if basis.time_window is not None else None,
+        "daily_minutes": basis.daily_minutes,
     }
 
 
 def _basis_from_dict(payload: dict[str, Any]) -> PlanBasis:
     """负载片段 → 生成依据。"""
     diagnosis_id = payload.get("diagnosis_id")
+    window = payload.get("time_window")
+    daily_minutes = payload.get("daily_minutes")
     return PlanBasis(
         goal_id=GoalId(_text(payload, "goal_id")),
         learner_id=LearnerId(_text(payload, "learner_id")),
@@ -1146,6 +1154,13 @@ def _basis_from_dict(payload: dict[str, Any]) -> PlanBasis:
         ),
         diagnosis_id=DiagnosisId(diagnosis_id) if diagnosis_id is not None else None,
         structure_fingerprint=str(payload.get("structure_fingerprint", "")),
+        review_points=tuple(KnowledgePointId(item) for item in _strings(payload, "review_points")),
+        time_window=(
+            (str(window[0]), str(window[1]))
+            if isinstance(window, list | tuple) and len(window) == 2
+            else None
+        ),
+        daily_minutes=int(daily_minutes) if isinstance(daily_minutes, int) else None,
     )
 
 

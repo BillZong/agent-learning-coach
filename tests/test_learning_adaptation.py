@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -25,6 +26,7 @@ from agent_learning_coach.core.learning import (
     LearningGoal,
     LearningPlan,
     LearningProgress,
+    LearningUnit,
     PlanId,
     PlanVersionId,
     TimeWindow,
@@ -655,3 +657,66 @@ def test_the_decision_carries_the_triggers_and_the_confirmation() -> None:
     assert "review" in kinds
     assert adaptation.needs_confirmation is True
     assert adaptation.confirmation_reason
+
+
+# --- 复习单元（Day 79 · P4-2）---------------------------------------------
+
+
+def _plan_with_review() -> LearningPlan:
+    """构造一份**带复习单元**的计划 ✓✓--**复习排在最前面** ✓✓ ✓✓。
+
+    Returns:
+        学习计划 ✓✓。
+    """
+    progress = LearningProgress(learner_id=LearnerId("learner-1"), course_id=CourseId("course-1"))
+    progress = progress.start(KnowledgePointId("k1"), at=0.0, reason="开始学")
+    progress = progress.complete(KnowledgePointId("k1"), at=1.0, reason="学会了")
+    plan = generate_plan(_goal(), _structure(), progress)
+    review = LearningUnit(
+        point_id=KnowledgePointId("k1"),
+        title="作用域",
+        reason="复习：上次记住了 1 次，该复习了",
+        kind="review",
+        estimated_minutes=30,
+        day=0,
+    )
+    learn = [replace(unit, day=index + 1) for index, unit in enumerate(plan.units)]
+    return LearningPlan(goal_id=plan.goal_id, units=(review, *learn), days=plan.days)
+
+
+def test_the_review_unit_is_not_reordered_by_priority() -> None:
+    """**优先级说的是「先学哪个」** ✓✓--**复习到期就该做，不排队** ✓✓ ✓✓。
+
+    **复习单元留在最前面** ✓✓--**到期的事先做** ✓✓（**P4-2** ✓✓）✓✓。
+    """
+    plan = _plan_with_review()
+
+    adapted = AdaptationPolicy().decide(
+        plan,
+        _structure(),
+        _goal(),
+        priority={KnowledgePointId("k4"): 0.9, KnowledgePointId("k3"): 0.1},
+    )
+
+    assert adapted.plan.units[0].kind == "review"
+    assert adapted.plan.units[0].point_id == KnowledgePointId("k1")
+
+
+def test_the_review_unit_keeps_no_dependencies() -> None:
+    """**复习单元不等任何东西** ✓✓--**它的前置早就学会了** ✓✓ ✓✓。
+
+    **依赖重算不能给它加上前置** ✗✗ ✗✗--**前置不在计划里，加了就说不通** ✗✗
+    ✗✗ ✓✓。
+    """
+    plan = _plan_with_review()
+
+    adapted = AdaptationPolicy().decide(
+        plan,
+        _structure(),
+        _goal(),
+        gaps=(_gap("k3"),),
+    )
+
+    review = adapted.plan.units[0]
+    assert review.kind == "review"
+    assert review.depends_on == ()

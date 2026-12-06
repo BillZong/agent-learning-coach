@@ -44,6 +44,7 @@ from agent_learning_coach.core.learning.domain import (
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.path import critical_path_days, order_by_priority
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.review import ReviewTask
 
 DEFAULT_UNIT_MINUTES = 30
 """默认的单元估时（分钟）。
@@ -52,6 +53,16 @@ DEFAULT_UNIT_MINUTES = 30
 估时应来自学习数据（Topic 44）；在那之前，调用方可以注入自己的
 ``EffortEstimator``。
 """
+
+UNIT_KIND_LEARN = "learn"
+"""**单元是「学」** ✓✓--**还没学会的知识点** ✓✓ ✓✓。"""
+
+UNIT_KIND_REVIEW = "review"
+"""**单元是「复习」** ✓✓--**已经学会、到期要再过一遍的知识点** ✓✓（**P4-2** ✓✓）✓✓。"""
+
+UNIT_KINDS = (UNIT_KIND_LEARN, UNIT_KIND_REVIEW)
+"""**单元的两种种类** ✓✓--**只有这两种** ✗✗ ✗✗--**多一种就是「说不清它是什
+么」** ✗✗ ✓✓。"""
 
 
 class EffortEstimator(Protocol):
@@ -119,6 +130,8 @@ class LearningUnit:
 
     它回答四件事：学什么（``point_id`` / ``title``）、为什么学（``reason``）、
     支撑目标的哪条结果（``outcomes``）、什么时候学（``day``）。
+
+    **它还回答一件事：这是「学」还是「复习」** ✓✓（``kind`` ✓✓）。
     """
 
     point_id: KnowledgePointId
@@ -131,6 +144,17 @@ class LearningUnit:
     """它为什么在计划里，必填——「为什么先学这个」要能回答。
 
     三种来源：诊断判定为缺口、目标要求掌握、它是别的单元的前置。
+    """
+
+    kind: str = "learn"
+    """**这个单元是「学」还是「复习」** ✓✓。
+
+    **两种都是要做的事，但不一样** ✓✓--**「学」是还没学会的知识点** ✓✓，
+    **「复习」是已经学会、到期要再过一遍的知识点** ✓✓（**P4-2** ✓✓）。
+
+    **为什么必须有这个区分** ✓✓--**它决定三件事** ✓✓：**排期占不占每日投入**
+    ✓✓、**它算不算「下一个该做的」** ✓✓（**复习的点早就学会了** ✗✗ ✗✗）、
+    **计划范围规则管不管它** ✓✓（**复习的点按定义不在范围里** ✗✗ ✗✗）✓✓ ✓✓。
     """
 
     outcomes: tuple[str, ...] = ()
@@ -156,10 +180,13 @@ class LearningUnit:
         """校验单元内容。
 
         Raises:
-            DomainError: 标题或理由为空；估时不是正整数；排期天数为负。
+            DomainError: 标题或理由为空；种类不是 learn 或 review；估时不是正整
+                数；排期天数为负。
         """
         require_text("学习单元标题", self.title)
         require_text("学习单元在计划里的理由", self.reason)
+        if self.kind not in UNIT_KINDS:
+            raise DomainError(f"学习单元的种类只能是 learn 或 review：{self.kind}")
         for outcome in self.outcomes:
             require_text("学习单元支撑的学习结果", outcome)
         if self.estimated_minutes <= 0:
@@ -374,6 +401,7 @@ def generate_plan(
     diagnosis: Diagnosis | None = None,
     estimator: EffortEstimator | None = None,
     priority: Mapping[KnowledgePointId, float] | None = None,
+    review_tasks: Sequence[ReviewTask] = (),
 ) -> LearningPlan:
     """生成学习计划。
 
@@ -385,6 +413,15 @@ def generate_plan(
     「它为什么在计划里」。
 
     为什么减去已学会的：已学会的点不需要再排一次时间。
+
+    **到期复习排在最前面** ✓✓--**到期的事先做** ✓✓（**P4-2** ✓✓）。**复习的
+    点按定义已经学会** ✗✗ ✗✗--**它不在计划范围里** ✗✗ ✗✗，**但它仍然是「接下来
+    要做的事」** ✓✓--**不进计划，学习者就只能在看板的角落里看到它** ✗✗ ✓✓。
+
+    **复习单元占每日投入** ✓✓--**复习也要时间** ✓✓--**它排在最前面，就占第一天
+    的位置** ✓✓ ✓✓。
+
+    **复习单元没有依赖** ✓✓--**它的前置早就学会了** ✓✓--**不等任何东西** ✓✓ ✓✓。
 
     顺序 = 知识结构的拓扑序（ADR-0016 的 ``order()``）限制到计划范围内——
     **依赖是硬约束**，拓扑序是唯一能保证「前置在前」的确定性顺序，并列时保持
@@ -400,14 +437,16 @@ def generate_plan(
         progress: 学习进度，提供「已经会哪些」。
         diagnosis: 诊断，只用于写清每个单元「为什么在计划里」。
         estimator: 估时器；不给则用统一时长。
-        priority: 优先级（**大的先学** ✓✓）✓✓；**不给就按声明顺序** ✓✓。
+        priority: 优先级（**大的先学** ✓✓）；**不给就按声明顺序** ✓✓。
+        review_tasks: 到期复习的任务（**P4-2** ✓✓）；**不给就没有复习单元**
+            ✓✓。
 
     Returns:
         学习计划。
 
     Raises:
         DomainError: 进度与目标不属于同一学习者或同一门课；目标要求的知识点不
-            在知识结构中。
+            在知识结构中；复习任务针对的点还没学会（**那是矛盾** ✗✗ ✗✗）。
     """
     if progress.learner_id != goal.learner_id:
         raise DomainError(
@@ -432,7 +471,18 @@ def generate_plan(
     dependents = _direct_dependents(structure, planned_ids)
     verdicts = _verdicts_by_point(diagnosis)
 
+    # **复习只针对已经学会的点** ✓✓--**没学会的复习不了** ✓✓（**复习的是已经
+    # 记住过的东西** ✓✓）。**给了一个还没学会的点就是矛盾** ✗✗ ✗✗--**构造期就
+    # 拒绝** ✗✗ ✗✗ ✓✓（**不静默丢掉** ✗✗ ✗✗ ✓✓）。
+    for task in review_tasks:
+        if task.point_id not in learned:
+            raise DomainError(
+                f"复习任务针对的知识点 {task.point_id} 还没学会，没学会的东西复习不了"
+            )
+
     units: list[LearningUnit] = []
+    # **到期复习排在最前面** ✓✓--**到期的事先做** ✓✓ ✓✓。
+    units.extend(review_units(review_tasks, structure, estimator=effort))
     for point in planned_points:
         depends_on = tuple(
             prerequisite.id
@@ -466,6 +516,48 @@ def generate_plan(
         unmet_prerequisites=unmet,
         diagnosis_id=diagnosis.id if diagnosis is not None else None,
     )
+
+
+def review_units(
+    tasks: Sequence[ReviewTask],
+    structure: KnowledgeStructure,
+    *,
+    estimator: EffortEstimator | None = None,
+) -> tuple[LearningUnit, ...]:
+    """把复习任务变成**学习单元** ✓✓——**计划那边排期就靠它** ✓✓。
+
+    **为什么复用学习单元** ✓✓：**粒度对齐到知识点** ✓✓（ADR-0024 ✓✓），**计划那边
+    已经会排期** ✓✓——**复习任务排进去就是计划** ✓✓ ✓✓。
+
+    **复习单元没有依赖** ✓✓--**它的前置早就学会了** ✓✓--**不等任何东西** ✓✓。
+    **顺序由到期时刻决定** ✓✓--**谁先到期谁先做** ✓✓ ✓✓。
+
+    Args:
+        tasks: 复习任务 ✓✓。
+        structure: 知识结构。
+        estimator: 估时器；不给则用统一时长 ✓✓。
+
+    Returns:
+        学习单元，按传入顺序 ✓✓。
+
+    Raises:
+        DomainError: 复习的知识点不在知识结构中 ✓✓。
+    """
+    effort = estimator if estimator is not None else UniformEffort()
+    units: list[LearningUnit] = []
+    for task in tasks:
+        point = structure.point(task.point_id)
+        units.append(
+            LearningUnit(
+                point_id=task.point_id,
+                title=point.title,
+                reason=task.reason,
+                kind=UNIT_KIND_REVIEW,
+                estimated_minutes=effort.estimate(point),
+                depends_on=(),
+            ),
+        )
+    return tuple(units)
 
 
 def schedule_units(
@@ -667,7 +759,7 @@ def next_unit(
     *,
     learned: Container[KnowledgePointId],
 ) -> LearningUnit | None:
-    """计划里**下一个该学的单元** ✓✓--**跳过已经学会的** ✓✓。
+    """计划里**下一个该做的单元** ✓✓--**跳过已经学会的** ✓✓。
 
     **为什么要有它** ✓✓--**计划是快照** ✓✓，**进度会往前走** ✓✓：
     **刚生成的计划不含已学会的点** ✓✓（ADR-0024 ✓✓），**但学会之后计划不会
@@ -675,6 +767,9 @@ def next_unit(
 
     **它按计划里的顺序取第一个没学会的** ✓✓--**顺序是依赖顺序** ✓✓
     （ADR-0016 ✓✓），**不是按掌握度** ✗✗--**掌握度高低不改变依赖关系** ✗✗ ✓✓。
+
+    **复习单元永远算数** ✓✓--**它针对的点早就学会了** ✗✗ ✗✗--**但它正是「该
+    做的」** ✓✓--**到期先做** ✓✓（**P4-2** ✓✓）✓✓ ✓✓。
 
     **「学会了」只看状态** ✓✓--**不看掌握度估计** ✗✗：**状态是事实** ✓✓，
     **掌握度是解读** ✓✓（ADR-0026 ✓✓）✓✓。
@@ -684,16 +779,19 @@ def next_unit(
         learned: 已学会的知识点 ✓✓。
 
     Returns:
-        下一个该学的单元 ✓✓；**计划里的都学会了时为 ``None``** ✓✓ ✓✓。
+        下一个该做的单元 ✓✓；**计划里的都做完了时为 ``None``** ✓✓ ✓✓。
     """
     for unit in plan.units:
-        if unit.point_id not in learned:
+        if unit.kind == UNIT_KIND_REVIEW or unit.point_id not in learned:
             return unit
     return None
 
 
 __all__ = [
     "DEFAULT_UNIT_MINUTES",
+    "UNIT_KINDS",
+    "UNIT_KIND_LEARN",
+    "UNIT_KIND_REVIEW",
     "DailyLoad",
     "EffortEstimator",
     "LearningPlan",
@@ -703,4 +801,5 @@ __all__ = [
     "generate_plan",
     "goal_scope",
     "next_unit",
+    "review_units",
 ]

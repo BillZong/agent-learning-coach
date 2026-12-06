@@ -243,6 +243,31 @@ def _seed_learned(
     asyncio.run(repos.progresses.save(Stored(value=progress, revision=0)))
 
 
+def _record_review(
+    client: TestClient,
+    learner_id: str,
+    course_id: str,
+    point_id: str,
+    *,
+    at: float,
+) -> None:
+    """**记一次复习** ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+        learner_id: 学习者 id ✓✓。
+        course_id: 课程 id ✓✓。
+        point_id: 复习哪个点 ✓✓。
+        at: 复习时刻 ✓✓。
+    """
+    response = client.post(
+        f"{API_PREFIX}/reviews",
+        params={"learner_id": learner_id, "course_id": course_id},
+        json={"point_id": point_id, "at": at, "passed": True},
+    )
+    assert response.status_code == 201, response.text
+
+
 # --- 一屏拿齐 -------------------------------------------------------------
 
 
@@ -487,11 +512,13 @@ def test_due_reviews_do_not_reorder_the_next_step(
     client: TestClient,
     repos: Repositories,
 ) -> None:
-    """**有到期复习也不改「下一步」** ✓✓--**看板不替计划重排** ✗✗ ✓✓。
+    """**看板不替计划重排** ✗✗ ✓✓--**复习进不进计划，由计划生成时决定** ✗✗ ✗✗。
 
-    **复习要不要排在计划前面是结构性的决定** ✗✗--**复习单元占不占每日投入**
-    ✗✗--**那是 P4-2** ✗✗--**看板只报事实** ✓✓--**同一个顺序不能放两处** ✓✓
-    （ADR-0015 ✓✓）✓✓。
+    **这一版的计划是在复习到期之前写的** ✗✗ ✗✗--**计划是快照** ✓✓（ADR-0024
+    ✓✓）--**所以它里面没有复习单元** ✗✗ ✗✗--**看板照实报出来** ✓✓--**同一个
+    顺序不能放两处** ✓✓（ADR-0015 ✓✓）✓✓。
+
+    **重新生成的计划会把复习排进去** ✓✓--**那是 Day 79 的 P4-2** ✓✓ ✓✓。
     """
     learner_id, course_id = _course(client)
     _seed_learned(repos, learner_id, course_id, "k1", at=AT)
@@ -553,3 +580,64 @@ def test_a_wrong_answer_shows_up_as_a_weakness(client: TestClient) -> None:
     # **它说的是「补好能解锁谁」** ✓✓——**那个点叫「闭包」** ✓✓，**不叫 k2** ✗✗ ✓✓。
     assert "闭包" in weakness["explanation"]
     assert "k2" not in weakness["explanation"]
+
+
+# --- 复习进计划（Day 79 · P4-2）-------------------------------------------
+
+
+def test_the_due_review_becomes_the_next_step(
+    client: TestClient,
+    repos: Repositories,
+) -> None:
+    """**到期复习是「接下来做什么」** ✓✓--**它排在计划最前面** ✓✓ ✓✓。
+
+    **到期的事先做** ✓✓--**复习的点早就学会了** ✗✗ ✗✗--**但它正是「该做的」**
+    ✓✓ ✓✓。
+    """
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+    goal_id = _goal(client, learner_id, course_id)
+    _record_review(client, learner_id, course_id, "k1", at=AT)
+
+    client.post(
+        f"{API_PREFIX}/goals/{goal_id}/plan?reason=复习到期&at={AT + 2 * 86400}",
+    )
+    board = _dashboard(
+        client,
+        learner_id,
+        course_id,
+        goal_id=goal_id,
+        now=AT + 2 * 86400,
+    )
+
+    assert board["next_step"]["kind"] == "unit"
+    assert board["next_step"]["unit_kind"] == "review"
+    assert board["next_step"]["point_id"] == "k1"
+
+
+def test_the_plan_carries_the_review_unit(
+    client: TestClient,
+    repos: Repositories,
+) -> None:
+    """**复习单元进计划了** ✓✓--**而且标出它是「复习」** ✓✓ ✓✓。"""
+    learner_id, course_id = _course(client)
+    _seed_learned(repos, learner_id, course_id, "k1", at=AT)
+    goal_id = _goal(client, learner_id, course_id)
+    _record_review(client, learner_id, course_id, "k1", at=AT)
+
+    client.post(
+        f"{API_PREFIX}/goals/{goal_id}/plan?reason=复习到期&at={AT + 2 * 86400}",
+    )
+    board = _dashboard(
+        client,
+        learner_id,
+        course_id,
+        goal_id=goal_id,
+        now=AT + 2 * 86400,
+    )
+
+    assert board["plan"] is not None
+    units = board["plan"]["plan"]["units"]
+    assert units[0]["point_id"] == "k1"
+    assert units[0]["kind"] == "review"
+    assert all(unit["kind"] == "learn" for unit in units[1:])

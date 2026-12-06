@@ -228,7 +228,7 @@ def _seed(repositories: Repositories) -> tuple[str, str, str, str]:
         headers=headers,
     )
 
-    # 复习记录：一周前复习过一次，记住了——于是间隔翻倍，今天到期。
+    # 复习记录：两天前复习过一次，记住了——于是间隔翻倍，今天到期。
     client.post(
         f"{API_PREFIX}/reviews",
         headers=headers,
@@ -238,6 +238,13 @@ def _seed(repositories: Repositories) -> tuple[str, str, str, str]:
             "at": NOW - 2 * DAY,
             "passed": True,
         },
+    )
+
+    # **再排一次计划** ✓✓--**复习到期了，复习单元要排进去** ✓✓--**它排在最前面**
+    # ✓✓（**P4-2** ✓✓）✓✓。
+    client.post(
+        f"{API_PREFIX}/goals/{goal_id}/plan?reason=复习到期&at={NOW}",
+        headers=headers,
     )
 
     # 一道选择题——**答错的那次作答就是薄弱点的来源** ✓✓。
@@ -345,7 +352,11 @@ def main() -> None:
         print(f"薄弱点：{weakness['title']}——{weakness['explanation']}")
     plan = board["plan"]
     if plan is not None:
-        print(f"当前计划：第 {plan['number']} 版，{len(plan['plan']['units'])} 个单元")
+        units = plan["plan"]["units"]
+        reviews_in_plan = [unit for unit in units if unit["kind"] == "review"]
+        print(f"当前计划：第 {plan['number']} 版，{len(units)} 个单元")
+        for unit in reviews_in_plan:
+            print(f"计划里的复习单元：{unit['title']}（{unit['reason']}）")
 
     print("\n=== 想在浏览器里看 ===\n")
     print(f"学习者标识：{learner_id}")

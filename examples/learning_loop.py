@@ -287,6 +287,11 @@ def _build() -> _Chain:
         diagnoses=diagnoses,
         plans=plans,
         courses=courses,
+        # **复习单元要进计划** ✓✓--**问的是复习服务** ✓✓（**P4-2** ✓✓）✓✓。
+        due_reviews=ReviewService(
+            progresses=progresses,
+            reviews=InMemoryReviewRepository(),
+        ),
     )
     mastery = EvidenceMasterySource(
         evidence=evidences,

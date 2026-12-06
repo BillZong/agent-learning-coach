@@ -21,6 +21,7 @@ import asyncio
 from datetime import date
 
 from agent_learning_coach.core.application import LearningWorkflow, sync_diagnosis
+from agent_learning_coach.core.application.review import ReviewService
 from agent_learning_coach.core.learning import (
     CapabilityRequirement,
     Course,
@@ -48,6 +49,7 @@ from agent_learning_coach.core.storage import (
     InMemoryGoalRepository,
     InMemoryPlanVersionRepository,
     InMemoryProgressRepository,
+    InMemoryReviewRepository,
     Stored,
 )
 
@@ -169,6 +171,11 @@ def _workflow(
         diagnoses=diagnosis_repo,
         plans=InMemoryPlanVersionRepository(),
         courses=courses,
+        # **复习单元要进计划** ✓✓--**问的是复习服务** ✓✓（**P4-2** ✓✓）✓✓。
+        due_reviews=ReviewService(
+            progresses=progresses,
+            reviews=InMemoryReviewRepository(),
+        ),
     )
 
 

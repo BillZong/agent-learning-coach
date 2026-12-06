@@ -68,6 +68,7 @@ from agent_learning_coach.core.learning.planning import (
     generate_plan,
 )
 from agent_learning_coach.core.learning.progress import LearningProgress
+from agent_learning_coach.core.learning.review import ReviewTask
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,9 @@ class PlanBasis:
 
     记录进度快照（已学会哪些点）尤其重要：同一个目标在不同时刻生成的计划是
     不同的版本，它们的区别正是「那时已经会了什么」。
+
+    **它要记全影响计划内容的输入** ✓✓--**漏记一个，「同样的输入产出同样的计
+    划」就不成立** ✗✗ ✗✗（P4-9 ✓✓、P4-2 ✓✓）✓✓。
     """
 
     goal_id: GoalId
@@ -105,13 +109,37 @@ class PlanBasis:
     结构变了（加点、改依赖）之后，旧版本是否还成立就能看出来——否则只能靠猜。
     """
 
+    review_points: tuple[KnowledgePointId, ...] = ()
+    """生成这一版时**到期要复习**的知识点，按到期顺序 ✓✓（**P4-2** ✓✓）。
+
+    **它也是输入** ✓✓--**复习单元进了计划** ✗✗ ✗✗--**不记它，同样的输入就不
+    一定产出同样的计划** ✗✗ ✗✗ ✓✓。
+    """
+
+    time_window: tuple[str, str] | None = None
+    """目标的时间范围（起止日期） ✓✓--**没有就为空** ✓✓。
+
+    **它决定排期装不装得下** ✗✗ ✗✗--**不记它，「为什么这么排」就答不全** ✗✗
+    ✗✗（**P4-9** ✓✓）✓✓。
+    """
+
+    daily_minutes: int | None = None
+    """目标约定的每日投入分钟数 ✓✓--**没有就为空** ✓✓。
+
+    **它决定每天装多少** ✗✗ ✗✗--**不记它，「为什么这么排」就答不全** ✗✗ ✗✗
+    （**P4-9** ✓✓）✓✓。
+    """
+
 
 @dataclass(frozen=True)
 class PlanDelta:
     """两个版本之间的差异——**值对象**。
 
-    只比三件事：**有哪些知识点**、**排在第几天**、**估时多少**。计划的内容文字
-    （标题、理由）不在差异里——它们是解释，不是排程。
+    只比四件事：**有哪些知识点**、**排在第几天**、**估时多少**、**是学还是复
+    习** ✓✓。计划的内容文字（标题、理由）不在差异里——它们是解释，不是排程。
+
+    **种类要比** ✓✓--**同一个知识点从「学」变成「复习」，是内容变了** ✗✗ ✗✗
+    --**不比它，差异就会说「没变」** ✗✗ ✗✗ ✓✓（**P4-2** ✓✓）✓✓。
     """
 
     added: tuple[KnowledgePointId, ...] = ()
@@ -121,7 +149,7 @@ class PlanDelta:
     """不再出现的知识点——通常是学习者已经学会并从计划里移出的。"""
 
     changed: tuple[KnowledgePointId, ...] = ()
-    """还在，但排期或估时变了。"""
+    """还在，但排期、估时或种类变了。"""
 
     @property
     def is_empty(self) -> bool:
@@ -207,6 +235,7 @@ def start_plan(
     at: float,
     diagnosis: Diagnosis | None = None,
     estimator: EffortEstimator | None = None,
+    review_tasks: Sequence[ReviewTask] = (),
 ) -> PlanVersion:
     """开一份**全新计划**——版本 1。
 
@@ -224,6 +253,7 @@ def start_plan(
         at: 生成时刻（epoch 秒），由调用方提供。
         diagnosis: 参考的诊断。
         estimator: 估时器。
+        review_tasks: 到期复习的任务（**P4-2** ✓✓）。
 
     Returns:
         计划的第一个版本。
@@ -231,13 +261,20 @@ def start_plan(
     Raises:
         DomainError: 理由为空；目标与进度不匹配（由 ``generate_plan`` 抛出）。
     """
-    plan = generate_plan(goal, structure, progress, diagnosis=diagnosis, estimator=estimator)
+    plan = generate_plan(
+        goal,
+        structure,
+        progress,
+        diagnosis=diagnosis,
+        estimator=estimator,
+        review_tasks=review_tasks,
+    )
     return PlanVersion(
         id=version_id,
         plan_id=plan_id,
         number=1,
         plan=plan,
-        basis=_basis(goal, structure, progress, diagnosis),
+        basis=_basis(goal, structure, progress, diagnosis, review_tasks),
         reason=reason,
         at=at,
         delta=None,
@@ -256,6 +293,7 @@ def revise_plan(
     diagnosis: Diagnosis | None = None,
     estimator: EffortEstimator | None = None,
     plan: LearningPlan | None = None,
+    review_tasks: Sequence[ReviewTask] = (),
 ) -> PlanVersion:
     """在**同一份计划**上产生下一个版本（修订）。
 
@@ -275,6 +313,7 @@ def revise_plan(
         diagnosis: 参考的诊断。
         estimator: 估时器。
         plan: **已经调整好的计划** ✓✓（可选 ✓✓）；**不给就按目标与进度重新生成** ✓✓。
+        review_tasks: 到期复习的任务（**P4-2** ✓✓）；**只在重新生成时用得上** ✓✓。
 
     Returns:
         新版本。
@@ -298,14 +337,21 @@ def revise_plan(
     current = (
         plan
         if plan is not None
-        else generate_plan(goal, structure, progress, diagnosis=diagnosis, estimator=estimator)
+        else generate_plan(
+            goal,
+            structure,
+            progress,
+            diagnosis=diagnosis,
+            estimator=estimator,
+            review_tasks=review_tasks,
+        )
     )
     return PlanVersion(
         id=version_id,
         plan_id=previous.plan_id,
         number=previous.number + 1,
         plan=current,
-        basis=_basis(goal, structure, progress, diagnosis),
+        basis=_basis(goal, structure, progress, diagnosis, review_tasks),
         reason=reason,
         at=at,
         delta=_delta(previous.plan, current),
@@ -370,7 +416,7 @@ class PlanChange:
                     removed = "、".join(str(item) for item in delta.removed)
                     parts.append(f"移除 {len(delta.removed)} 个知识点（{removed}）")
                 if delta.changed:
-                    parts.append(f"{len(delta.changed)} 个知识点改了排期或估时")
+                    parts.append(f"{len(delta.changed)} 个知识点改了排期、估时或种类")
             else:
                 reasons = _changed_reasons(self.previous.plan, self.version.plan)
                 if reasons:
@@ -548,18 +594,24 @@ def _basis(
     structure: KnowledgeStructure,
     progress: LearningProgress,
     diagnosis: Diagnosis | None,
+    review_tasks: Sequence[ReviewTask] = (),
 ) -> PlanBasis:
     """构造生成依据。
+
+    **它要记全影响计划内容的输入** ✓✓--**漏记一个，「同样的输入产出同样的计
+    划」就不成立** ✗✗ ✗✗ ✓✓。
 
     Args:
         goal: 学习目标。
         structure: 知识结构。
         progress: 学习进度。
         diagnosis: 参考的诊断。
+        review_tasks: 到期复习的任务（**P4-2** ✓✓）。
 
     Returns:
         生成依据。
     """
+    window = goal.time_window
     return PlanBasis(
         goal_id=goal.id,
         learner_id=goal.learner_id,
@@ -568,6 +620,11 @@ def _basis(
         learned_points=progress.learned_points(),
         diagnosis_id=diagnosis.id if diagnosis is not None else None,
         structure_fingerprint=fingerprint_structure(structure),
+        review_points=tuple(task.point_id for task in review_tasks),
+        time_window=(
+            (window.start.isoformat(), window.end.isoformat()) if window is not None else None
+        ),
+        daily_minutes=goal.daily_effort.minutes_per_day if goal.daily_effort is not None else None,
     )
 
 
@@ -589,7 +646,7 @@ def _delta(previous: LearningPlan, current: LearningPlan) -> PlanDelta:
     changed = tuple(
         point_id
         for point_id, unit in new_units.items()
-        if point_id in old_units and _placement(old_units[point_id]) != _placement(unit)
+        if point_id in old_units and _diff_key(old_units[point_id]) != _diff_key(unit)
     )
     return PlanDelta(added=added, removed=removed, changed=changed)
 
@@ -615,16 +672,19 @@ def _changed_reasons(previous: LearningPlan, current: LearningPlan) -> tuple[Kno
     )
 
 
-def _placement(unit: LearningUnit) -> tuple[int | None, int]:
-    """单元的排期位置与估时。
+def _diff_key(unit: LearningUnit) -> tuple[int | None, int, str]:
+    """单元在**差异**里可比的那几项 ✓✓。
+
+    **排期、估时、种类** ✓✓--**理由不比** ✓✓（**理由是解释不是排程** ✓✓，
+    ADR-0025 §5 ✓✓）✓✓。
 
     Args:
         unit: 学习单元。
 
     Returns:
-        (排期日, 估时) 元组。
+        (排期日, 估时, 种类) 元组。
     """
-    return (unit.day, unit.estimated_minutes)
+    return (unit.day, unit.estimated_minutes, unit.kind)
 
 
 __all__ = [

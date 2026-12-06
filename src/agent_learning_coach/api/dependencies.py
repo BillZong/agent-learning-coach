@@ -230,6 +230,9 @@ def build_services(
             diagnoses=repositories.diagnoses,
             plans=repositories.plans,
             courses=repositories.courses,
+            # **复习单元要进计划** ✓✓--**「哪些点该复习了」从复习服务问** ✓✓
+            # （**P4-2** ✓✓）✓✓。
+            due_reviews=review_service,
         ),
         adaptation=adaptation,
         tasks=TaskService(

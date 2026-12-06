@@ -160,6 +160,7 @@ from agent_learning_coach.core.learning.planning import (
     PlanOverload,
     UniformEffort,
     generate_plan,
+    review_units,
 )
 from agent_learning_coach.core.learning.progress import (
     GoalCompletion,
@@ -180,7 +181,6 @@ from agent_learning_coach.core.learning.review import (
     ReviewTask,
     due_reviews,
     review_interval,
-    review_units,
 )
 from agent_learning_coach.core.learning.rubric import (
     AssessmentLevel,

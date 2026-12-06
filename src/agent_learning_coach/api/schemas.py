@@ -486,6 +486,7 @@ class LearningUnitResponse(BaseModel):
     point_id: str
     title: str
     reason: str
+    kind: str = Field(default="learn", description="learn / review")
     outcomes: list[str]
     estimated_minutes: int
     depends_on: list[str]
@@ -575,6 +576,7 @@ def unit_to_response(unit: LearningUnit) -> LearningUnitResponse:
         point_id=str(unit.point_id),
         title=unit.title,
         reason=unit.reason,
+        kind=unit.kind,
         outcomes=list(unit.outcomes),
         estimated_minutes=unit.estimated_minutes,
         depends_on=[str(item) for item in unit.depends_on],
@@ -620,6 +622,7 @@ class DashboardNextStepResponse(BaseModel):
     detail: str = ""
     estimated_minutes: int | None = None
     day: int | None = None
+    unit_kind: str = Field(default="learn", description="单元的种类：learn / review")
 
 
 class DashboardPointResponse(BaseModel):
@@ -724,6 +727,7 @@ def dashboard_to_response(view: DashboardView) -> DashboardResponse:
             title=step.title,
             detail=step.detail,
             estimated_minutes=step.estimated_minutes,
+            unit_kind=step.unit_kind,
             day=step.day,
         ),
         points=[

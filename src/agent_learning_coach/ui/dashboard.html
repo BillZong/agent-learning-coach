@@ -151,7 +151,16 @@
           if (facts.length) {
             nextStep.append(el("p", { class: "muted small", text: facts.join(" · ") }));
           }
-          nextStep.append(el("p", { class: "muted small", text: "按计划走——第一个还没学会的单元。" }));
+          // **复习单元与要学的新单元不是一回事** ✗✗ ✗✗ ✓✓--**到期先做** ✓✓ ✓✓。
+          nextStep.append(
+            el("p", {
+              class: "muted small",
+              text:
+                step.unit_kind === "review"
+                  ? "该复习了——复习单元排在计划最前面。"
+                  : "按计划走——第一个还没学会的单元。",
+            }),
+          );
           return;
         }
         if (kind === "weakness") {
@@ -172,7 +181,7 @@
        * 该复习的：到期复习是事实，不是「下一步」——看板不替计划重排。
        * 没说清时刻就是「不知道」，不能说成「没有到期」。
        */
-      function renderReviews(reviews, reviewsAt, titles, learnerId, courseId) {
+      function renderReviews(reviews, reviewsAt, titles, learnerId, courseId, plan) {
         clear(reviewsBox);
         reviewsMeta.textContent = "";
         if (reviewsAt === null || reviewsAt === undefined) {
@@ -205,8 +214,20 @@
           list.append(item);
         }
         reviewsBox.append(list);
+        // **复习单元已经排进计划了** ✗✗ ✗✗ ✓✓--**说清楚它们在哪儿** ✓✓ ✓✓。
+        const planned = new Set(
+          (plan && plan.plan && plan.plan.units ? plan.plan.units : []).map(
+            (unit) => unit.point_id,
+          ),
+        );
+        const unplanned = reviews.filter((review) => !planned.has(review.point_id));
         reviewsBox.append(
-          el("p", { class: "muted small", text: "这些点到期了——计划里还没有复习单元。" }),
+          el("p", {
+            class: "muted small",
+            text: unplanned.length
+              ? `这些点到期了——其中 ${unplanned.length} 个还没排进计划（没有选目标或还没规划）。`
+              : "这些点到期了——已经排在计划的最前面。",
+          }),
         );
       }
 
@@ -300,9 +321,13 @@
         for (const unit of plan.plan.units) {
           const item = el("li");
           const days = unit.day === null || unit.day === undefined ? "未排期" : `第 ${unit.day + 1} 天`;
+          const isReview = unit.kind === "review";
           item.append(
             el("div", { class: "item-title" }, [
               el("strong", { text: unit.title }),
+              // **复习的单元标出来** ✓✓--**「要学新的」与「该复习了」不是一回事**
+              // ✗✗ ✗✗ ✓✓。
+              isReview ? el("span", { class: "tag warn", text: "复习" }) : null,
               el("span", { class: "muted small", text: `${days} · ${unit.estimated_minutes} 分钟` }),
             ]),
           );
@@ -400,6 +425,7 @@
             new Map(board.points.map((p) => [p.point_id, p.title])),
             learnerId,
             courseId,
+            board.plan,
           );
           renderPoints(board.points);
           renderWeaknesses(board.weaknesses);

@@ -27,13 +27,7 @@ from agent_learning_coach.core.learning.domain import (
     CourseId,
     DomainError,
     KnowledgePointId,
-    KnowledgeStructure,
     LearnerId,
-)
-from agent_learning_coach.core.learning.planning import (
-    EffortEstimator,
-    LearningUnit,
-    UniformEffort,
 )
 
 DEFAULT_REVIEW_INTERVAL_DAYS = 1
@@ -271,43 +265,6 @@ def _reason(
     return f"复习：{elapsed} 天前学会，还没复习过，按 {interval} 天的间隔该复习了"
 
 
-def review_units(
-    tasks: Sequence[ReviewTask],
-    structure: KnowledgeStructure,
-    *,
-    estimator: EffortEstimator | None = None,
-) -> tuple[LearningUnit, ...]:
-    """把复习任务变成**学习单元** ✓✓——**计划那边排期就靠它** ✓✓。
-
-    **为什么复用学习单元** ✓✓：**粒度对齐到知识点** ✓✓（ADR-0024 ✓✓），**计划那边
-    已经会排期** ✓✓——**复习任务排进去就是计划** ✓✓ ✓✓。
-
-    Args:
-        tasks: 复习任务 ✓✓。
-        structure: 知识结构 ✓✓。
-        estimator: 估时器 ✓✓；不给则用统一时长 ✓✓。
-
-    Returns:
-        学习单元，按传入顺序 ✓✓。
-    """
-    effort = estimator if estimator is not None else UniformEffort()
-    units: list[LearningUnit] = []
-    for task in tasks:
-        point = structure.point(task.point_id)
-        units.append(
-            LearningUnit(
-                point_id=task.point_id,
-                title=point.title,
-                reason=task.reason,
-                estimated_minutes=effort.estimate(point),
-                depends_on=tuple(
-                    prerequisite.id for prerequisite in structure.prerequisites_of(task.point_id)
-                ),
-            ),
-        )
-    return tuple(units)
-
-
 __all__ = [
     "DEFAULT_REVIEW_INTERVAL_DAYS",
     "DEFAULT_REVIEW_MULTIPLIER",
@@ -316,5 +273,4 @@ __all__ = [
     "ReviewTask",
     "due_reviews",
     "review_interval",
-    "review_units",
 ]

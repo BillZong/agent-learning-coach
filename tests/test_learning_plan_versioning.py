@@ -41,6 +41,7 @@ from agent_learning_coach.core.learning import (
     PlanId,
     PlanVersion,
     PlanVersionId,
+    ReviewTask,
     TimeWindow,
     UniformEffort,
     compare_versions,
@@ -707,3 +708,99 @@ def test_the_history_of_one_line_is_the_line_in_order() -> None:
 def test_an_empty_history_is_empty() -> None:
     """**没有版本就没有历史** ✓✓。"""
     assert plan_change_history(()) == ()
+
+
+# --- 复习进计划（Day 79 · P4-2）-------------------------------------------
+
+
+def _review_task(point_id: str) -> ReviewTask:
+    """构造一个复习任务。
+
+    Args:
+        point_id: 复习哪个知识点。
+
+    Returns:
+        复习任务 ✓✓。
+    """
+    return ReviewTask(
+        point_id=KnowledgePointId(point_id),
+        due_at=0.0,
+        interval_days=2,
+        reason="复习：上次记住了 1 次，该复习了",
+    )
+
+
+def test_the_basis_records_the_due_reviews() -> None:
+    """**依据要记全输入** ✗✗ ✗✗--**复习单元进了计划** ✗✗ ✗✗--**不记它，同样
+    的输入就不一定产出同样的计划** ✗✗ ✗✗ ✓✓。"""
+    version = start_plan(
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        plan_id=PlanId("plan-1"),
+        version_id=PlanVersionId("plan-1-v1"),
+        reason="初次规划",
+        at=1000.0,
+        review_tasks=(_review_task("k1"),),
+    )
+
+    assert version.basis.review_points == (KnowledgePointId("k1"),)
+    assert version.plan.units[0].kind == "review"
+
+
+def test_the_basis_records_the_time_window_and_the_daily_effort() -> None:
+    """**依据要记全输入** ✗✗ ✗✗--**时间窗口与每日投入决定排期** ✗✗ ✗✗--**不记
+    它们，「为什么这么排」就答不全** ✗✗ ✗✗（**P4-9** ✓✓）✓✓。"""
+    version = _start()
+
+    assert version.basis.time_window == ("2026-11-25", "2026-12-25")
+    assert version.basis.daily_minutes == 45
+
+
+def test_the_delta_reports_a_change_of_kind() -> None:
+    """**同一个知识点从「学」变成「复习」，是内容变了** ✗✗ ✗✗--**不比它，差异就
+    会说「没变」** ✗✗ ✗✗ ✓✓。"""
+    first = _start()
+    second = revise_plan(
+        (first,),
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        version_id=PlanVersionId("plan-1-v2"),
+        reason="复习到期了",
+        at=2000.0,
+        review_tasks=(_review_task("k1"),),
+    )
+
+    assert second.delta is not None
+    assert second.delta.changed == (KnowledgePointId("k1"),)
+
+
+def test_the_delta_reports_the_added_review_unit() -> None:
+    """**复习单元是新增的知识点** ✗✗ ✗✗--**它要出现在差异里** ✓✓ ✓✓。
+
+    **上一版里没有它** ✗✗ ✗✗--**k1 已经学会，不在计划范围里** ✗✗ ✗✗--**到期
+    了才排进来** ✓✓ ✓✓。
+    """
+    first = start_plan(
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        plan_id=PlanId("plan-1"),
+        version_id=PlanVersionId("plan-1-v1"),
+        reason="初次规划",
+        at=1000.0,
+    )
+    second = revise_plan(
+        (first,),
+        _goal(),
+        _structure(),
+        _progress("k1"),
+        version_id=PlanVersionId("plan-1-v2"),
+        reason="复习到期了",
+        at=2000.0,
+        review_tasks=(_review_task("k1"),),
+    )
+
+    assert second.delta is not None
+    assert second.delta.added == (KnowledgePointId("k1"),)

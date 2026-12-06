@@ -40,7 +40,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from agent_learning_coach.core.learning.diagnosis import Diagnosis, Verdict
 from agent_learning_coach.core.learning.domain import (
@@ -56,6 +58,7 @@ from agent_learning_coach.core.learning.domain import (
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.planning import EffortEstimator, LearningUnit
 from agent_learning_coach.core.learning.progress import LearningProgress, LearningState
+from agent_learning_coach.core.learning.review import ReviewTask
 from agent_learning_coach.core.learning.versions import (
     PlanVersion,
     current_plan_version,
@@ -72,6 +75,11 @@ from agent_learning_coach.core.storage import (
     ProgressRepository,
     Stored,
 )
+
+if TYPE_CHECKING:  # pragma: no cover
+    # **只为了类型** ✓✓--**运行时不导入** ✓✓--**否则两个模块会互相依赖** ✗✗ ✗✗
+    # （**``review.py`` 要用这里的 ``NotFoundError``** ✗✗ ✗✗）✓✓ ✓✓。
+    from agent_learning_coach.core.application.review import DueReviewSource
 
 
 class WorkflowError(Exception):
@@ -218,6 +226,7 @@ class LearningWorkflow:
         diagnoses: DiagnosisRepository,
         plans: PlanVersionRepository,
         courses: CourseRepository,
+        due_reviews: DueReviewSource,
         max_sync_attempts: int = 3,
     ) -> None:
         """初始化编排器。
@@ -228,6 +237,8 @@ class LearningWorkflow:
             diagnoses: 诊断仓储。
             plans: 计划版本仓储。
             courses: 课程仓储。
+            due_reviews: 到期复习的来源（**P4-2** ✓✓）--**复习单元要进计划** ✗✗
+                ✗✗--**不给就是「计划里没有复习」** ✗✗ ✗✗ ✓✓。
             max_sync_attempts: 进度写入遇到乐观锁冲突时的最大重试次数。
         """
         self._goals = goals
@@ -235,6 +246,7 @@ class LearningWorkflow:
         self._diagnoses = diagnoses
         self._plans = plans
         self._courses = courses
+        self._due_reviews = due_reviews
         self._max_sync_attempts = max_sync_attempts
 
     async def diagnose_and_plan(
@@ -304,6 +316,10 @@ class LearningWorkflow:
             progress_record = saved
             written = True
 
+        # **到期复习要进计划** ✓✓--**先问，再排** ✓✓（**P4-2** ✓✓）。**问的是刚
+        # 写好的进度** ✓✓--**「刚学会就该复习」这件事要算数** ✓✓ ✓✓。
+        review_tasks = await self._due_reviews.due(goal.learner_id, goal.course_id, now=at)
+
         plan_record, plan_written = await self._write_plan(
             goal,
             structure,
@@ -314,6 +330,7 @@ class LearningWorkflow:
             at=at,
             reason=reason,
             estimator=estimator,
+            review_tasks=review_tasks,
         )
 
         return WorkflowResult(
@@ -378,6 +395,10 @@ class LearningWorkflow:
         moved = moved.complete(point_id, at=at, reason=reason)
         saved = await self._save_progress_with_retry(goal, moved, revision, None, at=at)
 
+        # **刚学会的点也是复习候选** ✓✓--**「学会」这件事要算数** ✓✓（**P4-2**
+        # ✓✓）✓✓。
+        review_tasks = await self._due_reviews.due(goal.learner_id, goal.course_id, now=at)
+
         plan_record, plan_written = await self._write_plan(
             goal,
             structure,
@@ -388,6 +409,7 @@ class LearningWorkflow:
             at=at,
             reason=reason,
             estimator=estimator,
+            review_tasks=review_tasks,
         )
 
         return WorkflowResult(
@@ -589,6 +611,7 @@ class LearningWorkflow:
         at: float,
         reason: str,
         estimator: EffortEstimator | None,
+        review_tasks: Sequence[ReviewTask] = (),
     ) -> tuple[Stored[PlanVersion], bool]:
         """生成并写入计划版本。
 
@@ -613,6 +636,7 @@ class LearningWorkflow:
             at: 发生时刻。
             reason: 这次为什么重新规划。
             estimator: 估时器。
+            review_tasks: 到期复习的任务（**P4-2** ✓✓）--**复习单元要进计划** ✓✓。
 
         Returns:
             计划版本记录，以及是否真的写了。
@@ -639,6 +663,7 @@ class LearningWorkflow:
                 at=at,
                 diagnosis=diagnosis,
                 estimator=estimator,
+                review_tasks=review_tasks,
             )
         else:
             line = tuple(
@@ -654,6 +679,7 @@ class LearningWorkflow:
                 at=at,
                 diagnosis=diagnosis,
                 estimator=estimator,
+                review_tasks=review_tasks,
             )
             if current_record is not None and version.plan == current.plan:
                 return current_record, False

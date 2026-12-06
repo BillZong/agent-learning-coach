@@ -35,6 +35,7 @@ from agent_learning_coach.core.learning.domain import (
 )
 from agent_learning_coach.core.learning.path import order_by_priority
 from agent_learning_coach.core.learning.planning import (
+    UNIT_KIND_REVIEW,
     EffortEstimator,
     LearningGoal,
     LearningPlan,
@@ -352,13 +353,17 @@ class AdaptationPolicy:
         units = _with_dependencies(units, structure)
 
         if self.reorder_by_priority and priority:
-            scope = tuple(unit.point_id for unit in units)
+            # **只有「学」的单元参与重排** ✓✓--**优先级说的是「先学哪个」** ✓✓，
+            # **复习单元到期就该做，不排队** ✓✓（**P4-2** ✓✓）✓✓。
+            review = [unit for unit in units if unit.kind == UNIT_KIND_REVIEW]
+            learn = [unit for unit in units if unit.kind != UNIT_KIND_REVIEW]
+            scope = tuple(unit.point_id for unit in learn)
             ordered = order_by_priority(structure, scope, priority=priority)
-            before = tuple(unit.point_id for unit in units)
+            before = tuple(unit.point_id for unit in learn)
             after = tuple(point.id for point in ordered)
             if before != after:
-                by_id = {unit.point_id: unit for unit in units}
-                units = [by_id[point.id] for point in ordered]
+                by_id = {unit.point_id: unit for unit in learn}
+                learn = [by_id[point.id] for point in ordered]
                 reordered = tuple(
                     point_id
                     for index, point_id in enumerate(after)
@@ -366,6 +371,7 @@ class AdaptationPolicy:
                 )
             else:
                 reordered = ()
+            units = review + learn
         else:
             reordered = ()
 
@@ -484,25 +490,33 @@ def _with_dependencies(
     **为什么每次调整都要重算** ✓✓：**插入一个前置单元** ✓✓——**原来的单元现在多了
     一个前置** ✓✓，**它的 ``depends_on`` 不跟上，计划就在说谎** ✗✗ ✓✓。
 
+    **复习单元不算** ✓✓--**它的前置早就学会了** ✓✓--**它不等任何东西** ✓✓
+    （**P4-2** ✓✓）✓✓。
+
     Args:
         units: 单元列表 ✓✓。
-        structure: 知识结构 ✓✓。
+        structure: 知识结构。
 
     Returns:
         依赖对齐后的单元列表 ✓✓——**顺序不变** ✓✓ ✓✓。
     """
     in_plan = {unit.point_id for unit in units}
-    return [
-        replace(
-            unit,
-            depends_on=tuple(
-                prerequisite.id
-                for prerequisite in structure.prerequisites_of(unit.point_id)
-                if prerequisite.id in in_plan
+    aligned: list[LearningUnit] = []
+    for unit in units:
+        if unit.kind == UNIT_KIND_REVIEW:
+            aligned.append(replace(unit, depends_on=()))
+            continue
+        aligned.append(
+            replace(
+                unit,
+                depends_on=tuple(
+                    prerequisite.id
+                    for prerequisite in structure.prerequisites_of(unit.point_id)
+                    if prerequisite.id in in_plan
+                ),
             ),
         )
-        for unit in units
-    ]
+    return aligned
 
 
 def _no_change_reason(due_reviews: tuple[KnowledgePointId, ...]) -> str:
