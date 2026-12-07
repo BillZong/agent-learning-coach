@@ -58,6 +58,7 @@
       import {
         api,
         clear,
+        currentGoal,
         currentLearner,
         el,
         formatTime,
@@ -72,7 +73,46 @@
       const learnerInput = document.getElementById("learner-id");
       const courseInput = document.getElementById("course-id");
 
-      learnerInput.value = currentLearner();
+      // **从地址里读参数** ✓✓--**跟会话页与看板一个路子** ✓✓--**别处的链接
+      // 带过来的上下文就在这里** ✓✓--**不用手抄那两个标识** ✗✗ ✓✓。
+      //
+      // **两种写法都认** ✓✓--**进度的身份是「（学习者, 课程）」这一对** ✓✓
+      // （ADR-0018 ✓✓），**目标又正好带着这一对** ✓✓--**所以给目标标识也行**
+      // ✓✓ ✓✓。
+      const params = new URLSearchParams(location.search);
+      const goalParam = params.get("goal");
+      const learnerParam = params.get("learner") || currentLearner();
+      const courseParam = params.get("course");
+      if (learnerParam) {
+        learnerInput.value = learnerParam;
+      }
+      if (courseParam) {
+        courseInput.value = courseParam;
+      }
+
+      /**
+       * 把地址里带来的上下文落成那两个框 ✓✓--**顺带把进度拉出来** ✓✓。
+       *
+       * **参数齐了就不用再点一次** ✗✗--**「点进来看到的是空的」就是死胡同**
+       * ✗✗ ✓✓。
+       */
+      async function resolveContext() {
+        if (goalParam && !courseParam) {
+          try {
+            const goal = await api(`/goals/${encodeURIComponent(goalParam)}`);
+            learnerInput.value = goal.learner_id;
+            courseInput.value = goal.course_id;
+          } catch (error) {
+            showError(message, error);
+            return;
+          }
+        }
+        if (learnerInput.value.trim() && courseInput.value.trim()) {
+          await load();
+        }
+      }
+
+      resolveContext();
 
       function tagClass(state) {
         if (state === "learned") {

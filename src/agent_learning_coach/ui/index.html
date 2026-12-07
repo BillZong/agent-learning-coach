@@ -132,6 +132,7 @@
         currentGoal,
         currentLearner,
         el,
+        progressHref,
         setApiKey,
         setCurrentGoal,
         setCurrentLearner,
@@ -209,7 +210,12 @@
                   text: "看进度",
                   onclick: () => {
                     setCurrentGoal(goal.id);
-                    location.href = `/ui/progress.html?goal=${encodeURIComponent(goal.id)}`;
+                    // **带上那一对** ✓✓--**进度页不用再问一次** ✓✓--**「点进去
+                    // 看到的是空的」是死胡同** ✗✗ ✓✓。
+                    location.href = progressHref({
+                      learner: currentLearner(),
+                      course: goal.course_id,
+                    });
                   },
                 }),
               ]),

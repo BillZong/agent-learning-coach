@@ -151,7 +151,7 @@
       <section class="card">
         <h2>接下来</h2>
         <p class="muted">
-          做完一道题，去<a href="/ui/progress.html">进度页</a>看知识点有没有往前走。
+          做完一道题，去<a id="progress-link" href="/ui/progress.html">进度页</a>看知识点有没有往前走。
         </p>
       </section>
     </main>
@@ -163,6 +163,7 @@
         currentLearner,
         el,
         formatTime,
+        progressHref,
         showError,
         showNotice,
       } from "/ui/assets/app.js";
@@ -464,6 +465,20 @@
       if (pointParam) {
         document.getElementById("point-id").value = pointParam;
       }
+
+      // **「进度页」的链接跟着那两个框走** ✓✓--**这一页已经知道是谁、哪门课
+      // 了** ✓✓--**链接就该带过去** ✓✓--**「点进去看到的是空的」是死胡同**
+      // ✗✗ ✓✓。
+      function refreshProgressLink() {
+        document.getElementById("progress-link").href = progressHref({
+          learner: document.getElementById("learner-id").value.trim(),
+          course: document.getElementById("course-id").value.trim(),
+        });
+      }
+
+      document.getElementById("learner-id").addEventListener("change", refreshProgressLink);
+      document.getElementById("course-id").addEventListener("change", refreshProgressLink);
+      refreshProgressLink();
     </script>
   </body>
 </html>

@@ -103,4 +103,5 @@
 | [0082](0082-seed-demo.md) | 一键造一个能看的学习者 | 已接受 |
 | [0083](0083-review-in-plan.md) | 复习任务排进计划--到期的事先做 | 已接受 |
 | [0084](0084-docker-linux-validation.md) | 部署真的用上数据库--并且在 Linux 上验 | 已接受 |
+| [0085](0085-ui-context-and-assets.md) | 界面页面之间要带上下文--还有升级之后别拿旧 JS 配新页面 | 已接受 |
 | [0084](0084-docker-linux-validation.md) | 部署真的用上数据库--并且在 Linux 上验 | 已接受 |

@@ -73,7 +73,7 @@
       <section class="card">
         <h2>接下来</h2>
         <p class="muted">
-          按计划走——学完一个单元就在<a href="/ui/progress.html">进度页</a>记一笔。
+          按计划走——学完一个单元就在<a id="progress-link" href="/ui/progress.html">进度页</a>记一笔。
         </p>
       </section>
     </main>
@@ -85,6 +85,7 @@
         currentGoal,
         el,
         formatTime,
+        progressHref,
         setCurrentGoal,
         showError,
         showNotice,
@@ -106,6 +107,20 @@
       if (goalId) {
         goalInput.value = goalId;
       }
+
+      // **「进度页」的链接跟着目标走** ✓✓--**这一页知道目标标识** ✓✓--**进度页
+      // 认它** ✓✓--**「点进去看到的是空的」是死胡同** ✗✗ ✓✓。
+      function refreshProgressLink() {
+        document.getElementById("progress-link").href = progressHref({
+          goal: goalId.trim(),
+        });
+      }
+
+      goalInput.addEventListener("change", () => {
+        goalId = goalInput.value.trim();
+        refreshProgressLink();
+      });
+      refreshProgressLink();
       let taskId = "";
       // 事件流重连时从哪儿接着收——**已经收到的最后一条序号** ✓✓。
       let lastSequence = 0;
@@ -380,10 +395,12 @@
 
       document.getElementById("load").addEventListener("click", () => {
         goalId = goalInput.value.trim();
+        refreshProgressLink();
         load();
       });
       document.getElementById("generate").addEventListener("click", async () => {
         goalId = goalInput.value.trim();
+        refreshProgressLink();
         if (!goalId) {
           showNotice(message, "先填目标标识。", "warn");
           return;
@@ -403,6 +420,7 @@
       document.getElementById("replan").addEventListener("click", () => {
         goalId = goalInput.value.trim();
         setCurrentGoal(goalId);
+        refreshProgressLink();
         adjustCard.hidden = false;
         document.getElementById("adjust-reason").focus();
       });

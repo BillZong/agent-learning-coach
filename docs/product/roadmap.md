@@ -597,6 +597,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - 数据可视化取舍。**vv(Day 61)**--**只用两种徽标;不画图表** vv。
    - **界面的视觉覆盖** ✓✓。**✓✓（Day 71 ✓✓）**--**真浏览器点** ✓✓--**CI 里缺浏览器就红** ✓✓（[ADR-0076](../architecture/decisions/0076-ui-in-ci.md) ✓✓）✓✓
    - **部署用上数据库并在 Linux 上验** ✓✓。**✓✓（Day 80 ✓✓）**--**数据活过容器重启** ✓✓--**CI 里有 Docker 作业** ✓✓（[ADR-0084](../architecture/decisions/0084-docker-linux-validation.md) ✓✓）✓✓
+   - **界面页面之间带上下文，升级之后不白屏** ✓✓。**✓✓（Day 81 ✓✓）**--**进度页不再是死胡同** ✓✓--**资源地址带内容指纹** ✓✓（[ADR-0085](../architecture/decisions/0085-ui-context-and-assets.md) ✓✓）✓✓
 
 3. Observability
    - Agent Execution Tracing。

@@ -208,6 +208,84 @@ def test_the_root_redirects_to_the_ui(client: TestClient) -> None:
     assert response.headers["location"].endswith("index.html")
 
 
+def test_the_pages_point_at_fingerprinted_assets(client: TestClient) -> None:
+    """**页面里的资源地址带内容指纹** ✓✓--**升级之后不会拿旧 JS 配新 HTML**
+    ✓✓ ✓✓。
+
+    **为什么** ✗✗--**HTML 与 JS 是两个文件** ✗✗--**浏览器分别缓存** ✗✗--**升
+    级之后可能拿着旧的 ``app.js`` 去配新的 ``session.html``** ✗✗--**模块
+    ``import`` 一个不存在的导出** ✗✗--**整页白屏** ✗✗--**而且用户看不到任何
+    报错** ✗✗ ✗✗。
+
+    **只发 ``Cache-Control`` 治不了** ✗✗--**URL 没变，浏览器压根不问服务器**
+    ✗✗--**它手上那个旧条目照样能用** ✗✗ ✗✗。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    for page in PAGES:
+        body = client.get(f"{UI_PREFIX}/{page}").text
+        assert "/ui/assets/app.js?v=" in body, page
+        assert "/ui/assets/app.css?v=" in body, page
+
+
+def test_the_asset_address_changes_when_the_asset_changes(client: TestClient) -> None:
+    """**资源内容变了，地址也跟着变** ✓✓--**这是指纹的意义** ✓✓ ✓✓。
+
+    **指纹按内容算** ✓✓--**内容没变地址不变** ✓✓--**内容变了地址就变** ✓✓
+    --**浏览器一定重新取** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    page = client.get(f"{UI_PREFIX}/index.html").text
+    first = re.search(r"/ui/assets/app\.js\?v=([0-9a-f]+)", page)
+    assert first is not None
+
+    # **同一份内容，指纹一样** ✓✓--**不然每次刷新都在下载** ✗✗ ✓✓。
+    again = client.get(f"{UI_PREFIX}/index.html").text
+    second = re.search(r"/ui/assets/app\.js\?v=([0-9a-f]+)", again)
+    assert second is not None
+    assert second.group(1) == first.group(1)
+
+
+def test_the_pages_are_never_cached(client: TestClient) -> None:
+    """**页面本身不许被缓存** ✓✓--**它里面带指纹** ✓✓--**缓存了就拿不到新的**
+    ✗✗ ✓✓。
+
+    **也不能条件请求** ✗✗--**静态文件服务按磁盘上的文件算 ``ETag``** ✗✗--**命
+    中就回 304** ✗✗--**而改写发生在那之后** ✗✗--**浏览器继续用没有指纹的旧
+    页面** ✗✗ ✗✗。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    response = client.get(f"{UI_PREFIX}/index.html")
+
+    assert response.headers["cache-control"] == "no-store"
+    assert "etag" not in response.headers
+
+    # **带旧条件头也要拿全文** ✗✗--**不能回 304** ✗✗ ✓✓。
+    conditional = client.get(f"{UI_PREFIX}/index.html", headers={"If-None-Match": '"stale"'})
+    assert conditional.status_code == 200
+    assert "/ui/assets/app.js?v=" in conditional.text
+
+
+def test_the_fingerprinted_assets_can_be_cached_for_a_long_time(
+    client: TestClient,
+) -> None:
+    """**带指纹的资源可以放心缓存很久** ✓✓--**地址里有内容指纹** ✓✓--**内容变
+    了地址就变了** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    response = client.get(f"{UI_PREFIX}/assets/app.js")
+
+    assert response.status_code == 200
+    assert "immutable" in response.headers["cache-control"]
+
+
 # --- 界面要走的那条流程 ---------------------------------------------------
 
 

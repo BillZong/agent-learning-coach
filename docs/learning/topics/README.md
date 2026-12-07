@@ -123,4 +123,5 @@
 | 78 | 一键造一个能看的学习者 | [day-78](78-seed-demo.md) |
 | 79 | 复习任务排进计划 | [day-79](79-review-in-plan.md) |
 | 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |
+| 81 | 界面页面之间要带上下文 | [day-81](81-ui-context-and-assets.md) |
 | 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |

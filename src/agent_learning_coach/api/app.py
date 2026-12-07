@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -28,7 +29,9 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.types import Lifespan
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
+from starlette.types import Message as ASGIMessage
 
 from agent_learning_coach.api.dependencies import (
     Repositories,
@@ -251,6 +254,178 @@ def _memory_repositories() -> Repositories:
     )
 
 
+def _without_conditional_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, bytes]]:
+    """**摘掉条件请求的头** ✓✓--**``If-None-Match`` 与 ``If-Modified-Since``**
+    ✓✓ ✓✓。
+
+    **为什么** ✗✗--**静态文件服务按磁盘上的文件算 ``ETag``** ✗✗--**浏览器拿着
+    旧 ``ETag`` 来问，它就回 304** ✗✗--**而我们要改写的内容在它之后** ✗✗
+    ✗✗。
+
+    Args:
+        headers: 请求头 ✓✓。
+
+    Returns:
+        摘掉条件头之后的请求头 ✓✓。
+    """
+    return [
+        (name, value)
+        for name, value in headers
+        if name.lower() not in (b"if-none-match", b"if-modified-since")
+    ]
+
+
+def _asset_fingerprint(path: Path) -> str:
+    """**一个资源文件的指纹** ✓✓--**内容变了指纹就变** ✓✓ ✓✓。
+
+    Args:
+        path: 文件路径 ✓✓。
+
+    Returns:
+        短指纹 ✓✓--**够区分版本就行** ✓✓。
+    """
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
+class _UiAssetsMiddleware:
+    """**界面资源的版本要跟着内容走** ✓✓--**升级之后旧 JS 不会再配新 HTML**
+    ✓✓ ✓✓。
+
+    **问题是什么** ✗✗--**HTML 与 JS 是两个文件** ✗✗--**浏览器分别缓存它们**
+    ✗✗--**升级之后可能拿着旧的 ``app.js`` 去配新的 ``session.html``** ✗✗--**模块
+    ``import`` 一个不存在的导出** ✗✗--**整页白屏** ✗✗--**而且用户看不到任何
+    报错** ✗✗ ✗✗。
+
+    **只发 ``Cache-Control`` 治不了** ✗✗--**URL 没变，浏览器压根不问服务器**
+    ✗✗--**它手上那个旧条目照样能用** ✗✗ ✗✗。
+
+    **所以给资源地址加内容指纹** ✓✓--``app.js?v=9f2c1a0b4d3e`` ✓✓--**内容变了
+    地址就变** ✓✓--**浏览器一定重新取** ✓✓ ✓✓。
+
+    **页面本身每次都问服务器** ✓✓--**HTML 里有指纹了，它不用缓存** ✓✓--**而
+    指纹化过的资源可以放心缓存很久** ✓✓ ✓✓。
+
+    Args:
+        app: 被包的应用 ✓✓。
+        ui_dir: 界面目录 ✓✓。
+    """
+
+    def __init__(self, app: ASGIApp, ui_dir: Path) -> None:
+        """**记下要包的应用与界面目录** ✓✓。
+
+        Args:
+            app: 被包的应用 ✓✓。
+            ui_dir: 界面目录 ✓✓。
+        """
+        self._app = app
+        self._ui_dir = ui_dir
+        self._fingerprints: dict[str, str] = {}
+        self._stamps: dict[str, float] = {}
+
+    def _fingerprint(self, name: str) -> str:
+        """**某个资源当前的指纹** ✓✓--**文件改了就算新的** ✓✓ ✓✓。
+
+        **按修改时间重算** ✓✓--**不用每次读文件** ✓✓--**改了立刻生效** ✓✓ ✓✓。
+
+        Args:
+            name: 资源文件名 ✓✓。
+
+        Returns:
+            指纹 ✓✓--**文件不在就空着** ✓✓。
+        """
+        path = self._ui_dir / "assets" / name
+        if not path.is_file():
+            return ""
+        stamp = path.stat().st_mtime
+        if self._stamps.get(name) != stamp:
+            self._stamps[name] = stamp
+            self._fingerprints[name] = _asset_fingerprint(path)
+        return self._fingerprints[name]
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """**放请求过去** ✓✓--**HTML 里的资源地址换成带指纹的** ✓✓ ✓✓。
+
+        Args:
+            scope: ASGI 作用域 ✓✓。
+            receive: 收消息的通道 ✓✓。
+            send: 发消息的通道 ✓✓。
+        """
+        if scope["type"] != "http" or not scope["path"].startswith(UI_PREFIX):
+            await self._app(scope, receive, send)
+            return
+
+        # **条件请求一律摘掉** ✗✗--**静态文件服务按磁盘上的文件算 ``ETag``**
+        # ✗✗--**命中就直接回 304** ✗✗--**而改写发生在那之后** ✗✗--**浏览器就
+        # 继续用那份没有指纹的旧 HTML** ✗✗--**指纹白加了** ✗✗ ✓✓。
+        #
+        # **资源也一样** ✓✓--**地址里已经有内容指纹了** ✓✓--**内容变了地址就变
+        # 了** ✓✓--**条件请求没有意义** ✓✓ ✓✓。
+        scope = {**scope, "headers": _without_conditional_headers(scope.get("headers", []))}
+
+        is_asset = scope["path"].startswith(f"{UI_PREFIX}/assets/")
+        chunks: list[bytes] = []
+        started: ASGIMessage | None = None
+
+        async def collect(message: ASGIMessage) -> None:
+            """**先把响应攒起来** ✓✓--**HTML 要改写，所以得看全** ✓✓ ✓✓。
+
+            Args:
+                message: ASGI 消息 ✓✓。
+            """
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = message
+            elif message["type"] == "http.response.body":
+                chunks.append(message.get("body", b""))
+                if message.get("more_body"):
+                    return
+                await flush()
+
+        async def flush() -> None:
+            """**把改写过的响应发出去** ✓✓ ✓✓。
+
+            Raises:
+                RuntimeError: 响应没有头 ✗✗--**那不可能** ✗✗。
+            """
+            if started is None:
+                raise RuntimeError("响应没有头")
+            body = b"".join(chunks)
+            headers = MutableHeaders(scope=started)
+            content_type = headers.get("content-type", "")
+            if "text/html" in content_type:
+                body = self._rewrite(body.decode("utf-8")).encode("utf-8")
+                headers["content-length"] = str(len(body))
+                # **HTML 不许被条件请求** ✗✗--**``ETag`` 是按磁盘上的文件算的**
+                # ✗✗--**而改写发生在之后** ✗✗--**浏览器拿旧 ``ETag`` 来问，服
+                # 务务说「没变」** ✗✗--**它就继续用那份没有指纹的旧 HTML** ✗✗
+                # ✗✗--**指纹白加了** ✗✗ ✓✓。
+                for name in ("etag", "last-modified"):
+                    if name in headers:
+                        del headers[name]
+                headers["cache-control"] = "no-store"
+            elif is_asset:
+                headers["cache-control"] = "public, max-age=31536000, immutable"
+            await send(started)
+            await send({"type": "http.response.body", "body": body, "more_body": False})
+
+        await self._app(scope, receive, collect)
+
+    def _rewrite(self, html: str) -> str:
+        """**把页面里的资源地址换成带指纹的** ✓✓ ✓✓。
+
+        Args:
+            html: 页面源码 ✓✓。
+
+        Returns:
+            改写后的页面源码 ✓✓。
+        """
+        for name in ("app.js", "app.css"):
+            fingerprint = self._fingerprint(name)
+            if fingerprint:
+                html = html.replace(f"/ui/assets/{name}", f"/ui/assets/{name}?v={fingerprint}")
+        return html
+
+
 def create_app_with(
     repositories: Repositories,
     *,
@@ -312,7 +487,13 @@ def create_app_with(
         """
         return RedirectResponse(url=f"{UI_PREFIX}/index.html")
 
-    app.mount(UI_PREFIX, StaticFiles(directory=UI_DIR, html=True), name="ui")
+    # **界面资源带指纹** ✓✓--**升级之后旧 JS 不会再配新 HTML** ✓✓--**否则整页
+    # 白屏，而用户看不到任何报错** ✗✗ ✓✓。
+    app.mount(
+        UI_PREFIX,
+        _UiAssetsMiddleware(StaticFiles(directory=UI_DIR, html=True), UI_DIR),
+        name="ui",
+    )
 
     @app.get("/health", tags=["运维"], summary="健康检查")
     async def health() -> dict[str, str]:

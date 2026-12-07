@@ -151,6 +151,33 @@ export function setCurrentGoal(id) {
   localStorage.setItem("aglc.goal", id);
 }
 
+/**
+ * 进度页的链接——**带上已经知道的上下文** ✓✓。
+ *
+ * **进度的身份是「（学习者, 课程）」这一对** ✓✓（ADR-0018 ✓✓）--**页面知道
+ * 谁在看谁，就把谁带过去** ✓✓--**「点进去看到的是空的」是死胡同** ✗✗ ✓✓。
+ *
+ * **只给目标标识也行** ✓✓--**目标正好带着这一对** ✓✓--**计划页只有目标**
+ * ✓✓ ✓✓。
+ *
+ * @param {{learner?: string, course?: string, goal?: string}} context 已知上下文 ✓✓。
+ * @returns {string} 带参数的进度页地址 ✓✓。
+ */
+export function progressHref(context) {
+  const params = new URLSearchParams();
+  if (context.learner) {
+    params.set("learner", context.learner);
+  }
+  if (context.course) {
+    params.set("course", context.course);
+  }
+  if (context.goal) {
+    params.set("goal", context.goal);
+  }
+  const query = params.toString();
+  return query ? `/ui/progress.html?${query}` : "/ui/progress.html";
+}
+
 /**把时间戳写成「几月几号几点」。 */
 export function formatTime(at) {
   if (!at) {

@@ -344,6 +344,39 @@ def _seed_review(base: str, learner_id: str, api_key: str, *, at: float) -> str:
     return course_id
 
 
+def _seed_goal_id(base: str, learner_id: str, api_key: str, course_id: str) -> str:
+    """**建一个目标并给出它的标识** ✓✓--**进度页认目标标识** ✓✓ ✓✓。
+
+    **跟 ``_seed_review`` 的那一份是两回事** ✗✗--**那一份带诊断与复习历史**
+    ✗✗--**这一份只要目标** ✗✗--**「目标带着那一对」这件事本身要能单独验**
+    ✗✗ ✓✓。
+
+    Args:
+        base: 服务根地址 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        api_key: 明文凭证 ✓✓。
+        course_id: 课程标识 ✓✓。
+
+    Returns:
+        目标标识 ✓✓。
+    """
+    with httpx.Client(base_url=f"{base}/api/v1", timeout=30) as client:
+        response = client.post(
+            "/goals",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "learner_id": learner_id,
+                "course_id": course_id,
+                "statement": "掌握作用域",
+                "outcomes": ["能解释作用域"],
+                "requirements": [{"point_id": "k1", "outcome": "能解释作用域"}],
+                "daily_effort": {"minutes_per_day": 30},
+            },
+        )
+        response.raise_for_status()
+    return str(response.json()["id"])
+
+
 def _register_practice_exercise(base: str, api_key: str, course_id: str) -> None:
     """**登记一道练习** ✓✓--**界面里没有生成入口** ✗✗--**生成要调模型** ✗✗ ✓✓。
 
@@ -570,6 +603,107 @@ def test_the_due_reviews_link_to_the_session_for_that_point(
     assert page.input_value("#point-id") == "k1"
     assert page.input_value("#learner-id") == learner_id
     assert page.input_value("#course-id") == course_id
+
+
+def test_the_progress_page_reads_the_context_from_the_address(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**进度页认地址里的参数** ✓✓--**点进来就有数据** ✓✓ ✓✓。
+
+    **以前那一条是死胡同** ✗✗--**「学习目标」页的「看进度」按钮传了参数** ✗✗，
+    **而进度页根本不读** ✗✗--**点进去永远是空的** ✗✗--**学习者要自己再抄一遍
+    那两个标识** ✗✗ ✗✗。
+
+    **进度的身份是「（学习者, 课程）」这一对** ✓✓（ADR-0018 ✓✓）--**所以那
+    一对就是参数** ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id = _seed_review(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/progress.html?learner={learner_id}&course={course_id}")
+
+    # **不用再点一次** ✗✗--**参数齐了就该自己加载** ✗✗ ✓✓。
+    page.wait_for_selector("#progress table tbody tr")
+    progress = page.locator("#progress").inner_text()
+    assert "k1" in progress, progress
+    assert page.input_value("#learner-id") == learner_id
+    assert page.input_value("#course-id") == course_id
+    assert screen.failures == []
+
+
+def test_the_progress_page_also_takes_a_goal(screen: Screen, base_url: str) -> None:
+    """**进度页也认目标标识** ✓✓--**计划页只有目标** ✓✓--**它也要能过去** ✓✓ ✓✓。
+
+    **目标正好带着「（学习者, 课程）」这一对** ✓✓--**所以问它一次就够了**
+    ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id = _seed_review(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+    goal_id = _seed_goal_id(base_url, learner_id, api_key, course_id)
+
+    _open(page, f"{base_url}/ui/progress.html?goal={goal_id}")
+    page.wait_for_selector("#progress table tbody tr")
+    assert page.input_value("#learner-id") == learner_id
+    assert page.input_value("#course-id") == course_id
+    assert screen.failures == []
+
+
+def test_the_links_to_the_progress_page_carry_the_context(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**通往进度页的链接都带着上下文** ✓✓--**点进去不用再填一遍** ✓✓ ✓✓。
+
+    **「点进去看到的是空的」就是死胡同** ✗✗--**页面已经知道是谁、哪门课了**
+    ✗✗--**链接就该带过去** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id = _seed_review(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    # **「学习目标」页的「看进度」按钮** ✓✓--**它手里有课程标识** ✓✓。
+    _open(page, f"{base_url}/ui/index.html")
+    page.click("#goals button:has-text('看进度')")
+    page.wait_for_selector("#progress table tbody tr")
+    assert page.input_value("#learner-id") == learner_id
+    assert page.input_value("#course-id") == course_id
+
+    # **会话页的「进度页」链接** ✓✓--**它跟着那两个框走** ✓✓。
+    _open(page, f"{base_url}/ui/session.html?learner={learner_id}&course={course_id}&point=k1")
+    href = page.locator("#progress-link").get_attribute("href")
+    assert "learner=" in (href or ""), href
+    assert "course=" in (href or ""), href
+    assert screen.failures == []
 
 
 # --- 完整闭环 -------------------------------------------------------------
