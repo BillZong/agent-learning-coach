@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -74,6 +75,16 @@ from agent_learning_coach.core.storage import (
     InMemoryTaskRepository,
     PostgresPool,
 )
+
+STORAGE_MEMORY = "memory"
+"""**数据在内存里** ✓✓--**进程一退就没了** ✗✗ ✗✗ ✓✓。"""
+
+STORAGE_POSTGRES = "postgres"
+"""**数据在 PostgreSQL 里** ✓✓--**活过进程重启** ✓✓ ✓✓。"""
+
+DATABASE_DSN_ENV = "AGLC_DATABASE_DSN"
+"""**数据库连接串的环境变量名** ✓✓--**给了就用 PostgreSQL** ✓✓--**不给就用内存**
+✓✓ ✓✓。"""
 
 API_PREFIX = "/api/v1"
 """接口前缀 ✓✓——**带版本号** ✓✓：**接口一发布就改不动** ✗✗，
@@ -246,6 +257,7 @@ def create_app_with(
     title: str = "AI 学习教练 API",
     llm: LLMClient | None = None,
     lifespan: Lifespan[FastAPI] | None = None,
+    storage: str = STORAGE_MEMORY,
 ) -> FastAPI:
     """用给定的仓储造一个应用 ✓✓。
 
@@ -257,6 +269,8 @@ def create_app_with(
         title: 应用标题 ✓✓。
         llm: 模型客户端 ✓✓--**不给就用 mock** ✓✓。
         lifespan: 应用的生命周期钩子 ✓✓。
+        storage: **数据存在哪** ✓✓--**``memory`` 或 ``postgres``** ✓✓--**部署该说
+            得出来** ✓✓ ✓✓。
 
     Returns:
         应用 ✓✓。
@@ -302,12 +316,15 @@ def create_app_with(
 
     @app.get("/health", tags=["运维"], summary="健康检查")
     async def health() -> dict[str, str]:
-        """健康检查 ✓✓——**给部署用的探针** ✓✓。
+        """健康检查 ✓✓--**给部署用的探针** ✓✓。
+
+        **它说清数据存在哪** ✓✓--**「数据在内存里」和「数据在数据库里」不是同一
+        个承诺** ✗✗ ✗✗--**运维该一眼看出来** ✗✗ ✗✗ ✓✓。
 
         Returns:
-            状态 ✓✓。
+            状态与存储位置 ✓✓。
         """
-        return {"status": "ok"}
+        return {"status": "ok", "storage": storage}
 
     return app
 
@@ -363,14 +380,16 @@ def create_app_with_postgres(
         title=title,
         llm=llm,
         lifespan=_lifespan,
+        storage=STORAGE_POSTGRES,
     )
 
 
 def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:
     """用内存仓储造一个应用 ✓✓——**开箱即用** ✓✓。
 
-    **它适合测试与演示** ✓✓；**生产环境要用 ``create_app_with`` 接真实仓储** ✓✓
-    （**PostgreSQL 适配器尚未交付** ✗✗）✓✓。
+    **它适合测试与演示** ✓✓--**但数据活不过进程重启** ✗✗ ✗✗--**要留住数据就用
+    ``create_app_with_postgres``** ✓✓（**SQL 适配器已交付** ✓✓，ADR-0071 ✓✓）
+    ✓✓。
 
     Args:
         title: 应用标题 ✓✓。
@@ -381,10 +400,39 @@ def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:
     return create_app_with(_memory_repositories(), title=title)
 
 
+def create_app_from_env(*, title: str = "AI 学习教练 API") -> FastAPI:
+    """**按环境变量造一个应用** ✓✓--**部署用这个** ✓✓ ✓✓。
+
+    **给了 ``AGLC_DATABASE_DSN`` 就用 PostgreSQL** ✓✓--**数据活过进程重启** ✓✓；
+    **不给就用内存仓储** ✓✓--**演示与测试不必装数据库** ✓✓ ✓✓。
+
+    **为什么要有它** ✗✗ ✗✗--**部署不该在命令行里写连接串** ✗✗ ✗✗--**连接串是
+    秘密** ✗✗ ✗✗--**它该在环境里** ✓✓ ✓✓。
+
+    **它不做「是不是生产环境」的判断** ✗✗ ✗✗--**给了连接串就用数据库** ✓✓
+    --**没给就是内存** ✓✓--**两条路都在明处** ✓✓--**不猜** ✓✓ ✓✓。
+
+    Args:
+        title: 应用标题 ✓✓。
+
+    Returns:
+        应用 ✓✓。
+    """
+    dsn = os.environ.get(DATABASE_DSN_ENV, "").strip()
+    if not dsn:
+        return create_app(title=title)
+    return create_app_with_postgres(dsn, title=title)
+
+
 __all__ = [
     "API_PREFIX",
+    "DATABASE_DSN_ENV",
+    "STORAGE_MEMORY",
+    "STORAGE_POSTGRES",
     "UI_DIR",
     "UI_PREFIX",
     "create_app",
+    "create_app_from_env",
     "create_app_with",
+    "create_app_with_postgres",
 ]

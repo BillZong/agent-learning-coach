@@ -1,17 +1,21 @@
 # 本地一键起：API + PostgreSQL ✓✓
 #
 # **两个服务，各司其职** ✓✓：
-# - ``api`` ✓✓--**应用本身** ✓✓（**默认用内存仓储** ✓✓--**不需要数据库也能跑**
-#   ✓✓）；
+# - ``api`` ✓✓--**应用本身** ✓✓（**连着 ``db``** ✓✓--**数据活过容器重启** ✓✓）；
 # - ``db`` ✓✓--**PostgreSQL 18 + pgvector** ✓✓--**给迁移与仓储测试用** ✓✓。
 #
-# **为什么数据库是可选的** ✓✓--**SQL 适配器还没交付** ✗✗（ADR-0019 ✓✓）--**应用
-# 现在跑在内存仓储上** ✓✓--**所以 ``docker compose up api`` 就够演示** ✓✓ ✓✓。
+# **数据存在数据库里** ✓✓--**容器重启、镜像重建，学习者的数据还在** ✓✓
+# （**SQL 适配器已交付** ✓✓，ADR-0071 ✓✓）✓✓。
+#
+# **「只要 API 不要数据库」怎么办** ✗✗ ✗✗--**不传连接串就是内存仓储** ✗✗ ✗✗--
+# ```bash
+# docker compose run --rm -e AGLC_DATABASE_DSN= api   # 一次性的内存实例 ✓✓
+# ```
 #
 # **起法** ✓✓：
 # ```bash
-# docker compose up api                 # 只起 API（内存仓储）✓✓
 # docker compose up -d db               # 只起数据库（给测试用）✓✓
+# docker compose up api                 # 起 API（连数据库）✓✓
 # AGLC_TEST_DSN="host=localhost port=5433 user=aglc dbname=rag password=aglc" \
 #   uv run --frozen --group dev pytest tests/test_learning_payloads_postgres.py
 # ```
@@ -28,6 +32,14 @@ services:
       # **不传密钥也起得来** ✓✓--**默认走 mock 模型** ✓✓--**演示不该要凭证**
       # ✗✗ ✓✓。
       AGLC_LLM_MODE: "mock"
+      # **连的是 compose 里的那个数据库** ✓✓--**容器之间用服务名** ✓✓--**不是
+      # localhost** ✗✗ ✗✗ ✓✓。
+      AGLC_DATABASE_DSN: "host=db port=5432 user=aglc password=aglc dbname=rag"
+    depends_on:
+      # **等数据库就绪再起** ✓✓--**不等就是启动时连不上** ✗✗ ✗✗--**健康检查说
+      # 好了才算** ✓✓ ✓✓。
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   db:

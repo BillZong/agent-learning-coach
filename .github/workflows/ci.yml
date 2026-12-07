@@ -144,3 +144,25 @@ jobs:
 
       - name: Build wheel and sdist
         run: uv build
+
+  docker:
+    name: Docker (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # **「能跑起来」是交付的一部分** ✓✓--**只在 macOS 上验过不算数** ✗✗ ✗✗--
+    # **CI 的跑子就是 Linux** ✓✓--**「Linux 上能不能起」在这里有答案** ✓✓ ✓✓。
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify the deployment
+        # **跟本地跑的是同一个脚本** ✓✓--**CI 里验的与本地验的是同一件事** ✓✓
+        # ✓✓--**两处各写一遍就会有一处忘了改** ✗✗ ✗✗ ✓✓。
+        run: bash scripts/docker_check.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

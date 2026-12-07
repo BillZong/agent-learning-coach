@@ -102,3 +102,5 @@
 | [0081](0081-review-link-and-params.md) | 看板上的复习要能直接开始 | 已接受 |
 | [0082](0082-seed-demo.md) | 一键造一个能看的学习者 | 已接受 |
 | [0083](0083-review-in-plan.md) | 复习任务排进计划--到期的事先做 | 已接受 |
+| [0084](0084-docker-linux-validation.md) | 部署真的用上数据库--并且在 Linux 上验 | 已接受 |
+| [0084](0084-docker-linux-validation.md) | 部署真的用上数据库--并且在 Linux 上验 | 已接受 |

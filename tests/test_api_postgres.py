@@ -122,6 +122,9 @@ def test_data_survives_a_restart(schema: str) -> None:
 def test_the_health_probe_works_on_postgres(schema: str) -> None:
     """**健康检查在 PostgreSQL 后端也通** ✓✓--**探针是给部署用的** ✓✓ ✓✓。
 
+    **它还要说得出「数据在 PostgreSQL 里」** ✓✓--**说错了就是在骗运维** ✗╗ ✗╗
+    ✗╗ ✗╗ ✓✓（**Day 80** ✓✓）✓✓。
+
     Args:
         schema: 临时 schema 名 ✓✓。
     """
@@ -129,4 +132,4 @@ def test_the_health_probe_works_on_postgres(schema: str) -> None:
         response = client.get("/health")
 
         assert response.status_code == 200
-        assert response.json() == {"status": "ok"}
+        assert response.json() == {"status": "ok", "storage": "postgres"}

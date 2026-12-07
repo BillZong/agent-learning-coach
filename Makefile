@@ -3,7 +3,7 @@ UVX ?= uvx
 
 .DEFAULT_GOAL := help
 .PHONY: help install install-dev install-notebook install-browser update lock test test-verbose test-cov test-browser lint fmt fmt-check \
-        typecheck check ci eval notebook shell build env clean
+        typecheck check ci eval notebook shell build env clean docker-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -74,6 +74,9 @@ build: ## Build the wheel and sdist
 env: ## Create .env from .env.example if it does not exist
 	@if [ ! -f .env ]; then cp .env.example .env && echo "created .env from .env.example"; \
 	else echo ".env already exists, left unchanged"; fi
+
+docker-check: ## Verify the deployment in real containers (build, start, restart, read back)
+	@bash scripts/docker_check.sh
 
 clean: ## Remove caches and build artifacts
 	rm -rf .pytest_cache build dist

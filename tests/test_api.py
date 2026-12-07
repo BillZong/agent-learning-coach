@@ -737,11 +737,15 @@ def test_every_error_response_has_the_same_shape(client: TestClient) -> None:
 
 
 def test_health_check_reports_ok(client: TestClient) -> None:
-    """健康检查可用 ✓✓。"""
+    """健康检查可用 ✓✓--**而且说得出数据在哪** ✓✓ ✓✓。
+
+    **「在内存里」和「在数据库里」不是同一个承诺** ✗╗ ✗╗ ✗╗ ✗╗--**运维该一眼看
+    出来** ✗╗ ✗╗ ✗╗ ✗╗ ✓✓（**Day 80** ✓✓）✓✓。
+    """
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "storage": "memory"}
 
 
 def test_openapi_document_is_generated(client: TestClient) -> None:

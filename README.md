@@ -54,9 +54,14 @@ uv run python -m uvicorn "agent_learning_coach.api.app:create_app" --factory --p
 ### 用 Docker
 
 ```bash
-docker compose up api      # 只起 API（内存仓储，不需要数据库）
-docker compose up -d db    # 只起 PostgreSQL 18 + pgvector（给迁移与仓储测试用）
+docker compose up -d       # 起 API + PostgreSQL 18（数据存在数据库里）
+make docker-check          # 在真实容器里验一遍：起得来、发得出、数据活得过重启
 ```
+
+**数据存在 PostgreSQL 里** ✓✓--**容器重启、镜像重建，学习者的数据还在** ✓✓
+（**迁移在数据库首次启动时自动跑** ✓✓）✓✓。
+
+**不传连接串就是内存仓储** ✓✓--**演示不必装数据库** ✓✓ ✓✓。
 
 ---
 
@@ -71,6 +76,7 @@ docker compose up -d db    # 只起 PostgreSQL 18 + pgvector（给迁移与仓�
 | `make eval` | **评估套件**（行为验收，失败非零退出） |
 | `make check` | 提交前的全量检查 |
 | `make ci` | **与 CI 一致**（推送前跑这个） |
+| `make docker-check` | **在真实容器里验部署**（要 Docker） |
 
 **本地跑的命令必须和 CI 跑的一致** ✓✓--**这条是被现实教会的** ✓✓：CI 的
 `ruff format --check .` 覆盖整个仓库（**包括 Markdown 里的 Python 代码块** ✓✓），
@@ -120,7 +126,7 @@ make test-browser      # 真浏览器里点一遍六个页面
 - **多角色** ✗✗--**认证与登录有了** ✓✓（**Day 67 与 Day 73 ✓✓**），**但学习者是
   唯一的角色** ✗✗--**没有教师与管理员** ✗✗ ✓✓；
 - **分布式可靠性** ✗✗--**没有租约、没有断点续跑、没有告警阈值** ✗✗ ✓✓；
-- **Linux 上没验过 Docker** ✗✗--**只在 macOS 上验过** ✗✗--**CI 里没有 Docker**
-  ✗✗ ✓✓。
+- **生产环境的运维还没有** ✗✗--**镜像起得来、数据活得过重启** ✓✓（**Day 80 ✓✓**，
+  **CI 在 Linux 上验** ✓✓），**但没有备份、没有监控、没有告警** ✗✗ ✗✗ ✓✓。
 
 **它们都写在台账上** ✓✓--**不是疏漏，是还没做** ✗✗ ✓✓。

@@ -37,4 +37,8 @@ USER appuser
 EXPOSE 8000
 
 # **默认跑 API** ✓✓--**界面在 ``/ui``** ✓✓--**打开就是能看的东西** ✓✓ ✓✓。
-CMD ["uvicorn", "agent_learning_coach.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+#
+# **用 ``create_app_from_env``** ✓✓--**给了 ``AGLC_DATABASE_DSN`` 就用 PostgreSQL**
+# ✓✓--**数据活过容器重启** ✓✓；**不给就用内存仓储** ✓✓--**演示不必装数据库** ✓✓
+# ✓✓。
+CMD ["uvicorn", "agent_learning_coach.api.app:create_app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8000"]

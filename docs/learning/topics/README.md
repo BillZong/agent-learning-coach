@@ -122,3 +122,5 @@
 | 77 | 看板上的复习要能直接开始 | [day-77](77-review-link-and-params.md) |
 | 78 | 一键造一个能看的学习者 | [day-78](78-seed-demo.md) |
 | 79 | 复习任务排进计划 | [day-79](79-review-in-plan.md) |
+| 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |
+| 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |
