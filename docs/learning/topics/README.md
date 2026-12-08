@@ -125,3 +125,4 @@
 | 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |
 | 81 | 界面页面之间要带上下文 | [day-81](81-ui-context-and-assets.md) |
 | 82 | 文档的入口层与分层主线 | [day-82](82-docs-index-and-layered-core.md) |
+| 83 | 首页学习台 | [day-83](83-ui-home-station.md) |

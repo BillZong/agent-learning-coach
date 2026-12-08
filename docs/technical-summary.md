@@ -1,10 +1,10 @@
 # 项目技术总结
 
-> 日期：2026-12-07（Day 82 ✓✓）｜ 范围：Day 1–81 ✓✓｜ 状态：**Phase 5 收口** ✓✓
+> 日期：2026-12-08（Day 83 ✓✓）｜ 范围：Day 1–82 ✓✓｜ 状态：**Phase 5 收口** ✓✓
 >
-> 本文里的数字在 2026-12-07 重算过；每条数字的现查命令在 [`docs/README.md`](README.md) §4。
+> 本文里的数字在 2026-12-08 重算过；每条数字的现查命令在 [`docs/README.md`](README.md) §4。
 
-这份文档把 73 天做的事串成一条线 ✓✓--**它不重复任何一份报告** ✓✓--**那些报告
+这份文档把 82 天做的事串成一条线 ✓✓--**它不重复任何一份报告** ✓✓--**那些报告
 是证据，这份是「所以呢」** ✓✓ ✓✓。
 
 **想看细节就去对应的文档** ✓✓--**最后有一张地图** ✓✓ ✓✓。
@@ -43,8 +43,8 @@
 **为什么这么分** ✓✓--**规则变了要改一处** ✓✓--**改一处就是改领域层** ✓✓--
 **「判断在应用层」** ✗✗--**ADR-0015** ✓✓ ✓✓。
 
-**证据** ✓✓：**128 个源文件** ✓✓，**99 个测试文件** ✓✓，**2175 条用例** ✓✓，
-**覆盖率 96%** ✓✓ ✓✓。
+**证据** ✓✓：**128 个源文件** ✓✓，**99 个测试文件** ✓✓，**2140 条用例** ✓✓，
+**覆盖率 95%** ✓✓ ✓✓。
 
 ## 3. 学习闭环的七段
 
@@ -105,9 +105,10 @@
 | **数据活过进程重启** ✓✓ | **一套仓储协议，两个实现** ✗✗ | **同一批契约断言** ✓✓--**内存与 PostgreSQL 跑一样的题** ✓✓（ADR-0071 ✓✓）✓✓ |
 | **每学习者一把密钥** ✓✓ | **自包含令牌 + 哈希存库** ✗✗ | **学习者与目标作用域的端点都保护了** ✓✓（ADR-0070 ✓✓）✓✓ |
 | **界面真的能用** ✓✓ | **手写原生 JS，无构建步骤** ✗✗ | **真浏览器里九步走完闭环** ✓✓--**CI 里缺浏览器就红** ✗✗ ✓✓（ADR-0076 ✓✓）✓✓ |
+| **首页是一屏** ✓✓ | **闭环六段导轨全部从 `GET /dashboard` 现算** ✗✗ | **身份只问一次；六个旧 URL 全部保留** ✓✓--**不新增端点** ✗✗ ✓✓（ADR-0087 ✓✓）✓✓ |
 | **行为有验收** ✓✓ | **评估数据集 + 三个评估脚本** ✗✗ | **5 个 Agent 套件 + 学习侧 + 可靠性** ✓✓ ✓✓ |
-| **决策可回溯** ✓✓ | **每个决定一条 ADR** ✗✗ | **86 条 ADR** ✓✓--**每条写「为什么这么选」** ✓✓ ✓✓ |
-| **学习过程可回看** ✓✓ | **每天一个问题、一份笔记** ✓✓ | **82 篇主题笔记 + 78 篇每日记录** ✓✓--**每日记录只在本地** ✗✗ ✓✓ |
+| **决策可回溯** ✓✓ | **每个决定一条 ADR** ✗✗ | **87 条 ADR** ✓✓--**每条写「为什么这么选」** ✓✓ ✓✓ |
+| **学习过程可回看** ✓✓ | **每天一个问题、一份笔记** ✓✓ | **83 篇主题笔记 + 79 篇每日记录** ✓✓--**每日记录只在本地** ✗✗ ✓✓ |
 
 **CI 五个作业** ✓✓--**Lint & Format、Typecheck、Test、Build、Docker** ✓✓--**Test
 里含真实 PostgreSQL 与真实浏览器** ✓✓ ✓✓。
@@ -178,17 +179,17 @@ export AGLC_TEST_DSN="host=localhost port=5432 user=aglc password=aglc dbname=ra
 | -------- | ---- |
 | **这个系统怎么分层、依赖朝哪边** | [`docs/architecture/architecture.md`](architecture/architecture.md) ✓✓ |
 | **不知道先读哪一篇** | [`docs/README.md`](README.md) ✓✓ |
-| **某个决定为什么这么选** | [`docs/architecture/decisions/`](architecture/decisions/README.md) ✓✓--**86 条 ADR** ✓✓ |
+| **某个决定为什么这么选** | [`docs/architecture/decisions/`](architecture/decisions/README.md) ✓✓--**87 条 ADR** ✓✓ |
 | **领域层的规则是什么** | [`docs/engineering/domain.md`](engineering/domain.md) ✓✓--**§4 是逐条的** ✓✓ |
 | **API 怎么用** | [`docs/engineering/api.md`](engineering/api.md) ✓✓ |
 | **安全边界在哪** | [`docs/engineering/threat-model.md`](engineering/threat-model.md) ✓✓ + [`安全评审`](product/security-review.md) ✓✓ |
 | **效果与可靠性怎么量的** | [`学习评估`](product/learning-evaluation-report.md) ✓✓、[`可靠性`](product/reliability-report.md) ✓✓、[`Agent 评估`](product/agent-evaluation-report.md) ✓✓ ✓✓ |
 | **每个阶段收口时的结论** | [`docs/product/phase-*`](product/) ✓✓--**六份验收报告** ✓✓ ✓✓ |
 | **还欠着什么** | [`欠账优先级`](product/backlog-priority.md) ✓✓ + [`遗留问题台账`](product/open-issues.md) ✓✓ ✓✓ |
-| **每天的问题与反思** | [`docs/learning/`](learning/) ✓✓--**82 篇主题笔记** ✓✓ ✓✓ |
+| **每天的问题与反思** | [`docs/learning/`](learning/) ✓✓--**83 篇主题笔记** ✓✓ ✓✓ |
 | **四篇知识输出** | [`docs/articles/`](articles/) ✓✓--**运行时、可靠性、记忆与检索、评估与可观测性** ✓✓ ✓✓ |
 | **怎么演示** | [`演示指南`](product/demo-guide.md) ✓✓ ✓✓ |
-| **界面要怎么改（提案）** | [`界面方案`](product/ui-plan.md) ✓✓ |
+| **界面怎么改（第一期已交付）** | [`界面方案`](product/ui-plan.md) ✓✓ + [ADR-0087](architecture/decisions/0087-ui-home-station.md) ✓✓ |
 
 ## 10. 如果只记三句话
 

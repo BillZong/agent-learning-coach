@@ -24,26 +24,66 @@
     <main>
       <div id="message"></div>
 
-      <section class="card">
-        <h2>你是谁<span class="hint">先登记一个学习者，后面都归在它名下</span></h2>
+      <section class="card" id="identity">
+        <div id="register-form">
+          <h2>你是谁<span class="hint">先登记一个学习者，后面都归在它名下</span></h2>
+          <div class="row">
+            <div class="field">
+              <label for="learner-name">新学习者的名字</label>
+              <input id="learner-name" placeholder="小林" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="api-key">你的密钥</label>
+              <input id="api-key" placeholder="aglc.learner-….…" autocomplete="off" />
+            </div>
+          </div>
+          <div class="actions">
+            <button id="register-learner" class="primary">登记学习者</button>
+            <button id="login">用这把密钥登录</button>
+          </div>
+          <p class="muted small">
+            密钥只在登记那一刻给一次——换台电脑就把它粘到这里。这个浏览器只认这一把。
+          </p>
+        </div>
+        <div id="identity-bar" hidden>
+          <span id="current-learner" class="muted small"></span>
+          <button id="switch">切换</button>
+        </div>
+      </section>
+
+      <section class="card" id="station" hidden>
         <div class="row">
           <div class="field">
-            <label for="learner-name">新学习者的名字</label>
-            <input id="learner-name" placeholder="小林" autocomplete="off" />
+            <label for="goal-select">当前目标</label>
+            <select id="goal-select"></select>
           </div>
-          <div class="field">
-            <label for="api-key">你的密钥</label>
-            <input id="api-key" placeholder="aglc.learner-….…" autocomplete="off" />
+          <div class="field" style="flex: 0 0 auto; align-self: end">
+            <div class="actions">
+              <span id="goal-course" class="muted small"></span>
+              <span id="goal-status" class="tag"></span>
+            </div>
           </div>
         </div>
-        <div class="actions">
-          <button id="register-learner" class="primary">登记学习者</button>
-          <button id="login">用这把密钥登录</button>
-          <button id="logout">登出</button>
-          <span id="current-learner" class="muted small"></span>
-        </div>
-        <p class="muted small">
-          密钥只在登记那一刻给一次——换台电脑就把它粘到这里。这个浏览器只认这一把。
+
+        <ol id="rail"></ol>
+
+        <h2>接下来</h2>
+        <div id="next-step"><p class="empty">还没有目标。</p></div>
+
+        <h2>该复习的<span class="hint" id="reviews-meta"></span></h2>
+        <div id="reviews"><p class="empty">还没有目标。</p></div>
+
+        <h2>刚发生了什么</h2>
+        <div id="changes"><p class="empty">还没有计划变更。</p></div>
+
+        <h2>知识点<span class="hint" id="points-meta"></span></h2>
+        <div id="points"><p class="empty">还没有记录过学习进度。</p></div>
+
+        <h2>薄弱点<span class="hint" id="weakness-meta"></span></h2>
+        <div id="weaknesses"><p class="empty">还没有薄弱点。</p></div>
+
+        <p id="station-empty" class="empty" hidden>
+          还没有目标——先在下面建一门课，再建一个目标。
         </p>
       </section>
 
@@ -53,7 +93,7 @@
       </section>
 
       <section class="card">
-        <details>
+        <details id="course-details">
           <summary><strong>先建一门课</strong>（目标得挂在课程上）</summary>
           <p class="muted small">
             知识点一行一条：标识 | 名称 | 一句话说明。依赖一行一条：谁依赖谁 | 先学哪个
@@ -78,50 +118,45 @@
       </section>
 
       <section class="card">
-        <h2>新建目标</h2>
-        <div class="row">
-          <div class="field">
-            <label for="course-id">课程标识</label>
-            <input id="course-id" placeholder="course-…" autocomplete="off" />
+        <details id="goal-details" open>
+          <summary><strong>新建目标</strong></summary>
+          <div class="row">
+            <div class="field">
+              <label for="course-id">课程标识</label>
+              <input id="course-id" placeholder="course-…" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="goal-statement">目标陈述</label>
+              <input id="goal-statement" placeholder="掌握作用域" autocomplete="off" />
+            </div>
           </div>
           <div class="field">
-            <label for="goal-statement">目标陈述</label>
-            <input id="goal-statement" placeholder="掌握作用域" autocomplete="off" />
-          </div>
-        </div>
-        <div class="field">
-          <label for="goal-outcomes">可验证的学习结果（一行一条）</label>
-          <textarea id="goal-outcomes" placeholder="能解释作用域&#10;能写出闭包"></textarea>
-        </div>
-        <div class="field">
-          <label for="goal-requirements">要求掌握的知识点（一行一条：知识点标识 | 支撑哪条结果）</label>
-          <textarea id="goal-requirements" placeholder="k1 | 能解释作用域"></textarea>
-        </div>
-        <div class="row">
-          <div class="field">
-            <label for="goal-start">开始日期</label>
-            <input id="goal-start" type="date" />
+            <label for="goal-outcomes">可验证的学习结果（一行一条）</label>
+            <textarea id="goal-outcomes" placeholder="能解释作用域&#10;能写出闭包"></textarea>
           </div>
           <div class="field">
-            <label for="goal-end">结束日期</label>
-            <input id="goal-end" type="date" />
+            <label for="goal-requirements">要求掌握的知识点（一行一条：知识点标识 | 支撑哪条结果）</label>
+            <textarea id="goal-requirements" placeholder="k1 | 能解释作用域"></textarea>
           </div>
-          <div class="field">
-            <label for="goal-effort">每天投入（分钟）</label>
-            <input id="goal-effort" type="number" min="1" value="30" />
+          <div class="row">
+            <div class="field">
+              <label for="goal-start">开始日期</label>
+              <input id="goal-start" type="date" />
+            </div>
+            <div class="field">
+              <label for="goal-end">结束日期</label>
+              <input id="goal-end" type="date" />
+            </div>
+            <div class="field">
+              <label for="goal-effort">每天投入（分钟）</label>
+              <input id="goal-effort" type="number" min="1" value="30" />
+            </div>
           </div>
-        </div>
-        <div class="actions">
-          <button id="create-goal" class="primary">创建目标</button>
-          <span class="muted small">目标建好后是「草稿」，要绑定要求、再激活。</span>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>接下来</h2>
-        <p class="muted" id="next-step">
-          选一个目标，去<a href="/ui/diagnosis.html">诊断页</a>看看它现在缺什么。
-        </p>
+          <div class="actions">
+            <button id="create-goal" class="primary">创建目标</button>
+            <span class="muted small">目标建好后是「草稿」，要绑定要求、再激活。</span>
+          </div>
+        </details>
       </section>
     </main>
 
@@ -129,22 +164,42 @@
       import {
         api,
         clear,
+        currentApiKey,
         currentGoal,
         currentLearner,
         el,
+        formatTime,
         progressHref,
+        railStates,
+        sessionHref,
         setApiKey,
         setCurrentGoal,
         setCurrentLearner,
         showError,
         showNotice,
+        STATE_LABELS,
       } from "/ui/assets/app.js";
 
       const message = document.getElementById("message");
+      const registerForm = document.getElementById("register-form");
+      const identityBar = document.getElementById("identity-bar");
+      const currentLabel = document.getElementById("current-learner");
+      const station = document.getElementById("station");
+      const stationEmpty = document.getElementById("station-empty");
+      const goalSelect = document.getElementById("goal-select");
+      const goalCourse = document.getElementById("goal-course");
+      const goalStatus = document.getElementById("goal-status");
+      const rail = document.getElementById("rail");
+      const nextStep = document.getElementById("next-step");
+      const reviewsBox = document.getElementById("reviews");
+      const reviewsMeta = document.getElementById("reviews-meta");
+      const changesBox = document.getElementById("changes");
+      const pointsBox = document.getElementById("points");
+      const pointsMeta = document.getElementById("points-meta");
+      const weaknessBox = document.getElementById("weaknesses");
+      const weaknessMeta = document.getElementById("weakness-meta");
       const goalList = document.getElementById("goals");
       const goalCount = document.getElementById("goal-count");
-      const currentLabel = document.getElementById("current-learner");
-      const nextStep = document.getElementById("next-step");
 
       const STATUS_LABELS = {
         draft: "草稿",
@@ -153,11 +208,244 @@
         abandoned: "已放弃",
       };
 
-      function renderCurrent() {
-        const id = currentLearner();
-        currentLabel.textContent = id
-          ? `当前学习者：${id}（已登录）`
+      const RAIL_MARKS = { done: "✓", current: "▶", todo: "·" };
+
+      /**当前选中的目标（连同它的课程）。 */
+      let selectedGoal = null;
+
+      /**
+       * 身份卡只有两种形态--**没凭证就问一次** ✓✓--**有了就说清楚是谁** ✓✓。
+       */
+      function renderIdentity() {
+        const learnerId = currentLearner();
+        const hasKey = Boolean(currentApiKey());
+        const signedIn = Boolean(learnerId) && hasKey;
+        registerForm.hidden = signedIn;
+        identityBar.hidden = !signedIn;
+        currentLabel.textContent = learnerId
+          ? `当前学习者：${learnerId}`
           : "还没有登录——登记一个，或者把密钥粘上来";
+        if (!signedIn) {
+          station.hidden = true;
+        } else {
+          station.hidden = false;
+        }
+      }
+
+      function renderRail(board) {
+        clear(rail);
+        for (const segment of railStates(board)) {
+          rail.append(
+            el("li", { class: `rail-step ${segment.state}`, "data-segment": segment.name }, [
+              el("span", { class: "rail-mark", text: RAIL_MARKS[segment.state] }),
+              el("span", { class: "rail-name", text: segment.name }),
+            ]),
+          );
+        }
+      }
+
+      /**掌握度那一栏：没有估计要说「还没有证据」，不能写 0。 */
+      function percent(value) {
+        if (value === null || value === undefined) {
+          return "—";
+        }
+        return `${Math.round(value * 100)}%`;
+      }
+
+      function masteryText(point) {
+        if (point.mastery === null || point.mastery === undefined) {
+          return "还没有练习证据";
+        }
+        return `${percent(point.mastery)}（确信 ${percent(point.certainty)}）`;
+      }
+
+      function renderNext(step) {
+        clear(nextStep);
+        const kind = step.kind;
+        if (kind === "unit") {
+          nextStep.append(el("div", { class: "item-title" }, [el("strong", { text: step.title })]));
+          nextStep.append(el("p", { text: step.detail }));
+          const facts = [];
+          if (step.estimated_minutes) {
+            facts.push(`预计 ${step.estimated_minutes} 分钟`);
+          }
+          if (step.day !== null && step.day !== undefined) {
+            facts.push(`第 ${step.day + 1} 天`);
+          }
+          if (facts.length) {
+            nextStep.append(el("p", { class: "muted small", text: facts.join(" · ") }));
+          }
+          nextStep.append(
+            el("p", {
+              class: "muted small",
+              text:
+                step.unit_kind === "review"
+                  ? "该复习了——复习单元排在计划最前面。"
+                  : "按计划走——第一个还没学会的单元。",
+            }),
+          );
+        } else if (kind === "weakness") {
+          nextStep.append(el("div", { class: "item-title" }, [el("strong", { text: step.title })]));
+          nextStep.append(el("p", { text: step.detail }));
+          nextStep.append(el("p", { class: "muted small", text: "还没有计划——先补最急的薄弱点。" }));
+        } else if (kind === "done") {
+          nextStep.append(el("p", { text: step.detail }));
+        } else {
+          nextStep.append(el("p", { text: step.detail }));
+          nextStep.append(el("p", { class: "muted small", text: "没有计划，也没有证据——先做一次诊断。" }));
+        }
+        // **「开始」只带学习者与课程** ✓✓--**要学哪个点由学习者在会话页挑** ✓✓
+        // **不会自动开始会话** ✗✗--**会话有副作用** ✓✓（ADR-0081 ✓✓）✓✓。
+        if (step.point_id) {
+          nextStep.append(
+            el("a", {
+              id: "start-link",
+              class: "action-link",
+              href: sessionHref({
+                learner: currentLearner(),
+                course: selectedGoal ? selectedGoal.course_id : "",
+              }),
+              text: "开始",
+            }),
+          );
+        }
+      }
+
+      /**
+       * 该复习的：到期复习是事实，不是「下一步」--看板不替计划重排。
+       * 没说清时刻就是「不知道」，不能说成「没有到期」。
+       */
+      function renderReviews(reviews, reviewsAt, titles, plan) {
+        clear(reviewsBox);
+        reviewsMeta.textContent = "";
+        if (reviewsAt === null || reviewsAt === undefined) {
+          reviewsBox.append(el("p", { class: "empty", text: "没问过——不知道有没有到期的复习。" }));
+          return;
+        }
+        if (!reviews.length) {
+          reviewsMeta.textContent = `按 ${formatTime(reviewsAt)} 算`;
+          reviewsBox.append(el("p", { class: "empty", text: "现在没有到期的复习。" }));
+          return;
+        }
+        reviewsMeta.textContent = `${reviews.length} 个 · 按 ${formatTime(reviewsAt)} 算`;
+        const list = el("ul", { class: "plain" });
+        for (const review of reviews) {
+          const item = el("li");
+          const title = titles.get(review.point_id) || review.point_id;
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: title }),
+              el("span", { class: "muted small", text: `到期 ${formatTime(review.due_at)}` }),
+              // **复习要能直接开始** ✓✓--**点一下就到那一页，参数都填好** ✓✓。
+              el("a", {
+                class: "review-start",
+                href: sessionHref({
+                  learner: currentLearner(),
+                  course: selectedGoal ? selectedGoal.course_id : "",
+                  point: review.point_id,
+                }),
+                text: "开始复习",
+              }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: review.reason }));
+          list.append(item);
+        }
+        reviewsBox.append(list);
+        // **复习单元已经排进计划了** ✗✗ ✗✗ ✓✓--**说清楚它们在哪儿** ✓✓ ✓✓。
+        const planned = new Set(
+          (plan && plan.plan && plan.plan.units ? plan.plan.units : []).map(
+            (unit) => unit.point_id,
+          ),
+        );
+        const unplanned = reviews.filter((review) => !planned.has(review.point_id));
+        reviewsBox.append(
+          el("p", {
+            class: "muted small",
+            text: unplanned.length
+              ? `这些点到期了——其中 ${unplanned.length} 个还没排进计划（没有选目标或还没规划）。`
+              : "这些点到期了——已经排在计划的最前面。",
+          }),
+        );
+      }
+
+      function renderPoints(points) {
+        clear(pointsBox);
+        pointsMeta.textContent = "";
+        if (!points.length) {
+          pointsBox.append(el("p", { class: "empty", text: "还没有记录过学习进度。" }));
+          return;
+        }
+        const learned = points.filter((item) => item.state === "learned").length;
+        pointsMeta.textContent = `${learned} / ${points.length} 个已学会`;
+        const list = el("ul", { class: "plain" });
+        for (const point of points) {
+          const tags = [];
+          tags.push(
+            el("span", {
+              class: point.state === "learned" ? "tag on" : "tag",
+              text: STATE_LABELS[point.state] || point.state,
+            }),
+          );
+          if (point.weak) {
+            tags.push(el("span", { class: "tag warn", text: "薄弱" }));
+          }
+          list.append(
+            el("li", {}, [
+              el("div", { class: "item-title" }, [el("strong", { text: point.title })]),
+              el("div", { class: "muted small", text: masteryText(point) }),
+              el("div", { class: "actions" }, tags),
+            ]),
+          );
+        }
+        pointsBox.append(list);
+      }
+
+      function renderWeaknesses(weaknesses) {
+        clear(weaknessBox);
+        weaknessMeta.textContent = "";
+        if (!weaknesses.length) {
+          weaknessBox.append(el("p", { class: "empty", text: "还没有薄弱点。" }));
+          return;
+        }
+        weaknessMeta.textContent = `${weaknesses.length} 个`;
+        const list = el("ul", { class: "plain" });
+        for (const weakness of weaknesses) {
+          const item = el("li");
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: weakness.title }),
+              el("span", {
+                class: weakness.root_cause ? "tag warn" : "tag",
+                text: weakness.root_cause ? "缺口" : "症状",
+              }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: weakness.explanation }));
+          list.append(item);
+        }
+        weaknessBox.append(list);
+      }
+
+      function renderChanges(changes) {
+        clear(changesBox);
+        if (!changes.length) {
+          changesBox.append(el("p", { class: "empty", text: "还没有计划变更。" }));
+          return;
+        }
+        const list = el("ul", { class: "plain" });
+        for (const change of changes) {
+          const item = el("li");
+          item.append(
+            el("div", { class: "item-title" }, [
+              el("strong", { text: `第 ${change.number} 版` }),
+              el("span", { class: "muted small", text: formatTime(change.at) }),
+            ]),
+          );
+          item.append(el("p", { class: "muted small", text: change.summary }));
+          list.append(item);
+        }
+        changesBox.append(list);
       }
 
       function renderGoals(goals) {
@@ -225,20 +513,96 @@
         goalList.append(list);
       }
 
+      /**记住这个学习者的目标。 */
+      function rememberGoals(goals) {
+        const remembered = currentGoal();
+        if (remembered && goals.some((goal) => goal.id === remembered)) {
+          return remembered;
+        }
+        const active = goals.find((goal) => goal.status === "active");
+        return active ? active.id : goals.length ? goals[0].id : "";
+      }
+
       async function loadGoals() {
         const learnerId = currentLearner();
         if (!learnerId) {
           clear(goalList);
-          goalList.append(el("p", { class: "empty", text: "先在上面选一个学习者。" }));
+          goalList.append(el("p", { class: "empty", text: "先在上面登记或登录一个学习者。" }));
+          clear(goalSelect);
+          stationEmpty.hidden = false;
           return;
         }
         try {
           const goals = await api(`/learners/${encodeURIComponent(learnerId)}/goals`);
+          goalsCache = goals;
           renderGoals(goals);
+          clear(goalSelect);
+          for (const goal of goals) {
+            goalSelect.append(
+              el("option", {
+                value: goal.id,
+                text: goal.statement || goal.id,
+                "data-course": goal.course_id || "",
+              }),
+            );
+          }
+          const chosen = rememberGoals(goals);
+          if (!chosen) {
+            selectedGoal = null;
+            stationEmpty.hidden = false;
+            return;
+          }
+          goalSelect.value = chosen;
+          setCurrentGoal(chosen);
+          await loadStation();
         } catch (error) {
           showError(message, error);
         }
       }
+
+      /**一屏看板--**目标、课程、导轨、下一步、复习、变更、知识点、薄弱点** ✓✓。 */
+      async function loadStation() {
+        const learnerId = currentLearner();
+        const goalId = goalSelect.value.trim();
+        const option = goalSelect.selectedOptions[0];
+        const courseId = option ? option.dataset.course || "" : "";
+        if (!learnerId || !goalId || !courseId) {
+          stationEmpty.hidden = false;
+          return;
+        }
+        selectedGoal = { id: goalId, course_id: courseId };
+        setCurrentGoal(goalId);
+        goalCourse.textContent = `课程 ${courseId}`;
+        const goal = goalsCache.find((item) => item.id === goalId);
+        goalStatus.textContent = goal ? STATUS_LABELS[goal.status] || goal.status : "";
+        try {
+          const params = new URLSearchParams({
+            learner_id: learnerId,
+            course_id: courseId,
+            goal_id: goalId,
+            // **时刻由这里给** ✓✓--**不给就没有到期复习那一段** ✓✓。
+            now: String(Date.now() / 1000),
+          });
+          const board = await api(`/dashboard?${params.toString()}`);
+          renderRail(board);
+          renderNext(board.next_step);
+          renderReviews(
+            board.due_reviews,
+            board.reviews_at,
+            new Map(board.points.map((point) => [point.point_id, point.title])),
+            board.plan,
+          );
+          renderChanges(board.changes);
+          renderPoints(board.points);
+          renderWeaknesses(board.weaknesses);
+          stationEmpty.hidden = true;
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      /**这个学习者的目标（用来显示目标状态）。 */
+      let goalsCache = [];
 
       document.getElementById("register-learner").addEventListener("click", async () => {
         const name = document.getElementById("learner-name").value.trim();
@@ -252,7 +616,8 @@
           // **密钥只在登记这一刻给一次** ✓✓--**这个浏览器得留着它** ✓✓--
           // **不然学习者作用域的端点全都 401** ✗✗（ADR-0070 ✓✓）✓✓。
           setApiKey(learner.api_key);
-          renderCurrent();
+          goalsCache = [];
+          renderIdentity();
           await loadGoals();
           showNotice(message, `学习者 ${learner.name} 登记好了，标识 ${learner.id}。`);
         } catch (error) {
@@ -273,7 +638,8 @@
           setCurrentLearner(learner.id);
           setApiKey(key);
           document.getElementById("api-key").value = "";
-          renderCurrent();
+          goalsCache = [];
+          renderIdentity();
           await loadGoals();
           showNotice(message, `登录了——学习者 ${learner.name}，标识 ${learner.id}。`);
         } catch (error) {
@@ -281,15 +647,34 @@
         }
       });
 
-      document.getElementById("logout").addEventListener("click", async () => {
-        // **登出就是把这把密钥从这台机器上抹掉** ✓✓--**服务端不认「登出」**
-        // ✗✗--**令牌是自包含的** ✗✗--**撤销要靠重签发** ✗✗ ✓✓。
+      // **「切换」就是唯一的出口** ✓✓--**把这台机器上记着的学习者、密钥与目标
+      // 全抹掉** ✓✓--**回到登记那张表单** ✓✓ ✓✓。
+      document.getElementById("switch").addEventListener("click", () => {
         setApiKey("");
         setCurrentLearner("");
-        renderCurrent();
+        // **目标也抹掉** ✓✓--**记住的目标属于那个学习者** ✗✗--**换了人就不该
+        // 还指着它** ✗✗ ✓✓。
+        localStorage.removeItem("aglc.goal");
+        goalsCache = [];
+        selectedGoal = null;
+        renderIdentity();
         clear(goalList);
+        clear(goalSelect);
+        clear(rail);
+        clear(nextStep);
+        clear(reviewsBox);
+        clear(changesBox);
+        clear(pointsBox);
+        clear(weaknessBox);
         goalCount.textContent = "";
-        showNotice(message, "登出了——这台机器上不再记着任何密钥。");
+        goalCourse.textContent = "";
+        goalStatus.textContent = "";
+        stationEmpty.hidden = false;
+        showNotice(message, "已切换——这台机器上不再记着任何密钥。");
+      });
+
+      goalSelect.addEventListener("change", () => {
+        loadStation();
       });
 
       document.getElementById("create-course").addEventListener("click", async () => {
@@ -336,6 +721,7 @@
             method: "POST",
             body: { action, reason, at: Date.now() / 1000 },
           });
+          goalsCache = [];
           await loadGoals();
           showNotice(message, `目标 ${goal.statement} 的状态改了。`);
         } catch (error) {
@@ -389,6 +775,7 @@
         try {
           const goal = await api("/goals", { method: "POST", body });
           setCurrentGoal(goal.id);
+          goalsCache = [];
           await loadGoals();
           showNotice(
             message,
@@ -399,11 +786,8 @@
         }
       });
 
-      renderCurrent();
+      renderIdentity();
       loadGoals();
-      if (currentGoal()) {
-        nextStep.innerHTML = `当前目标 <code>${currentGoal()}</code>，去<a href="/ui/diagnosis.html">诊断页</a>看看它现在缺什么。`;
-      }
     </script>
   </body>
 </html>

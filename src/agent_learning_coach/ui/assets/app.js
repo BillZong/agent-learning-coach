@@ -197,6 +197,77 @@ export const STATE_LABELS = {
   learned: "已学会",
 };
 
+/**
+ * 会话页的链接--**带上已经知道的上下文** ✓✓（与 ``progressHref`` 同一路子 ✓✓）。
+ *
+ * **页面之间传上下文不靠人抄** ✓✓（ADR-0081 ✓✓）--**复习那条链接要带上那个
+ * 知识点** ✓✓，**「下一步」那条只带学习者与课程** ✓✓--**要学哪个点由学习者
+ * 在会话页挑** ✓✓ ✓✓。
+ *
+ * @param {{learner?: string, course?: string, point?: string}} context 已知上下文 ✓✓。
+ * @returns {string} 带参数的会话页地址 ✓✓。
+ */
+export function sessionHref(context) {
+  const params = new URLSearchParams();
+  if (context.learner) {
+    params.set("learner", context.learner);
+  }
+  if (context.course) {
+    params.set("course", context.course);
+  }
+  if (context.point) {
+    params.set("point", context.point);
+  }
+  const query = params.toString();
+  return query ? `/ui/session.html?${query}` : "/ui/session.html";
+}
+
+/**闭环六段--**顺序就是学习动线的顺序** ✓✓。 */
+export const RAIL_SEGMENTS = ["诊断", "计划", "学习", "练习", "评估", "调整"];
+
+/**
+ * 闭环六段各自的状态：done / current / todo ✓✓。
+ *
+ * **只用 ``GET /dashboard`` 已经给的字段** ✓✓--**不问别的端点** ✓✓--**不新增
+ * 字段** ✓✓ ✓✓。
+ *
+ * - 诊断 done：计划里记着诊断，或已经有知识点不是「未开始」 ✓✓--**诊断会把判定
+ *   同步进进度** ✓✓（ADR-0027 ✓✓）✓✓；
+ * - 计划 done：``board.plan`` 非空 ✓✓；
+ * - 学习 done：有计划，且下一步不是「要学的新单元」 ✓✓--**复习单元、薄弱点、
+ *   学完了、什么都没有都算学完** ✓✓ ✓✓；
+ * - 练习 done：有点留下了依据（``point.evidence`` 非空） ✓✓；
+ * - 评估 done：有点有掌握度估计（``point.mastery`` 非空--**「不知道」不是 0** ✓✓，
+ *   ADR-0023 ✓✓）✓✓；
+ * - 调整 done：计划改过（``board.changes`` 多于一个版本--**首版不算调整** ✓✓）
+ *   ✓✓。
+ *
+ * ``current`` 是第一个没做完的段 ✓✓；六段都做完就没有 current ✓✓。
+ *
+ * @param {any} board 看板响应体 ✓✓。
+ * @returns {{name: string, state: string}[]} 六段与它们的状态 ✓✓。
+ */
+export function railStates(board) {
+  const plan = (board && board.plan) || null;
+  const points = (board && board.points) || [];
+  const step = (board && board.next_step) || {};
+  const changes = (board && board.changes) || [];
+  const diagnosed =
+    Boolean(plan && plan.plan && plan.plan.diagnosis_id) ||
+    points.some((point) => point.state && point.state !== "not_started");
+  const planned = Boolean(plan);
+  const learning = planned && !(step.kind === "unit" && step.unit_kind === "learn");
+  const practiced = points.some((point) => (point.evidence || []).length > 0);
+  const assessed = points.some((point) => point.mastery !== null && point.mastery !== undefined);
+  const adjusted = changes.length > 1;
+  const done = [diagnosed, planned, learning, practiced, assessed, adjusted];
+  const current = done.indexOf(false);
+  return RAIL_SEGMENTS.map((name, index) => ({
+    name,
+    state: done[index] ? "done" : index === current ? "current" : "todo",
+  }));
+}
+
 /**任务状态的中文说法。 */
 export const TASK_LABELS = {
   queued: "排队中",

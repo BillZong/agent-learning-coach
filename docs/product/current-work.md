@@ -2,52 +2,75 @@
 
 > 更新：2026-12-08 ｜ 本页是「上一轮做到哪、这一轮做什么」的唯一权威
 
-## 1. 上一轮报告（Day 82 · 文档的入口层与分层主线）
+## 1. 上一轮报告（Day 83 · 首页学习台）
 
-上一轮的范围由四个问题定下：界面只出方案、代码不动；文档做入口层并修陈旧事实；架构按分层主线重写。
+上一轮的范围由 `docs/product/ui-plan.md` §8 定下：第一期只做**首页学习台**——首页一屏给出整个闭环、身份只问一次、**六个页面全部保留不动**。
 
-交付八项：
+交付六项：
 
-1. 新增 `docs/README.md`——`docs/` 的入口（路由表 + 目录地图 + 数字现查命令 + 已知坏味道）。
-2. `docs/architecture/architecture.md` 整篇重写（567 行 → 252 行）：四层各写「装什么、不装什么、依赖谁」，Agent 运行时与界面作为两个卫星；删掉四处过时说法（旧文档里说模型与 SQL 适配器还没交付、资源被分成五类、ADR 只有 68 条）。
-3. `docs/technical-summary.md` 头部改为 Day 82 / 范围 Day 1–81，删掉快照免责段；证据行、§5 表、§7 边界表、§9 地图重算；删掉已交付的 P5-7 与 Docker 两行。
-4. 新增 `docs/product/ui-plan.md`。
-5. 新增 ADR `docs/architecture/decisions/0086-docs-index-and-layered-core.md` 与主题笔记 `docs/learning/topics/82-docs-index-and-layered-core.md`。
-6. 两处索引自洽：ADR 索引 86 行 ↔ 86 个文件；主题笔记索引 82 行 ↔ 82 篇；删掉重复的 `0084` 行与 Day 80 行，Day 51/53 改指真笔记，删掉两份 stub 模板。
-7. `docs/engineering/domain.md` 新增 §4.53；§6「未覆盖」里九条已被兑现的条目改写或删除。
-8. `docs/product/roadmap.md` 与根 `README.md` 追加指向。
+1. `src/agent_learning_coach/ui/index.html` 整页重写为学习台：身份卡（无凭证出登记表单 / 有凭证出「当前学习者 + 切换」）→ 学习台（目标选择 + 课程 + 闭环六段导轨 + 下一步 + 到期复习 + 刚发生了什么 + 知识点 + 薄弱点）→ 目标列表 → 建课折叠区 → 新建目标折叠区。**`#logout` 删除**——「切换」是唯一的出口。
+2. `src/agent_learning_coach/ui/assets/app.js` 末尾加三个导出：`sessionHref`（会话页链接）、`RAIL_SEGMENTS`（六段顺序）、`railStates`（六段状态 done / current / todo）。**模块顶层不碰 DOM**——`tests/test_ui.py` 用 node 直接 `import` 这个文件。原有导出一个都没改、没删。
+3. `src/agent_learning_coach/ui/assets/app.css` 追加导轨样式（`#rail` / `.rail-step`），用现成变量，无动效、无新配色；指纹机制按 mtime 自动覆盖。
+4. `tests/test_ui_browser.py` 改三处（`_make_course` 的折叠区选择器按标识点；两条登录用例改用「切换」，错的密钥现在断言「没有被存下」）、补四个用例（一屏、身份只问一次、链接不自动开始会话、六个旧 URL 不重定向），新增 `_seed_station` 造数助手。
+5. 新增 ADR `docs/architecture/decisions/0087-ui-home-station.md` 与主题笔记 `docs/learning/topics/83-ui-home-station.md`；两处索引各追加一行。
+6. `docs/engineering/domain.md` 新增 §4.54；`docs/product/ui-plan.md` §8 第一期标「已交付」；`docs/product/demo-guide.md` 首页那一行改成学习台的说明。
 
-数字（2026-12-07 实测；2026-12-08 复核，只有用例数变了，见下）：
+数字（2026-12-08 实测）：
 
 | 数字 | 值 |
 | --- | --- |
 | 源文件 | 128 |
 | 测试文件 | 99 |
-| 领域层模块 | 31 |
-| 用例 | 2176（本地）/ 2097（CI） |
-| 覆盖率 | 96%（95.99%） |
-| ADR | 86 |
-| 主题笔记 | 82 |
-| 每日记录 | 78（本地，不入库） |
+| 领域层模块 | 31（`core/learning/` 下不含 `__init__.py`） |
+| 收集到的用例 | 2183（其中界面 17 条） |
+| 全量本地 | 2140 passed、43 skipped（**含真浏览器**，`AGLC_REQUIRE_BROWSER=1`） |
+| `make ci` | 2140 passed、43 skipped（界面那 17 条真跑） |
+| 界面用例 | 17（`tests/test_ui_browser.py`） |
+| 覆盖率 | 94.82%（缺 694 行 / 13408 行） |
+| ADR | 87（索引 87 行） |
+| 主题笔记 | 83（索引 83 行） |
 | HTTP 端点 / router | 36 / 13 |
-| CI 作业 | 5 |
-| Agent 评估套件 | 5（17 条用例） |
 
-与计划的一处差异：PostgreSQL 适配器是 **18 个**（`grep -cE '^class Postgres' src/agent_learning_coach/core/storage/postgres.py`），计划里写 20。
+与上一轮（Day 82）报告的差异：
 
-用例数与 Day 82 报告的差异（2026-12-08 实测）：2175 → **2176**，因为本轮新增了 `docs/product/current-work.md`，`tests/test_docs_links.py` 按 Markdown 文件参数化，多出一条用例；CI 只算入库的 Markdown，同样多一条（2096 → 2097）。其余数字未变。
+- **收集到的用例 2176 → 2183**（+7）：**界面用例 +4**（本轮新增四条），**`tests/test_docs_links.py` +3**（它按 Markdown 文件参数化——本轮新增 ADR-0087、主题笔记 83，以及本地每日记录 `docs/learning/daily/day-083.md`；每日记录被 `.gitignore` 忽略，不入库，但测试扫的是工作区里的文件）。
+- **全量本地 2140 passed** 与 Day 82 记的 2176 不可直接比：Day 82 那次的 2176 是**收集到的用例数**（含被跳过的 PostgreSQL 契约用例），今天的 2140 是**实际跑过的**条数。
+- **领域层模块 31**（`core/learning/` 下不含 `__init__.py`）：**本轮没动 `core/`** ✓✓--**这个数字没变** ✓✓。
+- **覆盖率 95.99% → 94.82%**：**这不是回归**——`--cov=agent_learning_coach` 只量 Python，**本轮改的三个文件（`index.html` / `app.js` / `app.css`）根本不在测量范围里**；实测基线（`git stash -u` 后同一条命令）是缺 696 行 / 94.81%，本轮缺 694 行 / 94.82%——**两行之差是 `docs/` 与 `tests/` 的连带变化**，**没有下降**。
 
-验证：`make ci` EXIT=0（2175 passed、95.99%）；`tests/test_docs_links.py` 313 passed；两处索引自洽；219 份入库文档全部可达；现行文档里陈旧事实零命中；提交 `fbfe5e0` + `eba2661`；CI run `47962287426` 五个作业全绿（Lint & Format / Typecheck / Test / Build / Docker (Linux)）。
+验证（2026-12-08 实测）：
 
-本轮（2026-12-08）复核：`make ci` EXIT=0（2176 passed、95.99%，真实 PostgreSQL 18）；`tests/test_docs_links.py` 314 passed；219 份入库文档从 `docs/README.md` 全部可达；陈旧事实零命中。
+- `AGLC_REQUIRE_BROWSER=1 uv run --frozen --group dev --group browser pytest -q tests/test_ui_browser.py` → **17 passed**（无 skip，Chromium 真跑）；
+- `uv run --frozen --group dev pytest -q tests/test_ui.py tests/test_docs_links.py` → **325 passed**（含 `test_every_page_script_parses` 与指纹 / no-store 四条）；
+- `make ci` → **EXIT=0**（fmt-check / lint / typecheck / test-cov / eval / build，2140 passed、43 skipped、94.82%）；
+- 全量本地（含真浏览器）→ **2140 passed、43 skipped**（43 条是 PostgreSQL 契约用例，本机没有 `AGLC_TEST_DSN`）。
 
-未做：界面代码；`src/`、`tests/`、`examples/`、`migrations/`、`pyproject.toml` 一律未动。
+**验收八条逐条对照**（`docs/product/current-work.md` 上一版 §2）：
 
-## 2. 这一轮计划（Day 83 起）：界面按学习动线重做 · 第一期
+| # | 验收 | 证据 |
+| --- | ---- | ---- |
+| 1 | 首页一屏给出六段导轨、下一步、到期复习、刚发生了什么、知识点与薄弱点 | `test_the_home_page_shows_the_whole_loop_on_one_screen`（6 段 / 2 done / 3 todo / current 含「学习」） |
+| 2 | 身份只问一次；切换时清掉 `aglc.goal` 并回到登记 | `test_the_home_page_asks_who_you_are_only_once` |
+| 3 | 「开始」跳 `session.html?learner=&course=`；「开始复习」带 `point=`；**不自动开始会话** | `test_the_home_links_start_the_session_without_starting_it` |
+| 4 | 六个旧 URL 继续可用、不重定向 | `test_the_six_old_urls_still_work_without_redirects` |
+| 5 | 状态全部来自现有响应，不新增端点、不新增字段 | `ui/assets/app.js` 的 `railStates` 只读 `board` 的既有字段；**`src/agent_learning_coach/api/**` 与 `core/**` 一律未动** |
+| 6 | 界面测试新增用例覆盖第 1–4 条；`AGLC_REQUIRE_BROWSER=1` 下真跑 | 新增 4 条用例；上面那条命令 17 passed、**无 skip** |
+| 7 | 指纹机制继续生效 | `tests/test_ui.py` 的指纹与 no-store 四条 325 passed 里全绿 |
+| 8 | `make ci` 全绿 | EXIT=0 |
 
-范围：`docs/product/ui-plan.md` 第一期——首页学习台 + 身份只问一次 + 闭环动线；**六个页面全部保留不动**。
+未做：**第二期**（五页的身份表单改成只读上下文条、去掉重复的「接下来」区块）与**第三期**（诊断与计划并进旅程）；`src/agent_learning_coach/api/**`、`src/agent_learning_coach/core/**`、`migrations/`、`pyproject.toml` 一律未动。
 
-ui-plan §10 的四个讨论点已按默认定案（2026-12-08）：首页一屏 + 五页下钻；闭环导轨放顶栏一行；诊断与计划先留独立页（第三期再并）；六个旧 URL 全部保留可用、不重定向。
+## 2. 这一轮计划（Day 84 起）：界面按学习动线重做 · 第二期
+
+范围：`docs/product/ui-plan.md` §8 的第二期——**其余五页的身份表单改成只读上下文条、去掉重复的「接下来」区块**。**首页不动**（第一期已交付，见 §3）。
+
+要动的五页：`diagnosis.html`、`plan.html`、`progress.html`、`session.html`、`dashboard.html`。它们的现状是**各挂一张全量六页导航，外加一个「接下来」区块**，而身份已经在 `localStorage` 里（ADR-0081）——**表单只是再问一遍**。
+
+方向（还没定案，开工前先定）：
+
+1. **身份表单 → 只读上下文条**：显示「当前学习者：<id>」+「切换」，没有凭证时才出表单；上下文从地址参数与 `localStorage` 读，不让人手抄。
+2. **去掉重复的「接下来」区块**：每页底下那句「接下来做什么」与首页学习台的导轨重复——**同一个顺序不能放两处**（ADR-0015）；要么删掉，要么改成指向首页的链接。
+3. **导航栏怎么办**：ui-plan §10 讨论点 ② 定的是「闭环导轨放顶栏一行」——第二期要不要把导轨也搬上那五页的顶栏，还是只留首页，**这一条要在开工前定**。
 
 硬约束（改动必须在它们之内）：
 
@@ -56,22 +79,12 @@ ui-plan §10 的四个讨论点已按默认定案（2026-12-08）：首页一屏
 - 答案不外泄（ADR-0063）；
 - 页面之间传上下文不靠人抄（ADR-0081）；
 - 资源地址带内容指纹（ADR-0085）；
-- 界面进 CI、真浏览器点（ADR-0076）。
+- 界面进 CI、真浏览器点（ADR-0076）；
+- **六个旧 URL 全部保留、不重定向**（ADR-0087）。
 
-不需要新端点：`GET /dashboard`、`GET /learners/{id}/goals`、`POST /sessions`、`POST /submissions`、`GET /reviews/due`、`POST /tasks/{id}/confirmation`。
+**验收标准要在开工前先定**——照第一期的办法写成可观察的条目（`docs/product/current-work.md` 上一版 §2 那八条的格式），定完再动代码。
 
 开工方式：先在 plan 模式写 `local://<slug>-plan.md` 并 `propose`，再动 `ui/*.html` 与 `ui/assets/app.js`；不要直接改代码。
-
-第一期验收（八条，全部可观察）：
-
-1. `/ui/index.html` 一屏同时给出：当前学习者（可切换）、当前目标与课程、闭环六段导轨（诊断 → 计划 → 学习 → 练习 → 评估 → 调整，标出当前段）、下一步（`next_step` 标题 + 理由 + 「开始」）、到期复习（n 个点 + 「开始复习」）、刚发生了什么（`changes` 摘要）、知识点与薄弱点。
-2. 没有 `aglc.learner` / `aglc.apikey` 时首页显示登记表单；有了只显示「当前学习者 + 切换」，切换时清掉 `aglc.goal` 并回到登记。
-3. 「开始」跳 `session.html?learner=&course=`，「开始复习」跳 `session.html?learner=&course=&point=`；**不自动开始会话**。
-4. 六个旧 URL（`index` / `dashboard` / `diagnosis` / `plan` / `progress` / `session`）继续可用，不重定向。
-5. 导轨与卡片的状态全部来自现有响应（`GET /dashboard` 的 `next_step` / `plan` / `changes` / `due_reviews` / `points` / `weaknesses` + `GET /learners/{id}/goals` 的 `status`），不新增端点、不新增字段。
-6. `tests/test_ui_browser.py` 新增用例覆盖第 1–4 条；`AGLC_REQUIRE_BROWSER=1` 下必须真跑（缺浏览器就红，不许跳）。
-7. 指纹机制继续生效：`app.js?v=<sha256 前 12 位>`，页面 `no-store`。
-8. `make ci` 全绿。
 
 ## 3. 不要回到老路
 
@@ -84,12 +97,14 @@ ui-plan §10 的四个讨论点已按默认定案（2026-12-08）：首页一屏
 | `docs/learning/daily/*.md` | 被 `.gitignore` 忽略，换机器看不到 | 上一轮报告以本页 §1 为准 |
 | 每日记录里的「明日」 | 是当时的下一步，不是权威 | 以本页 §2 为准 |
 | `docs/product/ui-plan.md` 曾是提案 | 头部已改为「第一期已定案」（2026-12-08） | 不重新讨论 §10 |
+| 首页学习台已经交付 | 第一期八条验收已过（Day 83，见 §1 的逐条对照） | **别重做首页**；下一轮是第二期 |
+| 导轨六段的状态是界面的读法 | `ui/assets/app.js` 的 `railStates` 只读 `GET /dashboard` 的既有字段 | **后端字段变了要跟着改**；不要另造一个端点来存它（ADR-0087） |
 
 ## 4. 计划文件的状态
 
-- iCloud `Agent Learning Coach Plan.md`（仓库外，不进 git）：已补 Day 67–82（§7）与 §6 验收勾选；逐条清单以仓库 ADR 与主题笔记为准。
-- Day 82 的执行计划：已执行完，产物即 §1 的文件表；计划本身是会话级文件，不入库。
-- `docs/product/ui-plan.md`：第一期已定案（2026-12-08）。
+- iCloud `Agent Learning Coach Plan.md`（仓库外，不进 git）：已补 Day 67–83（§7）与 §6 验收勾选；逐条清单以仓库 ADR 与主题笔记为准。
+- Day 83 的执行计划：已执行完，产物即 §1 的文件表；计划本身是会话级文件，不入库。
+- `docs/product/ui-plan.md`：第一期已交付（2026-12-08），第二期与第三期待做。
 
 ## 5. 数字怎么现查
 

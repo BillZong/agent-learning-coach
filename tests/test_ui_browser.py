@@ -344,6 +344,103 @@ def _seed_review(base: str, learner_id: str, api_key: str, *, at: float) -> str:
     return course_id
 
 
+def _seed_station(base: str, learner_id: str, api_key: str, *, at: float) -> tuple[str, str]:
+    """**造一个「学了一半」的学习台** ✓✓--**k1 已学会且复习到期，k2 还没学** ✓✓。
+
+    **跟 ``_seed_review`` 的区别** ✗✗--**那一份的目标只要求 k1** ✗✗--**这一份
+    要求 k1 **和** k2** ✓✓--**所以计划里还剩 k2** ✓✓--**「下一步」是「要学的新
+    单元」** ✓✓--**学习那一段才是当前段** ✓✓ ✓✓。
+
+    Args:
+        base: 服务根地址 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        api_key: 明文凭证 ✓✓。
+        at: 诊断的时刻（epoch 秒） ✓✓。
+
+    Returns:
+        课程标识与目标标识 ✓✓。
+    """
+    headers = {"Authorization": f"Bearer {api_key}"}
+    with httpx.Client(base_url=f"{base}/api/v1", timeout=30) as client:
+        course = client.post(
+            "/courses",
+            json={
+                "title": "Python 基础",
+                "points": [
+                    {"id": "k1", "title": "作用域", "summary": "会解释作用域"},
+                    {"id": "k2", "title": "闭包", "summary": "会解释闭包"},
+                ],
+            },
+        )
+        course.raise_for_status()
+        course_id = str(course.json()["id"])
+
+        goal = client.post(
+            "/goals",
+            headers=headers,
+            json={
+                "learner_id": learner_id,
+                "course_id": course_id,
+                "statement": "掌握作用域与闭包",
+                "outcomes": ["能解释作用域", "能解释闭包"],
+                "requirements": [
+                    {"point_id": "k1", "outcome": "能解释作用域"},
+                    {"point_id": "k2", "outcome": "能解释闭包"},
+                ],
+                "daily_effort": {"minutes_per_day": 30},
+            },
+        )
+        goal.raise_for_status()
+        goal_id = str(goal.json()["id"])
+
+        client.post(
+            f"/goals/{goal_id}/transitions",
+            headers=headers,
+            json={"action": "activate", "reason": "诊断已完成", "at": at},
+        ).raise_for_status()
+
+        exercise = client.post(
+            f"/goals/{goal_id}/exercises",
+            headers=headers,
+            json={
+                "prompt": "x = 1 在函数外能访问到吗？",
+                "point_id": "k1",
+                "expected_answer": "不能",
+            },
+        )
+        exercise.raise_for_status()
+
+        client.post(
+            f"/goals/{goal_id}/diagnoses",
+            headers=headers,
+            json={
+                "at": at,
+                "verdicts": [
+                    {
+                        "point_id": "k1",
+                        "verdict": "known",
+                        "reason": "自评：对",
+                        "evidence": [
+                            {
+                                "exercise_id": str(exercise.json()["id"]),
+                                "answer": "不能",
+                                "grading": "correct",
+                            },
+                        ],
+                    },
+                ],
+                "unmapped_evidence": [],
+            },
+        ).raise_for_status()
+
+        client.post(
+            f"/goals/{goal_id}/plan",
+            headers=headers,
+            params={"reason": "首次规划", "at": str(at)},
+        ).raise_for_status()
+    return course_id, goal_id
+
+
 def _seed_goal_id(base: str, learner_id: str, api_key: str, course_id: str) -> str:
     """**建一个目标并给出它的标识** ✓✓--**进度页认目标标识** ✓✓ ✓✓。
 
@@ -457,7 +554,7 @@ def test_the_page_says_what_to_do_without_a_key(screen: Screen, base_url: str) -
 
 
 def test_logging_in_with_a_key_gets_you_back_in(screen: Screen, base_url: str) -> None:
-    """**登出之后能用密钥登录回来** ✓✓--**这才是「登录」** ✓✓。
+    """**切换之后能用密钥登录回来** ✓✓--**这才是「登录」** ✓✓。
 
     **密钥只在登记那一刻给一次** ✓✓--**换台电脑就靠它** ✓✓--**没有它，这个
     浏览器什么都做不了** ✗✗ ✓✓。
@@ -469,8 +566,9 @@ def test_logging_in_with_a_key_gets_you_back_in(screen: Screen, base_url: str) -
     page = screen.page
     learner_id, api_key = _register(page, base_url)
 
-    page.click("#logout")
-    page.wait_for_selector("#message .notice:has-text('登出了')")
+    # **「切换」就是唯一的出口** ✓✓--**它把密钥从这台机器上抹掉** ✓✓ ✓✓。
+    page.click("#switch")
+    page.wait_for_selector("#message .notice:has-text('已切换')")
     assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is None
     assert page.evaluate("() => localStorage.getItem('aglc.learner')") == ""
 
@@ -488,7 +586,7 @@ def test_a_wrong_key_does_not_take_over_the_session(
     screen: Screen,
     base_url: str,
 ) -> None:
-    """**错的密钥不能顶掉原来那个学习者** ✗✗--**先问再存** ✓✓ ✓✓。
+    """**错的密钥不能被存成当前学习者** ✗✗--**先问再存** ✓✓ ✓✓。
 
     **为什么** ✗✗--**先存再问的话** ✗✗--**一把错的密钥就把原来那个学习者踢下线
     了** ✗✗--**而学习者不知道自己被顶掉了** ✗✗ ✓✓。
@@ -498,14 +596,22 @@ def test_a_wrong_key_does_not_take_over_the_session(
         base_url: 服务根地址 ✓✓。
     """
     page = screen.page
-    learner_id, _ = _register(page, base_url)
+    _register(page, base_url)
+
+    # **先切换走** ✗✗--**回到「你是谁」那张表单** ✓✓--**这时候那把密钥已经不在
+    # 这台机器上了** ✓✓ ✓✓。
+    page.click("#switch")
+    page.wait_for_selector("#message .notice:has-text('已切换')")
+    assert page.evaluate("() => localStorage.getItem('aglc.learner')") == ""
+    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is None
 
     page.fill("#api-key", "aglc.learner-nobody.secret")
     page.click("#login")
     page.wait_for_selector("#message .error")
 
-    assert page.evaluate("() => localStorage.getItem('aglc.learner')") == learner_id
-    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is not None
+    # **错的密钥没有被存下** ✗✗--**这台机器上仍然没有学习者** ✓✓ ✓✓。
+    assert page.evaluate("() => localStorage.getItem('aglc.learner')") == ""
+    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is None
 
 
 def test_the_session_page_can_generate_an_exercise(screen: Screen, base_url: str) -> None:
@@ -720,7 +826,8 @@ def _make_course(page: Any, base: str) -> str:
         课程标识 ✓✓。
     """
     _open(page, f"{base}/ui/index.html")
-    page.click("main details summary")
+    # **页面现在有两个折叠区** ✗✗--**要按标识点那个建课的** ✓✓ ✓✓。
+    page.click("#course-details summary")
     page.fill("#course-title", "Python 基础")
     page.fill(
         "#course-points",
@@ -907,6 +1014,175 @@ def test_a_learner_can_walk_the_whole_loop(screen: Screen, base_url: str) -> Non
 
 
 # --- 六个页面 -------------------------------------------------------------
+
+
+# --- 首页学习台 ----------------------------------------------------------
+
+
+def test_the_home_page_shows_the_whole_loop_on_one_screen(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**首页一屏给出整个闭环** ✓✓--**这是第一期验收的第 1 条** ✓✓。
+
+    **六段导轨、下一步、到期复习、刚发生了什么、知识点与薄弱点** ✓✓--**全在一屏**
+    ✓✓--**学习者不用自己在六页之间找** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id, goal_id = _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#rail li.current")
+
+    assert "当前学习者" in page.locator("#current-learner").inner_text()
+    assert page.input_value("#goal-select") == goal_id
+    assert course_id in page.locator("#goal-course").inner_text()
+
+    # **六段各一段** ✓✓--**诊断与计划已经走过，学习是当前段** ✓✓ ✓✓。
+    assert page.locator("#rail li").count() == 6
+    assert page.locator("#rail li.done").count() == 2
+    assert "学习" in page.locator("#rail li.current").inner_text()
+    assert page.locator("#rail li.todo").count() == 3
+
+    # **下一步是还没学会的那个** ✓✓--**「开始」带上学习者与课程** ✓✓ ✓✓。
+    assert "闭包" in page.locator("#next-step").inner_text()
+    href = page.locator("#start-link").get_attribute("href") or ""
+    assert "learner=" in href, href
+    assert "course=" in href, href
+    assert "point=" not in href, href
+
+    # **到期复习能直接开始** ✓✓--**链接带着那个知识点** ✓✓ ✓✓。
+    assert "作用域" in page.locator("#reviews").inner_text()
+    review_href = page.locator("#reviews a.review-start").first.get_attribute("href") or ""
+    assert "point=k1" in review_href, review_href
+
+    assert "第 1 版" in page.locator("#changes").inner_text()
+
+    # **知识点那一段是紧凑的** ✓✓--**一个已学会，一个还没开始** ✓✓ ✓✓。
+    points = page.locator("#points").inner_text()
+    assert "已学会" in points, points
+    assert "未开始" in points, points
+    assert page.locator("#weaknesses").count() == 1
+    assert screen.failures == []
+
+
+def test_the_home_page_asks_who_you_are_only_once(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**身份只问一次** ✓✓--**这是第一期验收的第 2 条** ✓✓。
+
+    **没有凭证就出登记表单** ✓✓--**有了就只显示「当前学习者 + 切换」** ✓✓--
+    **六页各问一遍是白问** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    _open(page, f"{base_url}/ui/index.html")
+
+    assert page.locator("#register-form").is_visible()
+    assert not page.locator("#identity-bar").is_visible()
+    assert not page.locator("#station").is_visible()
+
+    page.fill("#learner-name", "小林")
+    page.click("#register-learner")
+    page.wait_for_selector("#message .notice:has-text('登记好了')")
+
+    assert not page.locator("#register-form").is_visible()
+    assert page.locator("#identity-bar").is_visible()
+    assert page.locator("#switch").is_visible()
+
+    # **切换** ✓✓--**把这台机器上记着的都抹掉** ✓✓--**目标也算** ✓✓ ✓✓。
+    page.click("#switch")
+    page.wait_for_selector("#message .notice:has-text('已切换')")
+
+    assert page.evaluate("() => localStorage.getItem('aglc.goal')") in (None, "")
+    assert page.locator("#register-form").is_visible()
+    assert screen.failures == []
+
+
+def test_the_home_links_start_the_session_without_starting_it(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**链接把人送到会话页，但不替他开会话** ✓✓--**验收第 3 条** ✓✓。
+
+    **会话有副作用** ✗✗--**建记录、教练答一句** ✗✗--**自动开始就是替学习者做
+    决定** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#start-link")
+    page.click("#start-link")
+    page.wait_for_selector("#start")
+
+    assert "session.html" in page.url, page.url
+    assert "learner=" in page.url, page.url
+    assert "course=" in page.url, page.url
+    # **没有自动开始** ✓✓--**会话标签是空的** ✓✓ ✓✓。
+    assert page.locator("#session-label").inner_text().strip() == ""
+
+    # **复习那条链接把知识点也带上** ✓✓--**不用手抄那个标识** ✗✗ ✓✓。
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#reviews a.review-start")
+    page.click("#reviews a.review-start")
+    page.wait_for_selector("#point-id")
+
+    assert page.input_value("#point-id") == "k1"
+    assert page.locator("#session-label").inner_text().strip() == ""
+    assert screen.failures == []
+
+
+def test_the_six_old_urls_still_work_without_redirects(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**六个旧地址都还在** ✓✓--**这是第一期验收的第 4 条** ✓✓。
+
+    **不重定向** ✓✓--**重定向了就是「旧地址没了」** ✗✗--**演示指南与 CI 都在点
+    这些地址** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    page.add_init_script(
+        f"localStorage.setItem('aglc.learner', {json.dumps(learner_id)});"
+        f"localStorage.setItem('aglc.apikey', {json.dumps(api_key)});",
+    )
+
+    for name in _PAGES:
+        _open(page, f"{base_url}/ui/{name}")
+        page.wait_for_load_state("networkidle")
+        assert page.url.endswith(f"/ui/{name}"), page.url
+
+    assert screen.failures == []
 
 
 def test_every_page_loads_without_a_failed_request(
