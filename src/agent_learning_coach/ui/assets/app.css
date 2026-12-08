@@ -133,6 +133,21 @@ main {
   margin-left: 8px;
 }
 
+/**身份卡的小标题在表单里** ✓✓--**层级跟别的卡片一样** ✓✓--**不然提示文字会跟
+标题挤成一句** ✗✗ ✓✓。 */
+#identity h2 {
+  font-size: 15px;
+  margin: 0 0 12px;
+  font-weight: 650;
+}
+
+#identity h2 .hint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 13px;
+  margin-left: 8px;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -392,7 +407,18 @@ ul.plain > li:first-child {
 .action-link {
   display: inline-block;
   margin-top: 6px;
+  margin-bottom: 14px;
   font-size: 14px;
+}
+
+/**学习台里的小节之间要留白** ✓✓--**每一段都是一件事** ✗✗--**挤在一起读不出
+层次** ✗✗ ✓✓。 */
+#station > h2 {
+  margin-top: 18px;
+}
+
+#station > h2:first-of-type {
+  margin-top: 12px;
 }
 
 /* --- 提示 ------------------------------------------------------------- */
