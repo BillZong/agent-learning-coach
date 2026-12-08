@@ -598,6 +598,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - **界面的视觉覆盖** ✓✓。**✓✓（Day 71 ✓✓）**--**真浏览器点** ✓✓--**CI 里缺浏览器就红** ✓✓（[ADR-0076](../architecture/decisions/0076-ui-in-ci.md) ✓✓）✓✓
    - **部署用上数据库并在 Linux 上验** ✓✓。**✓✓（Day 80 ✓✓）**--**数据活过容器重启** ✓✓--**CI 里有 Docker 作业** ✓✓（[ADR-0084](../architecture/decisions/0084-docker-linux-validation.md) ✓✓）✓✓
    - **界面页面之间带上下文，升级之后不白屏** ✓✓。**✓✓（Day 81 ✓✓）**--**进度页不再是死胡同** ✓✓--**资源地址带内容指纹** ✓✓（[ADR-0085](../architecture/decisions/0085-ui-context-and-assets.md) ✓✓）✓✓
+   - **界面按学习动线重做的方案** ✓✓。**✓✓（Day 82 ✓✓）**--**先出方案，代码另开一轮** ✓✓--[**界面方案**](./ui-plan.md) ✓✓ ✓✓
 
 3. Observability
    - Agent Execution Tracing。
@@ -629,6 +630,7 @@ Phase 1 的新功能——Phase 1 的领域层已验收（[`phase-1-acceptance.m
    - ADR 整理。
    - Demo 场景。
    - 技术总结。
+   - 文档的入口层与分层主线。**✓✓（Day 82 ✓✓）**--**`docs/README.md` 是唯一入口** ✓✓--**架构文档以四层为主线重写** ✓✓--**数字配现查命令** ✓✓（[ADR-0086](../architecture/decisions/0086-docs-index-and-layered-core.md) ✓✓）✓✓
 
 #### 阶段交付物
 

@@ -20,7 +20,7 @@
 | **Agent Runtime** ✓✓ | `core/agent/` ✓✓（ReAct Loop、停止策略、预算、可观测性 ✓✓） |
 | **工具系统** ✓✓ | `core/tools/` ✓✓（注册表、调度器、权限、参数校验 ✓✓） |
 | **记忆与检索** ✓✓ | `core/memory/`、`core/rag/` ✓✓（长短期记忆、切分、嵌入、引用 ✓✓） |
-| **HTTP API** ✓✓ | `api/` ✓✓（五类资源 + 异步任务 + SSE ✓✓） |
+| **HTTP API** ✓✓ | `api/` ✓✓（资源表见 [API 文档](docs/engineering/api.md) ✓✓） |
 | **Web 界面** ✓✓ | `ui/` ✓✓（目标 / 诊断 / 计划 / 进度 / 交互 / 看板 ✓✓） |
 | **评估** ✓✓ | `core/agent/evaluation.py`、`core/learning/metrics.py` ✓✓ |
 
@@ -102,6 +102,7 @@ make test-browser      # 真浏览器里点一遍六个页面
 
 | 文档 | 讲什么 |
 | ---- | ------ |
+| [**文档入口**](docs/README.md) ✓✓ | **不知道先读哪一篇就看它** ✓✓--**路由表 + 目录地图 + 数字怎么现查** ✓✓ |
 | [**技术总结**](docs/technical-summary.md) ✓✓ | **先读这一篇** ✓✓--**这个系统是什么、怎么搭的、踩过什么坑、还欠什么** ✓✓ |
 | [`docs/architecture/architecture.md`](docs/architecture/architecture.md) | **架构** ✓✓--分层、依赖方向、边界 ✓✓ |
 | [`docs/engineering/threat-model.md`](docs/engineering/threat-model.md) | **威胁模型** ✓✓--T1–T17 逐条、资产、信任边界、攻击路径 ✓✓ |
