@@ -83,9 +83,9 @@
 | 48 | Learning Path | [day-48](48-learning-path.md) |
 | 49 | Weakness Analysis | [day-49](49-weakness-analysis.md) |
 | 50 | Plan Adaptation | [day-50](50-plan-adaptation.md) |
-| 51 | Plan Versioning（变更记录） | [day-51](51-plan-versioning-changes.md) |
+| 51 | Plan Versioning（核对） | [day-51](51-plan-versioning.md) |
 | 52 | Review Scheduling | [day-52](52-review-scheduling.md) |
-| 53 | Reflection | [day-53](53-reflection.md) |
+| 53 | Learning Reflection | [day-53](53-learning-reflection.md) |
 | 54 | Adaptation Policy | [day-54](54-adaptation-policy.md) |
 | 55 | Explainability | [day-55](55-explainability.md) |
 | 56 | E2E Validation | [day-56](56-e2e-validation.md) |
@@ -124,4 +124,4 @@
 | 79 | 复习任务排进计划 | [day-79](79-review-in-plan.md) |
 | 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |
 | 81 | 界面页面之间要带上下文 | [day-81](81-ui-context-and-assets.md) |
-| 80 | 部署真的用上数据库 | [day-80](80-docker-linux-validation.md) |
+| 82 | 文档的入口层与分层主线 | [day-82](82-docs-index-and-layered-core.md) |

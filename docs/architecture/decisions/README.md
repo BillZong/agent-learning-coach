@@ -104,4 +104,4 @@
 | [0083](0083-review-in-plan.md) | 复习任务排进计划--到期的事先做 | 已接受 |
 | [0084](0084-docker-linux-validation.md) | 部署真的用上数据库--并且在 Linux 上验 | 已接受 |
 | [0085](0085-ui-context-and-assets.md) | 界面页面之间要带上下文--还有升级之后别拿旧 JS 配新页面 | 已接受 |
-| [0084](0084-docker-linux-validation.md) | 部署真的用上数据库--并且在 Linux 上验 | 已接受 |
+| [0086](0086-docs-index-and-layered-core.md) | 文档的入口层与分层主线--还有界面改造先出方案 | 已接受 |
