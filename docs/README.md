@@ -12,6 +12,8 @@
 
 读完这三篇，其余都是查的：某个决定为什么这么选去 ADR，某条规则怎么落地去 `engineering/`，某个阶段收口时怎么判的去 `product/`。
 
+**要接着上一轮干活**：先读 [`product/current-work.md`](product/current-work.md)——上一轮报告、这一轮计划、别回到哪条老路都在那一页。
+
 ## 2. 你想知道什么 → 去哪篇
 
 | 想知道 | 去哪 |
@@ -31,7 +33,8 @@
 | 效果与可靠性怎么量的 | [`product/agent-evaluation-report.md`](product/agent-evaluation-report.md)、[`product/learning-evaluation-report.md`](product/learning-evaluation-report.md)、[`product/assessment-evaluation-report.md`](product/assessment-evaluation-report.md)、[`product/reliability-report.md`](product/reliability-report.md) |
 | 评审记录 | [`product/ai-tutor-review.md`](product/ai-tutor-review.md)、[`product/rag-engineering-review.md`](product/rag-engineering-review.md) |
 | 怎么演示 | [`product/demo-guide.md`](product/demo-guide.md) |
-| 界面要怎么改（提案） | [`product/ui-plan.md`](product/ui-plan.md) |
+| 界面要怎么改（第一期已定案） | [`product/ui-plan.md`](product/ui-plan.md) |
+| 上一轮做到哪、这一轮做什么 | [`product/current-work.md`](product/current-work.md) |
 | 每天的问题与笔记 | [`learning/topics/README.md`](learning/topics/README.md) |
 | 每天的实际投入与卡点 | [`learning/daily/README.md`](learning/daily/README.md)（**记录不入库**，见 §3） |
 | 四篇知识输出 | [`articles/`](articles/)（运行时、可靠性、记忆与检索、评估与可观测性） |
@@ -42,7 +45,7 @@
 | --- | --- | --- |
 | `architecture/` | 架构主线 [`architecture.md`](architecture/architecture.md) + `decisions/`（每条决定一个文件，索引在 [`decisions/README.md`](architecture/decisions/README.md)） | 想知道「为什么这么定」的时候 |
 | `engineering/` | 15 篇接入说明，按子系统分 | 想动手改某一层的时候 |
-| `product/` | 产品文档、阶段验收、每周复盘、评估与可靠性报告，外加 [`ui-plan.md`](product/ui-plan.md) | 想知道「做到哪一步、欠什么」的时候 |
+| `product/` | 产品文档、阶段验收、每周复盘、评估与可靠性报告，外加 [`ui-plan.md`](product/ui-plan.md)、[`current-work.md`](product/current-work.md) | 想知道「做到哪一步、欠什么」的时候 |
 | `learning/topics/` | 主题笔记，一天一篇，模板统一（索引在 [`README.md`](learning/topics/README.md)） | 想看某一天想清楚了什么 |
 | `learning/daily/` | 每日记录——**`*.md` 被 `.gitignore` 忽略，只有 [`README.md`](learning/daily/README.md) 入库** | 在写它的那台机器上 |
 | `learning/references/` | 外部资料摘录（目前只有 `.gitkeep`） | 还没有内容 |
@@ -65,7 +68,7 @@
 | 每日记录数（本地） | `ls docs/learning/daily/day-*.md \| wc -l` |
 | HTTP 端点数 | `grep -cE '^@[a-z_]+_router\.(get\|post\|put\|delete\|patch)\(' src/agent_learning_coach/api/routers.py` |
 | router 数 | `grep -cE '^[a-z_]+_router = APIRouter' src/agent_learning_coach/api/routers.py` |
-| CI 作业 | `grep -nE '^  [a-z-]+:' .github/workflows/ci.yml` |
+| CI 作业 | `sed -n '/^jobs:/,$p' .github/workflows/ci.yml \| grep -cE '^  [a-z-]+:'` |
 | Agent 评估套件数 | `python3 -c "import json;print(len(json.load(open('evals/agent.json'))['suites']))"` |
 
 ## 5. 已知的坏味道
@@ -74,4 +77,4 @@
 
 - [`learning/topics/01-agent-definition-boundaries.md`](learning/topics/01-agent-definition-boundaries.md) 还是「状态：未开始」的模板——Day 1 的笔记没写；
 - 文档里的锚点不查——[`tests/test_docs_links.py`](../tests/test_docs_links.py) 只查链接指向的文件存在（锚点规则太琐碎，查了会天天误报）；
-- 每日记录不入库——换台机器看不到「每天做了什么」。
+- 每日记录不入库——换台机器看不到「每天做了什么」。上一轮报告的入库版本在 [`product/current-work.md`](product/current-work.md)。
