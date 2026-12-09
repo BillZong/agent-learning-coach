@@ -11,7 +11,7 @@
       <div class="bar">
         <h1>AI 学习教练</h1>
         <nav>
-          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/index.html">学习台</a>
           <a href="/ui/diagnosis.html">诊断</a>
           <a href="/ui/plan.html" class="current">学习计划</a>
           <a href="/ui/progress.html">学习进度</a>
@@ -24,23 +24,24 @@
     <main>
       <div id="message"></div>
 
-      <section class="card">
-        <h2>哪个目标的计划</h2>
-        <div class="row">
-          <div class="field">
-            <label for="goal-id">目标标识</label>
-            <input id="goal-id" placeholder="goal-…" autocomplete="off" />
-          </div>
-          <div class="field" style="flex: 0 0 auto; align-self: end">
-            <div class="actions">
-              <button id="load" class="primary">看计划</button>
-              <button id="generate">生成一份计划</button>
-              <button id="replan">调整计划</button>
-            </div>
-          </div>
+      <section class="card" id="context">
+        <div class="actions" id="context-bar" hidden>
+          <span id="context-learner" class="muted small"></span>
+          <span id="context-goal" class="muted small"></span>
+          <span id="context-course" class="muted small"></span>
+          <a id="context-station" href="/ui/index.html">回学习台</a>
+          <button id="refresh">刷新</button>
+          <button id="context-switch">切换</button>
         </div>
+        <p id="context-empty" class="empty" hidden>
+          还没有登录——去<a href="/ui/index.html">学习台</a>登记。
+        </p>
       </section>
+      <p id="page-empty" class="empty" hidden>
+        还没有目标——去<a href="/ui/index.html">学习台</a>建一个目标。
+      </p>
 
+      <div id="page-body" hidden>
       <section class="card" id="adjust-card" hidden>
         <h2>计划要改吗<span class="hint">改了承诺就要你点头——这是你的控制权</span></h2>
         <div id="adjustment"></div>
@@ -63,29 +64,29 @@
       <section class="card">
         <h2>当前计划<span class="hint" id="plan-meta"></span></h2>
         <div id="plan"><p class="empty">先选一个目标。</p></div>
+        <div class="actions">
+          <button id="generate">生成一份计划</button>
+          <button id="replan">调整计划</button>
+        </div>
       </section>
 
       <section class="card">
         <h2>计划的历史<span class="hint" id="version-count"></span></h2>
         <div id="versions"><p class="empty">先选一个目标。</p></div>
       </section>
-
-      <section class="card">
-        <h2>接下来</h2>
-        <p class="muted">
-          按计划走——学完一个单元就在<a id="progress-link" href="/ui/progress.html">进度页</a>记一笔。
-        </p>
-      </section>
+      </div>
     </main>
 
     <script type="module">
       import {
         api,
         clear,
-        currentGoal,
         el,
         formatTime,
-        progressHref,
+        hasCredential,
+        renderContext,
+        renderNoCredential,
+        resolveContext,
         setCurrentGoal,
         showError,
         showNotice,
@@ -101,26 +102,11 @@
       const adjustBox = document.getElementById("adjustment");
       const eventBox = document.getElementById("events");
       const confirmActions = document.getElementById("confirm-actions");
-      const goalInput = document.getElementById("goal-id");
+      const pageBody = document.getElementById("page-body");
+      const pageEmpty = document.getElementById("page-empty");
 
-      let goalId = new URLSearchParams(location.search).get("goal") || currentGoal();
-      if (goalId) {
-        goalInput.value = goalId;
-      }
-
-      // **「进度页」的链接跟着目标走** ✓✓--**这一页知道目标标识** ✓✓--**进度页
-      // 认它** ✓✓--**「点进去看到的是空的」是死胡同** ✗✗ ✓✓。
-      function refreshProgressLink() {
-        document.getElementById("progress-link").href = progressHref({
-          goal: goalId.trim(),
-        });
-      }
-
-      goalInput.addEventListener("change", () => {
-        goalId = goalInput.value.trim();
-        refreshProgressLink();
-      });
-      refreshProgressLink();
+      let context = { goal: "", goalStatement: "", learner: "", course: "" };
+      let goalId = "";
       let taskId = "";
       // 事件流重连时从哪儿接着收——**已经收到的最后一条序号** ✓✓。
       let lastSequence = 0;
@@ -393,14 +379,7 @@
         }
       }
 
-      document.getElementById("load").addEventListener("click", () => {
-        goalId = goalInput.value.trim();
-        refreshProgressLink();
-        load();
-      });
       document.getElementById("generate").addEventListener("click", async () => {
-        goalId = goalInput.value.trim();
-        refreshProgressLink();
         if (!goalId) {
           showNotice(message, "先填目标标识。", "warn");
           return;
@@ -418,19 +397,46 @@
       });
 
       document.getElementById("replan").addEventListener("click", () => {
-        goalId = goalInput.value.trim();
         setCurrentGoal(goalId);
-        refreshProgressLink();
         adjustCard.hidden = false;
         document.getElementById("adjust-reason").focus();
       });
       document.getElementById("adjust-submit").addEventListener("click", submitAdjustment);
       document.getElementById("approve").addEventListener("click", () => answer("approve"));
       document.getElementById("reject").addEventListener("click", () => answer("reject"));
+      document.getElementById("refresh").addEventListener("click", () => {
+        start();
+      });
 
-      if (goalId) {
-        load();
+      async function start() {
+        if (!hasCredential()) {
+          renderNoCredential();
+          return;
+        }
+        try {
+          context = await resolveContext(location.search);
+          renderContext(context);
+          if (context.goal) {
+            setCurrentGoal(context.goal);
+            goalId = context.goal;
+          }
+          if (!goalId) {
+            pageBody.hidden = true;
+            pageEmpty.hidden = false;
+            return;
+          }
+          pageBody.hidden = false;
+          pageEmpty.hidden = true;
+          await load();
+        } catch (error) {
+          if (error && error.status === 401) {
+            renderNoCredential();
+          }
+          showError(message, error);
+        }
       }
+
+      start();
     </script>
   </body>
 </html>

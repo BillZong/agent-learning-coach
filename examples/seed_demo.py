@@ -365,9 +365,9 @@ def main() -> None:
     print(f"目标标识：{goal_id}")
     print("命令：uv run python examples/seed_demo.py --serve")
     print("然后打开 http://127.0.0.1:8000 ：")
-    print("  1. 在「学习目标」页把密钥粘到「你的密钥」那一栏，点「用这把密钥登录」；")
-    print("  2. 到「学习看板」页，学习者标识已经填好，选一下目标，课程会自己填上；")
-    print("  3. 点「看看板」。")
+    print("  1. 在「学习台」把密钥粘到「你的密钥」那一栏，点「用这把密钥登录」；")
+    print("  2. 学习台会自己选中目标并给出下一步；")
+    print("  3. 其余五页的上下文条已经带着学习者、目标与课程，打开即加载。")
 
     if "--serve" not in sys.argv:
         return

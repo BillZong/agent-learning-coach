@@ -78,7 +78,7 @@
       <div class="bar">
         <h1>AI 学习教练</h1>
         <nav>
-          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/index.html">学习台</a>
           <a href="/ui/diagnosis.html">诊断</a>
           <a href="/ui/plan.html">学习计划</a>
           <a href="/ui/progress.html">学习进度</a>
@@ -91,17 +91,27 @@
     <main>
       <div id="message"></div>
 
+      <section class="card" id="context">
+        <div class="actions" id="context-bar" hidden>
+          <span id="context-learner" class="muted small"></span>
+          <span id="context-goal" class="muted small"></span>
+          <span id="context-course" class="muted small"></span>
+          <a id="context-station" href="/ui/index.html">回学习台</a>
+          <button id="refresh">刷新</button>
+          <button id="context-switch">切换</button>
+        </div>
+        <p id="context-empty" class="empty" hidden>
+          还没有登录——去<a href="/ui/index.html">学习台</a>登记。
+        </p>
+      </section>
+      <p id="page-empty" class="empty" hidden>
+        还没有目标——去<a href="/ui/index.html">学习台</a>建一个目标。
+      </p>
+
+      <div id="page-body" hidden>
       <section class="card">
         <h2>在哪学<span class="hint">一场会话围绕一个知识点</span></h2>
         <div class="row">
-          <div class="field">
-            <label for="learner-id">学习者标识</label>
-            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="course-id">课程标识</label>
-            <input id="course-id" placeholder="course-…" autocomplete="off" />
-          </div>
           <div class="field">
             <label for="point-id">知识点</label>
             <input id="point-id" placeholder="k1" autocomplete="off" />
@@ -147,23 +157,19 @@
         <div id="feedback"><p class="empty">还没有作答。</p></div>
         <div id="rubric"></div>
       </section>
-
-      <section class="card">
-        <h2>接下来</h2>
-        <p class="muted">
-          做完一道题，去<a id="progress-link" href="/ui/progress.html">进度页</a>看知识点有没有往前走。
-        </p>
-      </section>
+      </div>
     </main>
 
     <script type="module">
       import {
         api,
         clear,
-        currentLearner,
         el,
         formatTime,
-        progressHref,
+        hasCredential,
+        renderContext,
+        renderNoCredential,
+        resolveContext,
         showError,
         showNotice,
       } from "/ui/assets/app.js";
@@ -179,6 +185,10 @@
       const askInput = document.getElementById("ask");
       const askButton = document.getElementById("ask-button");
       const submitButton = document.getElementById("submit-answer");
+      const pageBody = document.getElementById("page-body");
+      const pageEmpty = document.getElementById("page-empty");
+
+      let context = { goal: "", goalStatement: "", learner: "", course: "" };
 
       let session = null;
       let exercises = [];
@@ -327,11 +337,11 @@
       }
 
       async function startSession() {
-        const learnerId = document.getElementById("learner-id").value.trim();
-        const courseId = document.getElementById("course-id").value.trim();
+        const learnerId = context.learner;
+        const courseId = context.course;
         const pointId = document.getElementById("point-id").value.trim();
-        if (!learnerId || !courseId || !pointId) {
-          showNotice(message, "学习者、课程、知识点都要填。", "warn");
+        if (!pointId) {
+          showNotice(message, "知识点要填。", "warn");
           return;
         }
         try {
@@ -422,9 +432,9 @@
 
       async function generateExercise() {
         const pointId = document.getElementById("point-id").value.trim();
-        const courseId = document.getElementById("course-id").value.trim();
-        if (!courseId || !pointId) {
-          showNotice(message, "课程与知识点都要填。", "warn");
+        const courseId = context.course;
+        if (!pointId) {
+          showNotice(message, "知识点要填。", "warn");
           return;
         }
         try {
@@ -453,32 +463,39 @@
       // **从地址里读参数** ✓✓--**看板上的「该复习的」点进来就是填好的** ✓✓
       // **不用手抄那个知识点标识** ✗✗ ✓✓。
       const params = new URLSearchParams(location.search);
-      const learnerParam = params.get("learner") || currentLearner();
-      const courseParam = params.get("course");
       const pointParam = params.get("point");
-      if (learnerParam) {
-        document.getElementById("learner-id").value = learnerParam;
-      }
-      if (courseParam) {
-        document.getElementById("course-id").value = courseParam;
-      }
       if (pointParam) {
         document.getElementById("point-id").value = pointParam;
       }
 
-      // **「进度页」的链接跟着那两个框走** ✓✓--**这一页已经知道是谁、哪门课
-      // 了** ✓✓--**链接就该带过去** ✓✓--**「点进去看到的是空的」是死胡同**
-      // ✗✗ ✓✓。
-      function refreshProgressLink() {
-        document.getElementById("progress-link").href = progressHref({
-          learner: document.getElementById("learner-id").value.trim(),
-          course: document.getElementById("course-id").value.trim(),
-        });
+      document.getElementById("refresh").addEventListener("click", () => {
+        start();
+      });
+
+      async function start() {
+        if (!hasCredential()) {
+          renderNoCredential();
+          return;
+        }
+        try {
+          context = await resolveContext(location.search);
+          renderContext(context);
+          if (!context.learner || !context.course) {
+            pageBody.hidden = true;
+            pageEmpty.hidden = false;
+            return;
+          }
+          pageBody.hidden = false;
+          pageEmpty.hidden = true;
+        } catch (error) {
+          if (error && error.status === 401) {
+            renderNoCredential();
+          }
+          showError(message, error);
+        }
       }
 
-      document.getElementById("learner-id").addEventListener("change", refreshProgressLink);
-      document.getElementById("course-id").addEventListener("change", refreshProgressLink);
-      refreshProgressLink();
+      start();
     </script>
   </body>
 </html>

@@ -225,6 +225,22 @@ def _open(page: Any, url: str) -> None:
     page.wait_for_load_state("load")
 
 
+def _open_with_context(page: Any, base: str, name: str) -> None:
+    """**先回学习台（它会选中目标并记住），再打开那一页** ✓✓。
+
+    **五页的身份不再问第二遍** ✓✓--**上下文从学习台来** ✓✓--**所以进页之前
+    先让学习台把目标记住** ✓✓ ✓✓。
+
+    Args:
+        page: 浏览器页面 ✓✓。
+        base: 服务根地址 ✓✓。
+        name: 页面文件名 ✓✓。
+    """
+    _open(page, f"{base}/ui/index.html")
+    page.wait_for_selector("#rail li")
+    _open(page, f"{base}/ui/{name}")
+
+
 def _register(page: Any, base: str) -> tuple[str, str]:
     """**在浏览器里登记一个学习者** ✓✓--**就像一个人那样做** ✓✓ ✓✓。
 
@@ -535,19 +551,19 @@ def test_the_page_says_what_to_do_without_a_key(screen: Screen, base_url: str) -
     **这个浏览器没有那个学习者的密钥** ✗✗--**学习者该知道下一步做什么** ✗✗
     ✓✓。
 
+    **五页只显示一行提示，正文藏起来，也不发任何请求** ✓✓--**没凭证时去请求
+    只会拿到一串 401** ✗✗ ✓✓。
+
     Args:
         screen: 浏览器页面 ✓✓。
         base_url: 服务根地址 ✓✓。
     """
     _open(screen.page, f"{base_url}/ui/dashboard.html")
-    screen.page.fill("#learner-id", "learner-someone")
-    screen.page.fill("#course-id", "course-someone")
-    screen.page.click("#load")
-    screen.page.wait_for_selector("#message .error")
 
-    message = screen.page.locator("#message").inner_text()
-    assert "凭证" in message
-    assert "登记" in message
+    assert screen.page.locator("#context-empty").is_visible()
+    assert not screen.page.locator("#page-body").is_visible()
+    assert not screen.page.locator("#context-bar").is_visible()
+    assert screen.failures == []
 
 
 # --- 登录 -----------------------------------------------------------------
@@ -625,12 +641,15 @@ def test_the_session_page_can_generate_an_exercise(screen: Screen, base_url: str
         base_url: 服务根地址 ✓✓。
     """
     page = screen.page
-    learner_id, _ = _register(page, base_url)
-    course_id = _make_course(page, base_url)
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
 
-    page.goto(f"{base_url}/ui/session.html")
-    page.fill("#learner-id", learner_id)
-    page.fill("#course-id", course_id)
+    _open_with_context(page, base_url, "session.html")
     page.fill("#point-id", "k1")
     page.click("#start")
     page.wait_for_selector("#session-label")
@@ -656,17 +675,14 @@ def test_the_board_shows_the_reviews_that_are_due(screen: Screen, base_url: str)
         base_url: 服务根地址 ✓✓。
     """
     learner_id, api_key = _register(screen.page, base_url)
-    course_id = _seed_review(
+    _seed_review(
         base_url,
         learner_id,
         api_key,
         at=time.time() - 14 * 86400,
     )
 
-    _open(screen.page, f"{base_url}/ui/dashboard.html")
-    screen.page.fill("#learner-id", learner_id)
-    screen.page.fill("#course-id", course_id)
-    screen.page.click("#load")
+    _open_with_context(screen.page, base_url, "dashboard.html")
     screen.page.wait_for_selector("#reviews .item-title")
 
     reviews = screen.page.locator("#reviews").inner_text()
@@ -698,17 +714,14 @@ def test_the_due_reviews_link_to_the_session_for_that_point(
         at=time.time() - 14 * 86400,
     )
 
-    page.goto(f"{base_url}/ui/dashboard.html")
-    page.fill("#learner-id", learner_id)
-    page.fill("#course-id", course_id)
-    page.click("#load")
+    _open_with_context(page, base_url, "dashboard.html")
     page.wait_for_selector("#reviews a")
 
     page.click("#reviews a")
     page.wait_for_selector("#point-id")
     assert page.input_value("#point-id") == "k1"
-    assert page.input_value("#learner-id") == learner_id
-    assert page.input_value("#course-id") == course_id
+    assert learner_id in page.locator("#context-learner").inner_text()
+    assert course_id in page.locator("#context-course").inner_text()
 
 
 def test_the_progress_page_reads_the_context_from_the_address(
@@ -743,8 +756,8 @@ def test_the_progress_page_reads_the_context_from_the_address(
     page.wait_for_selector("#progress table tbody tr")
     progress = page.locator("#progress").inner_text()
     assert "k1" in progress, progress
-    assert page.input_value("#learner-id") == learner_id
-    assert page.input_value("#course-id") == course_id
+    assert learner_id in page.locator("#context-learner").inner_text()
+    assert course_id in page.locator("#context-course").inner_text()
     assert screen.failures == []
 
 
@@ -770,8 +783,8 @@ def test_the_progress_page_also_takes_a_goal(screen: Screen, base_url: str) -> N
 
     _open(page, f"{base_url}/ui/progress.html?goal={goal_id}")
     page.wait_for_selector("#progress table tbody tr")
-    assert page.input_value("#learner-id") == learner_id
-    assert page.input_value("#course-id") == course_id
+    assert learner_id in page.locator("#context-learner").inner_text()
+    assert course_id in page.locator("#context-course").inner_text()
     assert screen.failures == []
 
 
@@ -797,18 +810,18 @@ def test_the_links_to_the_progress_page_carry_the_context(
         at=time.time() - 14 * 86400,
     )
 
-    # **「学习目标」页的「看进度」按钮** ✓✓--**它手里有课程标识** ✓✓。
+    # **「学习台」页的「看进度」按钮** ✓✓--**它手里有课程标识** ✓✓。
     _open(page, f"{base_url}/ui/index.html")
     page.click("#goals button:has-text('看进度')")
     page.wait_for_selector("#progress table tbody tr")
-    assert page.input_value("#learner-id") == learner_id
-    assert page.input_value("#course-id") == course_id
+    assert learner_id in page.locator("#context-learner").inner_text()
+    assert course_id in page.locator("#context-course").inner_text()
 
-    # **会话页的「进度页」链接** ✓✓--**它跟着那两个框走** ✓✓。
+    # **会话页的上下文条** ✓✓--**它跟着链接带来的那一对走** ✓✓。
     _open(page, f"{base_url}/ui/session.html?learner={learner_id}&course={course_id}&point=k1")
-    href = page.locator("#progress-link").get_attribute("href")
-    assert "learner=" in (href or ""), href
-    assert "course=" in (href or ""), href
+    assert learner_id in page.locator("#context-learner").inner_text()
+    assert course_id in page.locator("#context-course").inner_text()
+    assert page.input_value("#point-id") == "k1"
     assert screen.failures == []
 
 
@@ -870,7 +883,7 @@ def _activate_goal(page: Any) -> None:
     page.wait_for_selector("#message .notice:has-text('状态改了')")
 
 
-def _diagnose(page: Any, base: str, goal_id: str) -> None:
+def _diagnose(page: Any, base: str) -> None:
     """**做一次诊断** ✓✓--**加一道题、答它、提交** ✓✓ ✓✓。
 
     **答「对」** ✓✓--**所以这个点被判成「会」** ✓✓--**计划那一步会把它同步进
@@ -879,11 +892,8 @@ def _diagnose(page: Any, base: str, goal_id: str) -> None:
     Args:
         page: 浏览器页面 ✓✓。
         base: 服务根地址 ✓✓。
-        goal_id: 目标标识 ✓✓。
     """
-    _open(page, f"{base}/ui/diagnosis.html")
-    page.fill("#goal-id", goal_id)
-    page.click("#load")
+    _open_with_context(page, base, "diagnosis.html")
     page.wait_for_selector("#exercises")
     page.click("main details summary")
     page.fill("#ex-point", "k1")
@@ -901,7 +911,7 @@ def _diagnose(page: Any, base: str, goal_id: str) -> None:
     page.wait_for_selector("#message .notice:has-text('诊断记下了')")
 
 
-def _make_plan(page: Any, base: str, goal_id: str) -> str:
+def _make_plan(page: Any, base: str) -> str:
     """**排一份计划** ✓✓--**诊断 → 进度 → 计划是一步** ✓✓（ADR-0027 ✓✓）✓✓。
 
     **k1 已经会了** ✓✓--**所以计划里只剩 k2** ✓✓--**范围 = 要求的点 − 已学会**
@@ -910,13 +920,11 @@ def _make_plan(page: Any, base: str, goal_id: str) -> str:
     Args:
         page: 浏览器页面 ✓✓。
         base: 服务根地址 ✓✓。
-        goal_id: 目标标识 ✓✓。
 
     Returns:
         计划的文字 ✓✓。
     """
-    _open(page, f"{base}/ui/plan.html")
-    page.fill("#goal-id", goal_id)
+    _open_with_context(page, base, "plan.html")
     page.click("#generate")
     page.wait_for_selector("#plan table tbody tr")
     plan = page.locator("#plan").inner_text()
@@ -925,18 +933,14 @@ def _make_plan(page: Any, base: str, goal_id: str) -> str:
     return str(plan)
 
 
-def _practice(page: Any, base: str, learner_id: str, course_id: str) -> None:
+def _practice(page: Any, base: str) -> None:
     """**做一道练习** ✓✓--**会话 → 选题 → 作答 → 反馈** ✓✓ ✓✓。
 
     Args:
         page: 浏览器页面 ✓✓。
         base: 服务根地址 ✓✓。
-        learner_id: 学习者标识 ✓✓。
-        course_id: 课程标识 ✓✓。
     """
-    _open(page, f"{base}/ui/session.html")
-    page.fill("#learner-id", learner_id)
-    page.fill("#course-id", course_id)
+    _open_with_context(page, base, "session.html")
     page.fill("#point-id", "k2")
     page.click("#start")
     page.wait_for_selector("#exercises button:has-text('做这道')")
@@ -947,22 +951,17 @@ def _practice(page: Any, base: str, learner_id: str, course_id: str) -> None:
     page.wait_for_selector("#feedback .item-title, #feedback p:not(.empty)")
 
 
-def _read_board(page: Any, base: str, learner_id: str, course_id: str) -> tuple[str, str]:
+def _read_board(page: Any, base: str) -> tuple[str, str]:
     """**看一屏看板** ✓✓--**知识点那一段与下一步** ✓✓ ✓✓。
 
     Args:
         page: 浏览器页面 ✓✓。
         base: 服务根地址 ✓✓。
-        learner_id: 学习者标识 ✓✓。
-        course_id: 课程标识 ✓✓。
 
     Returns:
         知识点那一段的文字与下一步的文字 ✓✓。
     """
-    _open(page, f"{base}/ui/dashboard.html")
-    page.fill("#learner-id", learner_id)
-    page.fill("#course-id", course_id)
-    page.click("#load")
+    _open_with_context(page, base, "dashboard.html")
     page.wait_for_selector("#points .item-title")
     return (
         page.locator("#points").inner_text(),
@@ -989,23 +988,23 @@ def test_a_learner_can_walk_the_whole_loop(screen: Screen, base_url: str) -> Non
     page = screen.page
 
     # 1. 登记学习者——凭证就在这一刻拿到。
-    learner_id, api_key = _register(page, base_url)
+    _, api_key = _register(page, base_url)
 
     # 2. 建课 → 3. 建目标 → 4. 激活。
     course_id = _make_course(page, base_url)
-    goal_id = _make_goal(page)
+    _make_goal(page)
     _activate_goal(page)
 
     # 5. 诊断 → 6. 计划。
-    _diagnose(page, base_url, goal_id)
-    _make_plan(page, base_url, goal_id)
+    _diagnose(page, base_url)
+    _make_plan(page, base_url)
 
     # 7. 练习（登记的）→ 8. 作答与反馈。
     _register_practice_exercise(base_url, api_key, course_id)
-    _practice(page, base_url, learner_id, course_id)
+    _practice(page, base_url)
 
     # 9. 看板——一屏看完。
-    board, next_step = _read_board(page, base_url, learner_id, course_id)
+    board, next_step = _read_board(page, base_url)
     assert "已学会" in board, board
     assert "未开始" in board, board
     # **下一步是还没学会的那个** ✓✓--**计划是快照，进度会往前走** ✓✓ ✓✓。
@@ -1226,3 +1225,229 @@ def test_every_page_loads_without_a_script_error(screen: Screen, base_url: str) 
 
     script_errors = [item for item in screen.failures if item.startswith("JS 报错")]
     assert script_errors == []
+
+
+# --- 五页的只读上下文条（第二期 · ADR-0088）------------------------------
+
+_FIVE_PAGES = (
+    "diagnosis.html",
+    "plan.html",
+    "progress.html",
+    "session.html",
+    "dashboard.html",
+)
+"""**除首页以外的五页** ✓✓--**它们的身份不再问第二遍** ✓✓ ✓✓。"""
+
+
+def test_the_five_pages_show_the_context_without_asking(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**五页只读上下文条** ✓✓--**验收的第 1 条** ✓✓。
+
+    **身份输入框全没了** ✗✗--**代之以一条只读上下文条** ✓✓--**学习者、目标、
+    课程都在上面写着** ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id, goal_id = _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    for name in _FIVE_PAGES:
+        _open_with_context(page, base_url, name)
+        page.wait_for_selector("#context-bar")
+        assert page.locator("#context-learner").inner_text().find(learner_id) >= 0
+        assert page.locator("#context-course").inner_text().find(course_id) >= 0
+        goal_text = page.locator("#context-goal").inner_text()
+        assert goal_id in goal_text or "掌握作用域与闭包" in goal_text, goal_text
+        assert page.locator("#refresh").count() == 1
+        # **身份输入框一个都不剩** ✓✓--**只有一个「刷新」** ✓✓。
+        assert (
+            page.locator(
+                "input#learner-id, input#course-id, input#goal-id, select#goal-id, #load"
+            ).count()
+            == 0
+        )
+
+    assert screen.failures == []
+
+
+def test_the_five_pages_hide_everything_without_a_credential(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**没凭证就只留一行提示** ✓✓--**正文藏起来，也不发请求** ✓✓--**验收的第 3 条** ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    for name in _FIVE_PAGES:
+        _open(page, f"{base_url}/ui/{name}")
+        assert page.locator("#context-empty").is_visible()
+        assert "学习台" in page.locator("#context-empty").inner_text()
+        assert not page.locator("#page-body").is_visible()
+
+    assert screen.failures == []
+
+
+def test_switching_from_a_page_goes_back_to_the_station(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**五页的「切换」回到学习台** ✓✓--**并把这台机器上记着的抹掉** ✓✓--**验收的第 4 条** ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open_with_context(page, base_url, "plan.html")
+    page.wait_for_selector("#context-switch")
+    page.click("#context-switch")
+    page.wait_for_selector("#register-form")
+
+    assert page.url.endswith("/ui/index.html"), page.url
+    assert page.evaluate("() => localStorage.getItem('aglc.apikey')") is None
+    assert page.evaluate("() => localStorage.getItem('aglc.goal')") in (None, "")
+    assert screen.failures == []
+
+
+def test_the_static_next_step_blocks_are_gone(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**三页的静态「接下来」没了** ✓✓--**两个数据段还在** ✓✓--**验收的第 5 条** ✓✓。
+
+    **进度页与看板的「接下来」是现算的事实** ✗✗--**那不是样板话** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    for name in ("diagnosis.html", "plan.html", "session.html"):
+        _open_with_context(page, base_url, name)
+        assert page.locator("h2:has-text('接下来')").count() == 0, name
+        assert page.locator("#progress-link").count() == 0, name
+
+    for name in ("progress.html", "dashboard.html"):
+        _open_with_context(page, base_url, name)
+        assert page.locator("#next-step").count() == 1, name
+
+    assert screen.failures == []
+
+
+def test_the_rail_lives_only_on_the_home_page(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**导轨只在首页** ✓✓--**五页带「回学习台」的链接** ✓✓--**验收的第 6 条** ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    for name in _FIVE_PAGES:
+        _open_with_context(page, base_url, name)
+        assert page.locator("#rail").count() == 0, name
+        assert page.locator("#context-station").get_attribute("href") == "/ui/index.html", name
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#rail li")
+    assert page.locator("#rail li").count() == 6
+    assert screen.failures == []
+
+
+def test_a_wrong_key_makes_a_page_say_so(screen: Screen, base_url: str) -> None:
+    """**坏凭证要说人话** ✓✓--**而且留得下去学习台的出口** ✓✓--**验收的第 3 条** ✓✓。
+
+    **401 冒上来** ✓✓--**页面自己说「凭证无效，去登记一次」** ✓✓--**同时回到
+    那一行提示** ✓✓--**坏凭证也得有路走** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#rail li")
+    page.evaluate("() => localStorage.setItem('aglc.apikey', 'aglc.learner-nobody.secret')")
+
+    _open(page, f"{base_url}/ui/dashboard.html")
+    page.wait_for_selector("#message .error")
+
+    message = page.locator("#message").inner_text()
+    assert "凭证" in message, message
+    assert "登记" in message, message
+    # **坏凭证也留得下出口** ✓✓--**不然学习者就卡在这儿了** ✗✗ ✓✓。
+    assert page.locator("#context-empty").is_visible()
+
+
+def test_refreshing_a_page_loads_it_again(screen: Screen, base_url: str) -> None:
+    """**「刷新」重新解析上下文并重载** ✓✓--**不是手填** ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open_with_context(page, base_url, "plan.html")
+    page.wait_for_selector("#plan table tbody tr")
+
+    with page.expect_response(lambda response: "/plan/versions" in response.url):
+        page.click("#refresh")
+
+    page.wait_for_selector("#plan table tbody tr")
+    assert page.locator("#context-bar").is_visible()
+    assert screen.failures == []

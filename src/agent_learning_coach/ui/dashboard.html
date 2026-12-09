@@ -11,7 +11,7 @@
       <div class="bar">
         <h1>AI 学习教练</h1>
         <nav>
-          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/index.html">学习台</a>
           <a href="/ui/diagnosis.html">诊断</a>
           <a href="/ui/plan.html">学习计划</a>
           <a href="/ui/progress.html">学习进度</a>
@@ -24,40 +24,32 @@
     <main>
       <div id="message"></div>
 
-      <section class="card">
-        <h2>看谁的看板</h2>
-        <div class="row">
-          <div class="field">
-            <label for="learner-id">学习者标识</label>
-            <input id="learner-id" placeholder="learner-…" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="course-id">课程标识</label>
-            <input id="course-id" placeholder="course-…" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="goal-id">目标<span class="hint">（可选，决定看不看得到计划）</span></label>
-            <select id="goal-id">
-              <option value="">不看计划</option>
-            </select>
-          </div>
-          <div class="field" style="flex: 0 0 auto; align-self: end">
-            <div class="actions">
-              <button id="load" class="primary">看看板</button>
-            </div>
-          </div>
+      <section class="card" id="context">
+        <div class="actions" id="context-bar" hidden>
+          <span id="context-learner" class="muted small"></span>
+          <span id="context-goal" class="muted small"></span>
+          <span id="context-course" class="muted small"></span>
+          <a id="context-station" href="/ui/index.html">回学习台</a>
+          <button id="refresh">刷新</button>
+          <button id="context-switch">切换</button>
         </div>
-        <p class="muted small" id="goals-hint"></p>
+        <p id="context-empty" class="empty" hidden>
+          还没有登录——去<a href="/ui/index.html">学习台</a>登记。
+        </p>
       </section>
+      <p id="page-empty" class="empty" hidden>
+        还没有目标——去<a href="/ui/index.html">学习台</a>建一个目标。
+      </p>
 
+      <div id="page-body" hidden>
       <section class="card">
         <h2>接下来<span class="hint" id="next-meta"></span></h2>
-        <div id="next-step"><p class="empty">先填学习者与课程。</p></div>
+        <div id="next-step"><p class="empty">还没有进度记录。</p></div>
       </section>
 
       <section class="card">
         <h2>该复习的<span class="hint" id="reviews-meta"></span></h2>
-        <div id="reviews"><p class="empty">先填学习者与课程。</p></div>
+        <div id="reviews"><p class="empty">还没有到期的复习。</p></div>
       </section>
 
       <section class="card">
@@ -82,17 +74,19 @@
         <h2>计划改过什么</h2>
         <div id="changes"><p class="empty">还没有计划变更。</p></div>
       </section>
+      </div>
     </main>
 
     <script type="module">
       import {
         api,
         clear,
-        currentGoal,
-        currentLearner,
         el,
         formatTime,
-        setCurrentGoal,
+        hasCredential,
+        renderContext,
+        renderNoCredential,
+        resolveContext,
         showError,
         showNotice,
         STATE_LABELS,
@@ -110,13 +104,10 @@
       const planBox = document.getElementById("plan");
       const planMeta = document.getElementById("plan-meta");
       const changesBox = document.getElementById("changes");
-      const learnerInput = document.getElementById("learner-id");
-      const courseInput = document.getElementById("course-id");
-      const goalSelect = document.getElementById("goal-id");
-      const goalsHint = document.getElementById("goals-hint");
+      const pageBody = document.getElementById("page-body");
+      const pageEmpty = document.getElementById("page-empty");
 
-      learnerInput.value = currentLearner();
-      goalSelect.addEventListener("change", fillCourseFromGoal);
+      let context = { goal: "", goalStatement: "", learner: "", course: "" };
 
       /**把 0 到 1 的数写成百分比；没有就是「还没有证据」。 */
       function percent(value) {
@@ -358,61 +349,14 @@
         changesBox.append(list);
       }
 
-      async function loadGoals(learnerId) {
-        clear(goalSelect);
-        goalSelect.append(el("option", { value: "", text: "不看计划" }));
-        goalsHint.textContent = "";
-        if (!learnerId) {
-          return;
-        }
-        try {
-          const goals = await api(`/learners/${encodeURIComponent(learnerId)}/goals`);
-          for (const goal of goals) {
-            goalSelect.append(
-              el("option", {
-                value: goal.id,
-                text: goal.statement || goal.id,
-                // **目标落在哪门课上** ✓✓--**选了目标就不用人再填课程** ✓✓。
-                "data-course": goal.course_id || "",
-              }),
-            );
-          }
-          const remembered = currentGoal();
-          if (remembered && goals.some((goal) => goal.id === remembered)) {
-            goalSelect.value = remembered;
-          }
-          fillCourseFromGoal();
-          goalsHint.textContent = goals.length
-            ? `这个学习者有 ${goals.length} 个目标。`
-            : "这个学习者还没有目标。";
-        } catch (error) {
-          goalsHint.textContent = "";
-          showError(message, error);
-        }
-      }
-
-      /****选了目标就把课程填上** ✓✓--**目标落在哪门课上就填哪门** ✓✓。 */
-      function fillCourseFromGoal() {
-        const option = goalSelect.selectedOptions[0];
-        const courseId = option && option.dataset.course;
-        if (courseId) {
-          courseInput.value = courseId;
-        }
-      }
-
       async function load() {
-        const learnerId = learnerInput.value.trim();
-        const courseId = courseInput.value.trim();
-        if (!learnerId || !courseId) {
-          showError(message, { message: "学习者与课程都要填。" });
-          return;
-        }
-        const goalId = goalSelect.value.trim();
+        const learnerId = context.learner;
+        const courseId = context.course;
+        const goalId = context.goal;
         try {
           const params = new URLSearchParams({ learner_id: learnerId, course_id: courseId });
           if (goalId) {
             params.set("goal_id", goalId);
-            setCurrentGoal(goalId);
           }
           // **时刻由这里给** ✓✓——**浏览器时钟** ✓✓--**跟其它 at 同一个来源**
           // ✓✓--**不给就没有到期复习那一段** ✓✓ ✓✓。
@@ -438,11 +382,35 @@
         }
       }
 
-      document.getElementById("load").addEventListener("click", load);
-      learnerInput.addEventListener("change", () => {
-        loadGoals(learnerInput.value.trim());
+      document.getElementById("refresh").addEventListener("click", () => {
+        start();
       });
-      loadGoals(learnerInput.value.trim());
+
+      async function start() {
+        if (!hasCredential()) {
+          renderNoCredential();
+          return;
+        }
+        try {
+          context = await resolveContext(location.search);
+          renderContext(context);
+          if (!context.learner || !context.course) {
+            pageBody.hidden = true;
+            pageEmpty.hidden = false;
+            return;
+          }
+          pageBody.hidden = false;
+          pageEmpty.hidden = true;
+          await load();
+        } catch (error) {
+          if (error && error.status === 401) {
+            renderNoCredential();
+          }
+          showError(message, error);
+        }
+      }
+
+      start();
     </script>
   </body>
 </html>

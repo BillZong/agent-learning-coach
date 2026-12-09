@@ -11,7 +11,7 @@
       <div class="bar">
         <h1>AI 学习教练</h1>
         <nav>
-          <a href="/ui/index.html">学习目标</a>
+          <a href="/ui/index.html">学习台</a>
           <a href="/ui/diagnosis.html" class="current">诊断</a>
           <a href="/ui/plan.html">学习计划</a>
           <a href="/ui/progress.html">学习进度</a>
@@ -24,21 +24,24 @@
     <main>
       <div id="message"></div>
 
-      <section class="card">
-        <h2>诊断哪个目标</h2>
-        <div class="row">
-          <div class="field">
-            <label for="goal-id">目标标识</label>
-            <input id="goal-id" placeholder="goal-…" autocomplete="off" />
-          </div>
-          <div class="field" style="flex: 0 0 auto; align-self: end">
-            <div class="actions">
-              <button id="load" class="primary">看这个目标的诊断</button>
-            </div>
-          </div>
+      <section class="card" id="context">
+        <div class="actions" id="context-bar" hidden>
+          <span id="context-learner" class="muted small"></span>
+          <span id="context-goal" class="muted small"></span>
+          <span id="context-course" class="muted small"></span>
+          <a id="context-station" href="/ui/index.html">回学习台</a>
+          <button id="refresh">刷新</button>
+          <button id="context-switch">切换</button>
         </div>
+        <p id="context-empty" class="empty" hidden>
+          还没有登录——去<a href="/ui/index.html">学习台</a>登记。
+        </p>
       </section>
+      <p id="page-empty" class="empty" hidden>
+        还没有目标——去<a href="/ui/index.html">学习台</a>建一个目标。
+      </p>
 
+      <div id="page-body" hidden>
       <section class="card">
         <details>
           <summary><strong>加一道诊断题</strong>（题目生成一次就固定下来）</summary>
@@ -87,22 +90,19 @@
         <h2>已有的诊断<span class="hint" id="diagnosis-count"></span></h2>
         <div id="diagnoses"><p class="empty">先选一个目标。</p></div>
       </section>
-
-      <section class="card">
-        <h2>接下来</h2>
-        <p class="muted">
-          诊断做完就去<a href="/ui/plan.html">计划页</a>——那里会按诊断结果排出一份计划。
-        </p>
-      </section>
+      </div>
     </main>
 
     <script type="module">
       import {
         api,
         clear,
-        currentGoal,
         el,
         formatTime,
+        hasCredential,
+        renderContext,
+        renderNoCredential,
+        resolveContext,
         setCurrentGoal,
         showError,
         showNotice,
@@ -114,7 +114,10 @@
       const diagnosisBox = document.getElementById("diagnoses");
       const diagnosisCount = document.getElementById("diagnosis-count");
       const recordButton = document.getElementById("record");
-      const goalInput = document.getElementById("goal-id");
+      const pageBody = document.getElementById("page-body");
+      const pageEmpty = document.getElementById("page-empty");
+
+      let context = { goal: "", goalStatement: "", learner: "", course: "" };
 
       // 判定分三层：判官说对不对（grading）、这个点会��会（verdict）。
       const VERDICT_LABELS = { known: "会", gap: "不会", unknown: "未判定" };
@@ -122,12 +125,9 @@
       // 判官结论 → 这个点会不��。
       const VERDICT_BY_GRADING = { correct: "known", incorrect: "gap", undecided: "unknown" };
 
-      let goalId = new URLSearchParams(location.search).get("goal") || currentGoal();
+      let goalId = "";
       // 题目与它的输入框放在一起——提交时不用再回头找 DOM。
       let answered = [];
-      if (goalId) {
-        goalInput.value = goalId;
-      }
 
       function renderExercises(exercises) {
         clear(exerciseBox);
@@ -211,11 +211,6 @@
       }
 
       async function load() {
-        if (!goalId) {
-          clear(exerciseBox);
-          exerciseBox.append(el("p", { class: "empty", text: "先选一个目标。" }));
-          return;
-        }
         setCurrentGoal(goalId);
         try {
           const [exercises, diagnoses] = await Promise.all([
@@ -284,12 +279,41 @@
         }
       });
 
-      document.getElementById("load").addEventListener("click", () => {
-        goalId = goalInput.value.trim();
-        load();
+      document.getElementById("refresh").addEventListener("click", () => {
+        start();
       });
 
-      load();
+      async function start() {
+        if (!hasCredential()) {
+          renderNoCredential();
+          return;
+        }
+        try {
+          context = await resolveContext(location.search);
+          renderContext(context);
+          if (context.goal) {
+            setCurrentGoal(context.goal);
+            goalId = context.goal;
+          }
+          if (!goalId) {
+            pageBody.hidden = true;
+            pageEmpty.hidden = false;
+            return;
+          }
+          pageBody.hidden = false;
+          pageEmpty.hidden = true;
+          await load();
+        } catch (error) {
+          // **凭证坏了也要有出口** ✓✓--**回到「去学习台登记」那一行** ✓✓--**别的错误
+          // 不动界面** ✓✓（`ApiError` 带 `status` ✓✓）✓✓。
+          if (error && error.status === 401) {
+            renderNoCredential();
+          }
+          showError(message, error);
+        }
+      }
+
+      start();
     </script>
   </body>
 </html>

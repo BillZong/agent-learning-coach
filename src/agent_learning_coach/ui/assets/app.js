@@ -101,7 +101,7 @@ export function showError(node, error) {
   const code = error instanceof ApiError ? `（${error.code}）` : "";
   const hint =
     error instanceof ApiError && error.status === 401
-      ? "——这个浏览器没有那个学习者的密钥，请到「学习目标」页登记一次"
+      ? "——这个浏览器没有那个学习者的密钥，请到「学习台」页登记一次"
       : "";
   node.append(el("div", { class: "error", text: `出错了${code}：${error.message}${hint}` }));
 }
@@ -278,3 +278,74 @@ export const TASK_LABELS = {
   cancelled: "已叫停",
   rejected: "你说了不",
 };
+
+/**有没有凭证——学习者与密钥两样都要有。 */
+export function hasCredential() {
+  return Boolean(currentLearner()) && Boolean(currentApiKey());
+}
+
+/**
+ * 这一页的上下文：地址参数优先，其次记住的目标（目标带着学习者与课程）。
+ *
+ * **只有缺学习者或课程时才去问目标** ✓✓--**两样都有就不必多发一次请求** ✓✓--
+ * **代价是这时拿不到目标陈述** ✗✗--**上下文条上显示目标标识** ✓✓ ✓✓。
+ *
+ * @param {string} search 地址里的查询串（页面传 location.search）。
+ * @returns {Promise<{goal: string, goalStatement: string, learner: string, course: string}>}
+ *   这一页的上下文 ✓✓。
+ */
+export async function resolveContext(search) {
+  const params = new URLSearchParams(search || "");
+  const goal = params.get("goal") || currentGoal();
+  let learner = params.get("learner") || currentLearner();
+  let course = params.get("course") || "";
+  let goalStatement = "";
+  if (goal && (!learner || !course)) {
+    try {
+      const record = await api(`/goals/${encodeURIComponent(goal)}`);
+      goalStatement = record.statement || "";
+      learner = learner || record.learner_id;
+      course = course || record.course_id;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        // 目标没了：别让它一直指着空气。
+        localStorage.removeItem("aglc.goal");
+        return { goal: "", goalStatement: "", learner, course };
+      }
+      throw error; // 401 要冒上去——页面要说人话。
+    }
+  }
+  return { goal, goalStatement, learner, course };
+}
+
+/**把上下文画进上下文条，并接上「切换」。 */
+export function renderContext(context) {
+  document.getElementById("context-learner").textContent = `当前学习者：${context.learner}`;
+  document.getElementById("context-goal").textContent = context.goal
+    ? `目标：${context.goalStatement || context.goal}`
+    : "目标：还没有";
+  document.getElementById("context-course").textContent = context.course
+    ? `课程：${context.course}`
+    : "课程：还不知道";
+  document.getElementById("context-bar").hidden = false;
+  document.getElementById("context-empty").hidden = true;
+  // **用 onclick 不用 addEventListener** ✓✓--**「刷新」会重画一次** ✓✓--**监听
+  // 不能越挂越多** ✗✗ ✓✓。
+  document.getElementById("context-switch").onclick = switchLearner;
+}
+
+/**没有凭证：一行提示 + 一个去学习台的链接，别的都不画、不请求。 */
+export function renderNoCredential() {
+  document.getElementById("context-bar").hidden = true;
+  document.getElementById("context-empty").hidden = false;
+  document.getElementById("page-body").hidden = true;
+  document.getElementById("page-empty").hidden = true;
+}
+
+/**「切换」：把这台机器上记着的三样都抹掉，回到学习台。 */
+export function switchLearner() {
+  setApiKey("");
+  setCurrentLearner("");
+  localStorage.removeItem("aglc.goal");
+  location.href = "/ui/index.html";
+}
