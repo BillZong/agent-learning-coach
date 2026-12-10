@@ -90,6 +90,7 @@
         setCurrentGoal,
         showError,
         showNotice,
+        streamEvents,
         TASK_LABELS,
       } from "/ui/assets/app.js";
 
@@ -280,7 +281,7 @@
           );
           confirmActions.hidden = true;
           clear(eventBox);
-          streamEvents();
+          subscribeEvents();
         } catch (error) {
           showError(message, error);
         }
@@ -289,48 +290,41 @@
       // 服务端给每条事件都带名字（`event:` 字段）——所以要按名字听。
       // **带名字的事件不会触发 onmessage** ✗✗，**只监听 onmessage 会一条都收不到**
       // ✗✗ ✓✓。
-      const EVENT_KINDS = [
-        "queued",
-        "started",
-        "progress",
-        "waiting_confirmation",
-        "confirmed",
-        "rejected",
-        "cancelled",
-        "succeeded",
-        "failed",
-      ];
-
-      function streamEvents() {
-        const source = new EventSource(
-          `${"/api/v1"}/tasks/${encodeURIComponent(taskId)}/events?after=${lastSequence}`,
-        );
-        for (const kind of EVENT_KINDS) {
-          source.addEventListener(kind, async (event) => {
-            const payload = JSON.parse(event.data);
-            lastSequence = payload.sequence;
-            eventBox.append(
-              el("p", {}, [
-                el("span", { class: "seq", text: `#${payload.sequence}` }),
-                `${payload.kind} · ${payload.message}`,
-              ]),
-            );
-            eventBox.scrollTop = eventBox.scrollHeight;
-            if (kind === "waiting_confirmation") {
-              await refreshTask();
-            }
-            if (kind === "succeeded") {
-              source.close();
-              await refreshTask();
-              await load();
-            }
-            if (kind === "failed" || kind === "rejected") {
-              source.close();
-              await refreshTask();
-            }
-          });
-        }
-        source.onerror = () => source.close();
+      /**
+       * 订阅任务事件--**不用 EventSource** ✓✓。
+       *
+       * **EventSource 带不了 Authorization 头** ✗✗--**凭证进不了请求** ✗✗--
+       * **密钥也不能进查询串** ✗✗（ADR-0070 ✓✓）；**自己用 fetch 读流** ✓✓
+       * （`app.js` 的 `streamEvents` ✓✓）✓✓。
+       */
+      function subscribeEvents() {
+        const controller = new AbortController();
+        const url = `${"/api/v1"}/tasks/${encodeURIComponent(taskId)}/events?after=${lastSequence}`;
+        streamEvents(url, async (kind, payload) => {
+          lastSequence = payload.sequence;
+          eventBox.append(
+            el("p", {}, [
+              el("span", { class: "seq", text: `#${payload.sequence}` }),
+              `${payload.kind} · ${payload.message}`,
+            ]),
+          );
+          eventBox.scrollTop = eventBox.scrollHeight;
+          if (kind === "waiting_confirmation") {
+            await refreshTask();
+          }
+          if (kind === "succeeded") {
+            controller.abort();
+            await refreshTask();
+            await load();
+          }
+          if (kind === "failed" || kind === "rejected") {
+            controller.abort();
+            await refreshTask();
+          }
+        }, controller.signal).catch((error) => {
+          // **流断了就是断了** ✗✗--**别把整页弄坏** ✗✗ ✓✓。
+          showNotice(message, `事件流断了：${error.message}`, "warn");
+        });
       }
 
       async function refreshTask() {
@@ -372,7 +366,7 @@
           });
           confirmActions.hidden = true;
           showNotice(message, decision === "approve" ? "记下了，按新计划走。" : "记下了，这次不改。");
-          streamEvents();
+          subscribeEvents();
           load();
         } catch (error) {
           showError(message, error);

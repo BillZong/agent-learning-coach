@@ -28,7 +28,7 @@ from agent_learning_coach.core.application.tasks import (
     TaskWaiting,
 )
 from agent_learning_coach.core.application.workflow import NotFoundError, WorkflowError
-from agent_learning_coach.core.learning.domain import DomainError
+from agent_learning_coach.core.learning.domain import DomainError, LearnerId
 from agent_learning_coach.core.storage import (
     ConflictError,
     InMemoryTaskRepository,
@@ -88,6 +88,17 @@ class _InlineRunner:
 
 class _Recorder:
     """**记下处理器被怎么调用的** ✓✓。"""
+
+    async def owner_of(self, subject: str) -> LearnerId:
+        """**这条任务归谁** ✓✓--**替身只管记，不解析主体** ✓✓。
+
+        Args:
+            subject: 任务对象 ✓✓。
+
+        Returns:
+            一个固定的学习者 ✓✓。
+        """
+        return LearnerId("learner-recorder")
 
     def __init__(self, *, result: TaskResult | None = None) -> None:
         """准备一个干净的记录器 ✓✓。

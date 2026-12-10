@@ -96,13 +96,19 @@ def _show(title: str, response: object) -> None:
         print(body)
 
 
-def _wait_for_state(client: TestClient, task_id: str, *states: str) -> dict[str, Any]:
+def _wait_for_state(
+    client: TestClient,
+    task_id: str,
+    *states: str,
+    api_key: str,
+) -> dict[str, Any]:
     """等任务走到某个状态 ✓✓。
 
     Args:
         client: 客户端 ✓✓。
         task_id: 任务标识 ✓✓。
         *states: 期望的状态 ✓✓。
+        api_key: 明文凭证 ✓✓--**读任务也要凭证** ✓✓。
 
     Returns:
         任务响应体 ✓✓。
@@ -110,7 +116,7 @@ def _wait_for_state(client: TestClient, task_id: str, *states: str) -> dict[str,
     deadline = time.monotonic() + 5.0
     body: dict[str, Any] = {}
     while time.monotonic() < deadline:
-        response = client.get(f"{API_PREFIX}/tasks/{task_id}")
+        response = client.get(f"{API_PREFIX}/tasks/{task_id}", headers=_auth(api_key))
         body = response.json()
         if body["state"] in states:
             return body
@@ -118,7 +124,22 @@ def _wait_for_state(client: TestClient, task_id: str, *states: str) -> dict[str,
     return body
 
 
-def _seed_goal(client: TestClient, name: str) -> str:
+def _auth(api_key: str) -> dict[str, str]:
+    """**这次请求带谁的凭证** ✓✓--**三个学习者三把钥匙** ✓✓。
+
+    **任务归它的主体的主人** ✓✓（ADR-0093 ✓✓）--**不能用别人的钥匙替别人提任务**
+    ✗✗ ✓✓。
+
+    Args:
+        api_key: 明文凭证 ✓✓。
+
+    Returns:
+        请求头 ✓✓。
+    """
+    return {"Authorization": f"Bearer {api_key}"}
+
+
+def _seed_goal(client: TestClient, name: str) -> tuple[str, str]:
     """登记学习者、课程与目标，并给它一份计划 ✓✓。
 
     **每个演示都要一个自己的目标** ✓✓——**计划改了之后就没有下一次可调的了**
@@ -129,13 +150,13 @@ def _seed_goal(client: TestClient, name: str) -> str:
         name: 学习者名字 ✓✓。
 
     Returns:
-        目标 id ✓✓。
+        目标 id 与这个学习者的明文凭证 ✓✓--**三个学习者三把钥匙** ✓✓--**谁的事
+        用谁的钥匙** ✓✓（ADR-0093 ✓✓）✓✓。
     """
     learner = client.post(f"{API_PREFIX}/learners", json={"name": name})
     body = learner.json()
     learner_id = body["id"]
-    # **凭证挂到客户端上** ✓✓--**之后学习者作用域的请求都带着它** ✓✓ ✓✓。
-    client.headers["Authorization"] = f"Bearer {body['api_key']}"
+    api_key = str(body["api_key"])
     course = client.post(
         f"{API_PREFIX}/courses",
         json={
@@ -150,6 +171,7 @@ def _seed_goal(client: TestClient, name: str) -> str:
     course_id = course.json()["id"]
     goal = client.post(
         f"{API_PREFIX}/goals",
+        headers=_auth(api_key),
         json={
             "learner_id": learner_id,
             "course_id": course_id,
@@ -160,13 +182,19 @@ def _seed_goal(client: TestClient, name: str) -> str:
     goal_id = str(goal.json()["id"])
     client.post(
         f"{API_PREFIX}/goals/{goal_id}/requirements",
+        headers=_auth(api_key),
         json={"requirements": [{"point_id": "k1", "outcome": "能解释作用域"}]},
     )
     client.post(
         f"{API_PREFIX}/goals/{goal_id}/transitions",
+        headers=_auth(api_key),
         json={"action": "activate", "reason": "诊断已完成", "at": AT},
     )
-    client.post(f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次规划&at={AT}")
+    client.post(
+        f"{API_PREFIX}/goals/{goal_id}/plan?reason=首次规划&at={AT}",
+        headers=_auth(api_key),
+    )
+    return goal_id, api_key
     return goal_id
 
 
@@ -174,13 +202,14 @@ def main() -> None:
     """跑一遍演示 ✓✓。"""
     with TestClient(create_app_with(_repositories())) as client:
         # 三个目标，三段演示——**计划改过之后就没有下一次可调的了** ✓✓。
-        goal_id = _seed_goal(client, "小林")
-        second_goal_id = _seed_goal(client, "小周")
-        third_goal_id = _seed_goal(client, "小郑")
+        goal_id, first_key = _seed_goal(client, "小林")
+        second_goal_id, second_key = _seed_goal(client, "小周")
+        third_goal_id, third_key = _seed_goal(client, "小郑")
 
         # 1. 提交任务——立刻返回，不等它做完。
         submitted = client.post(
             f"{API_PREFIX}/tasks",
+            headers=_auth(first_key),
             json={
                 "kind": "adaptation",
                 "subject": goal_id,
@@ -194,12 +223,18 @@ def main() -> None:
         task_id = submitted.json()["id"]
 
         # 2. 它停在等人确认。
-        waiting = _wait_for_state(client, task_id, "waiting_confirmation", "succeeded")
-        _show("2. 任务状态", client.get(f"{API_PREFIX}/tasks/{task_id}"))
+        waiting = _wait_for_state(
+            client,
+            task_id,
+            "waiting_confirmation",
+            "succeeded",
+            api_key=first_key,
+        )
+        _show("2. 任务状态", client.get(f"{API_PREFIX}/tasks/{task_id}", headers=_auth(first_key)))
         print(f"（等的是：{waiting.get('confirmation', {}).get('summary')}）")
 
         # 3. 事件流——从提交到收尾。
-        stream = client.get(f"{API_PREFIX}/tasks/{task_id}/events")
+        stream = client.get(f"{API_PREFIX}/tasks/{task_id}/events", headers=_auth(first_key))
         print("\n--- 3. 事件流（SSE）---")
         print(stream.text.strip())
 
@@ -208,7 +243,7 @@ def main() -> None:
         last_id = stream.text.strip().splitlines()[-1].removeprefix("id: ")
         resumed = client.get(
             f"{API_PREFIX}/tasks/{task_id}/events",
-            headers={"Last-Event-ID": last_id},
+            headers={**_auth(first_key), "Last-Event-ID": last_id},
         )
         print("\n--- 4. 断线重连（Last-Event-ID）---")
         print(f"最后收到的序号：{last_id}；重连后收到：{resumed.text.strip()!r}")
@@ -216,15 +251,20 @@ def main() -> None:
         # 5. 学习者点头——计划落成新版本。
         approved = client.post(
             f"{API_PREFIX}/tasks/{task_id}/confirmation",
+            headers=_auth(first_key),
             json={"decision": "approve", "reason": "可以，这样排"},
         )
         _show("5. 学习者点头", approved)
-        _wait_for_state(client, task_id, "succeeded", "failed")
-        _show("5b. 点头之后", client.get(f"{API_PREFIX}/tasks/{task_id}"))
+        _wait_for_state(client, task_id, "succeeded", "failed", api_key=first_key)
+        _show(
+            "5b. 点头之后",
+            client.get(f"{API_PREFIX}/tasks/{task_id}", headers=_auth(first_key)),
+        )
 
         # 6. 学习者说「不」——理由被记下来。
         second = client.post(
             f"{API_PREFIX}/tasks",
+            headers=_auth(second_key),
             json={
                 "kind": "adaptation",
                 "subject": second_goal_id,
@@ -235,9 +275,16 @@ def main() -> None:
             },
         )
         second_id = second.json()["id"]
-        _wait_for_state(client, second_id, "waiting_confirmation", "succeeded")
+        _wait_for_state(
+            client,
+            second_id,
+            "waiting_confirmation",
+            "succeeded",
+            api_key=second_key,
+        )
         rejected = client.post(
             f"{API_PREFIX}/tasks/{second_id}/confirmation",
+            headers=_auth(second_key),
             json={"decision": "reject", "reason": "这周没时间，下次再说"},
         )
         _show("6. 学习者说「不」", rejected)
@@ -245,6 +292,7 @@ def main() -> None:
         # 7. 叫停与统一错误响应。
         third = client.post(
             f"{API_PREFIX}/tasks",
+            headers=_auth(third_key),
             json={
                 "kind": "adaptation",
                 "subject": third_goal_id,
@@ -255,13 +303,23 @@ def main() -> None:
             },
         )
         third_id = third.json()["id"]
-        _wait_for_state(client, third_id, "waiting_confirmation", "succeeded")
+        _wait_for_state(
+            client,
+            third_id,
+            "waiting_confirmation",
+            "succeeded",
+            api_key=third_key,
+        )
         cancelled = client.post(
             f"{API_PREFIX}/tasks/{third_id}/cancel",
+            headers=_auth(third_key),
             json={"reason": "不用了"},
         )
         _show("7. 叫停", cancelled)
-        _show("7b. 统一错误响应", client.get(f"{API_PREFIX}/tasks/task-nobody"))
+        _show(
+            "7b. 统一错误响应",
+            client.get(f"{API_PREFIX}/tasks/task-nobody", headers=_auth(third_key)),
+        )
 
 
 if __name__ == "__main__":

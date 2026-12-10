@@ -150,6 +150,72 @@ export function renderFeedback(node, data) {
   }
 }
 
+/**
+ * 读一条 SSE 流--**用 fetch 而不是 EventSource** ✓✓。
+ *
+ * **EventSource 带不了 Authorization 头** ✗✗--**凭证就进不了请求** ✗✗--
+ * **把密钥放进查询串也不行** ✗✗（**会进日志、进浏览器历史、进 Referer** ✓✓，
+ * ADR-0070 ✓✓）。**fetch 能带头** ✓✓--**所以自己读流** ✓✓ ✓✓。
+ *
+ * @param {string} url 流地址 ✓✓。
+ * @param {(kind: string, payload: any) => unknown} onEvent 每条事件的处理 ✓✓。
+ * @param {AbortSignal} [signal] 用来停掉这条流 ✓✓。
+ */
+export async function streamEvents(url, onEvent, signal) {
+  const headers = {};
+  const key = currentApiKey();
+  if (key) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  const response = await fetch(url, { headers, signal });
+  if (!response.ok) {
+    throw new Error(`事件流没有开成（${response.status}）`);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    // **SSE 的行尾是 CRLF** ✗✗--**统一成 LF 再切帧** ✓✓。
+    buffer += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n");
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const parsed = parseEventFrame(frame);
+      if (parsed) {
+        await onEvent(parsed.kind, parsed.data);
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+/**把一帧 SSE 文本读成「事件种类 + 数据」 ✓✓--**读不懂就当纯文本** ✓✓。 */
+function parseEventFrame(frame) {
+  let kind = "message";
+  const data = [];
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) {
+      kind = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:")) {
+      data.push(line.slice("data:".length).trim());
+    }
+  }
+  if (!data.length) {
+    return null;
+  }
+  const text = data.join("\n");
+  try {
+    return { kind, data: JSON.parse(text) };
+  } catch {
+    return { kind, data: text };
+  }
+}
+
 /**当前的学习者标识。 */
 export function currentLearner() {
   return localStorage.getItem("aglc.learner") || "";

@@ -164,6 +164,20 @@ def _parse_sse(text: str) -> list[dict[str, object]]:
     return events
 
 
+def _authenticate(client: TestClient) -> str:
+    """**登记一个学习者并把凭证挂到客户端上** ✓✓--**任务端点要凭证** ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+
+    Returns:
+        学习者 id ✓✓。
+    """
+    learner = client.post(f"{API_PREFIX}/learners", json={"name": "小林"})
+    authenticate(client, str(learner.json()["api_key"]))
+    return str(learner.json()["id"])
+
+
 def _register_goal(client: TestClient) -> str:
     """**登记一个学习者、课程与目标** ✓✓——**目标有计划才能自适应** ✓✓。
 
@@ -217,21 +231,23 @@ def _register_goal(client: TestClient) -> str:
 
 def test_submit_returns_202_and_a_task_id(client: TestClient) -> None:
     """**提交任务返回 202 与任务 id** ✓✓——**不是「办完了」** ✓✓ ✓✓。"""
+    goal_id = _register_goal(client)
     response = client.post(
         f"{API_PREFIX}/tasks",
-        json={"kind": "adaptation", "subject": "g1", "payload": {"reason": "补薄弱点"}},
+        json={"kind": "adaptation", "subject": goal_id, "payload": {"reason": "补薄弱点"}},
     )
 
     assert response.status_code == 202
     body = response.json()
     assert body["id"].startswith("task-")
     assert body["kind"] == "adaptation"
-    assert body["subject"] == "g1"
+    assert body["subject"] == goal_id
 
 
 def test_the_same_idempotency_key_gives_the_same_task(client: TestClient) -> None:
     """**同一个幂等键重发，返回同一个任务** ✓✓--**不该变成两件事** ✗✗ ✓✓。"""
-    payload = {"kind": "adaptation", "subject": "g1", "payload": {"reason": "补薄弱点"}}
+    goal_id = _register_goal(client)
+    payload = {"kind": "adaptation", "subject": goal_id, "payload": {"reason": "补薄弱点"}}
 
     first = client.post(f"{API_PREFIX}/tasks", json=payload, headers={"Idempotency-Key": "k-1"})
     second = client.post(f"{API_PREFIX}/tasks", json=payload, headers={"Idempotency-Key": "k-1"})
@@ -243,7 +259,8 @@ def test_the_same_idempotency_key_gives_the_same_task(client: TestClient) -> Non
 
 def test_without_a_key_two_submissions_are_two_tasks(client: TestClient) -> None:
     """**不给键就是两次活动** ✓✓--**任务是一次活动，不是一个结论** ✓✓ ✓✓。"""
-    payload = {"kind": "adaptation", "subject": "g1", "payload": {"reason": "补薄弱点"}}
+    goal_id = _register_goal(client)
+    payload = {"kind": "adaptation", "subject": goal_id, "payload": {"reason": "补薄弱点"}}
 
     first = client.post(f"{API_PREFIX}/tasks", json=payload)
     second = client.post(f"{API_PREFIX}/tasks", json=payload)
@@ -253,6 +270,7 @@ def test_without_a_key_two_submissions_are_two_tasks(client: TestClient) -> None
 
 def test_unknown_task_kind_is_rejected(client: TestClient) -> None:
     """**没人接的任务种类被拒** ✓✓——**422** ✓✓ ✓✓。"""
+    _authenticate(client)
     response = client.post(
         f"{API_PREFIX}/tasks",
         json={"kind": "不存在的种类", "subject": "g1"},
@@ -264,6 +282,7 @@ def test_unknown_task_kind_is_rejected(client: TestClient) -> None:
 
 def test_read_unknown_task_returns_404(client: TestClient) -> None:
     """**读不存在的任务返回 404** ✓✓。"""
+    _authenticate(client)
     response = client.get(f"{API_PREFIX}/tasks/task-nobody")
 
     assert response.status_code == 404
@@ -343,6 +362,7 @@ def test_event_ids_are_the_sequence_numbers(client: TestClient) -> None:
 
 def test_event_stream_for_an_unknown_task_returns_404(client: TestClient) -> None:
     """**读不存在的任务的事件返回 404** ✓✓。"""
+    _authenticate(client)
     response = client.get(f"{API_PREFIX}/tasks/task-nobody/events")
 
     assert response.status_code == 404

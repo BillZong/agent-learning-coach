@@ -1978,3 +1978,59 @@ def test_the_journey_practices_without_starting_a_session(
     # **不自动开始会话** ✓✓--**会话有副作用** ✓✓（ADR-0081）✓✓。
     assert sessions == []
     assert screen.failures == []
+
+
+def test_the_plan_page_adjusts_a_plan_through_the_event_stream(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**计划页的调整流程走通** ✓✓--**事件流带着凭证** ✓✓（Day 89 · ADR-0093）。
+
+    **事件流改成自己用 fetch 读** ✓✓--**EventSource 带不了 Authorization 头**
+    ✗✗--**凭证进不了请求** ✗✗（ADR-0070 ✓✓）；**这一条守住「改完之后它还通」**
+    ✓✓--**今天这条流没有浏览器覆盖** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open_with_context(page, base_url, "plan.html")
+    page.wait_for_selector("#plan table tbody tr")
+    # **「调整计划」先把那一段露出来** ✓✓--**调整的入口是折叠着的** ✓✓。
+    page.click("#replan")
+    page.wait_for_selector("#adjust-reason:visible")
+    page.fill("#adjust-reason", "最近没时间")
+    page.click("#adjust-submit")
+
+    # **事件真的流过来了** ✓✓--**凭证在请求头里** ✓✓--**401 会记进 failures**
+    # ✗✗--**所以这条用例就是守住「流还是通的」** ✓✓ ✓✓。
+    page.wait_for_selector("#events p", timeout=30000)
+    page.wait_for_function(
+        "() => {"
+        " const text = document.getElementById('events').innerText;"
+        " return text.includes('waiting_confirmation')"
+        "   || text.includes('succeeded')"
+        "   || text.includes('failed');"
+        "}",
+        timeout=30000,
+    )
+    events = page.locator("#events").inner_text()
+    assert "queued" in events, events
+    assert "failed" not in events, events
+
+    # **要人点头的那一步** ✓✓--**点头这一下也要能走通** ✓✓ ✓✓。
+    if "waiting_confirmation" in events:
+        page.wait_for_selector("#approve:visible", timeout=15000)
+        page.click("#approve")
+        page.wait_for_selector("#message .notice:has-text('记下了')")
+
+    assert screen.failures == []

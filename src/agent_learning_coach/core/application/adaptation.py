@@ -47,6 +47,7 @@ from agent_learning_coach.core.learning.domain import (
     GoalId,
     KnowledgePointId,
     KnowledgeStructure,
+    LearnerId,
     PlanVersionId,
 )
 from agent_learning_coach.core.learning.explanation import (
@@ -191,6 +192,26 @@ class AdaptationService:
         self._reviews = reviews
         self._estimates = estimates
         self._policy = policy if policy is not None else AdaptationPolicy()
+
+    async def owner_of(self, goal_id: GoalId) -> LearnerId:
+        """**这个目标是谁的** ✓✓--**归属规则要靠它** ✓✓。
+
+        **任务的归属最终落在这儿** ✓✓--**目标的主人就是任务的主人** ✓✓
+        （ADR-0093 ✓✓）✓✓。
+
+        Args:
+            goal_id: 目标标识 ✓✓。
+
+        Returns:
+            目标所属的学习者 ✓✓。
+
+        Raises:
+            NotFoundError: 目标不存在 ✓✓。
+        """
+        record = await self._goals.load(goal_id)
+        if record is None:
+            raise NotFoundError(f"目标 {goal_id} 不存在")
+        return record.value.learner_id
 
     async def preview(
         self,

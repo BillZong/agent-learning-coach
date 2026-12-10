@@ -27,7 +27,7 @@ from agent_learning_coach.core.application.tasks import (
     TaskWaiting,
 )
 from agent_learning_coach.core.learning.adaptation import Adaptation
-from agent_learning_coach.core.learning.domain import DomainError, GoalId
+from agent_learning_coach.core.learning.domain import DomainError, GoalId, LearnerId
 from agent_learning_coach.core.tasks.types import (
     Task,
     TaskConfirmation,
@@ -48,6 +48,23 @@ class AdaptationTaskHandler:
 
     adaptation: AdaptationService
     """**自适应用例服务** ✓✓。"""
+
+    async def owner_of(self, subject: str) -> LearnerId:
+        """**这条任务的主体是目标标识** ✓✓--**任务归这个目标的主人** ✓✓。
+
+        **归属规则住在处理器里** ✓✓--**只有处理器知道自己主体的形状** ✓✓
+        （ADR-0093 ✓✓）✓✓。
+
+        Args:
+            subject: 目标标识 ✓✓。
+
+        Returns:
+            目标所属的学习者 ✓✓。
+
+        Raises:
+            NotFoundError: 目标不存在 ✓✓。
+        """
+        return await self.adaptation.owner_of(GoalId(subject))
 
     async def prepare(self, task: Task) -> TaskPreparation:
         """**算清楚这次要改成什么样** ✓✓。

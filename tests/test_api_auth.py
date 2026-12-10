@@ -640,3 +640,219 @@ def test_reading_your_own_diagnosis_works(client: TestClient) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json()["id"] == diagnosis_id
+
+
+# --- 任务端点也要凭证（Day 89 · ADR-0093）--------------------------------
+
+
+def _task_id_for(client: TestClient, learner: dict[str, Any]) -> str:
+    """**给某个学习者造一个任务** ✓✓--**主体是目标标识** ✓✓（ADR-0093 ✓✓）。
+
+    Args:
+        client: 测试客户端 ✓✓。
+        learner: 学习者响应体（含 id 与 api_key）✓✓。
+
+    Returns:
+        任务标识 ✓✓。
+    """
+    headers = {"Authorization": f"Bearer {learner['api_key']}"}
+    course = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "Python 基础",
+            "points": [{"id": "k1", "title": "作用域", "summary": "会解释作用域"}],
+        },
+    ).json()
+    goal = client.post(
+        f"{API_PREFIX}/goals",
+        headers=headers,
+        json={
+            "learner_id": learner["id"],
+            "course_id": course["id"],
+            "statement": "掌握作用域",
+            "outcomes": ["能解释作用域"],
+        },
+    ).json()
+    task = client.post(
+        f"{API_PREFIX}/tasks",
+        headers=headers,
+        json={"kind": "adaptation", "subject": goal["id"], "payload": {"reason": "补薄弱点"}},
+    )
+    assert task.status_code == 202, task.text
+    return str(task.json()["id"])
+
+
+def test_submitting_a_task_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证不能提交任务** ✓✓--**任务归它的主体的主人** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    _task_id_for(client, learner)
+
+    response = client.post(
+        f"{API_PREFIX}/tasks",
+        json={"kind": "adaptation", "subject": "g1", "payload": {"reason": "补薄弱点"}},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_submitting_a_task_for_another_learners_goal_is_401(client: TestClient) -> None:
+    """**自己的凭证不能替别人提交任务** ✓✓--**而且不建任务** ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    headers = {"Authorization": f"Bearer {other['api_key']}"}
+    course = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "Python 基础",
+            "points": [{"id": "k1", "title": "作用域", "summary": "会解释作用域"}],
+        },
+    ).json()
+    goal = client.post(
+        f"{API_PREFIX}/goals",
+        headers=headers,
+        json={
+            "learner_id": other["id"],
+            "course_id": course["id"],
+            "statement": "掌握作用域",
+            "outcomes": ["能解释作用域"],
+        },
+    ).json()
+    versions_before = client.get(
+        f"{API_PREFIX}/goals/{goal['id']}/plan/versions",
+        headers=headers,
+    ).json()
+
+    response = client.post(
+        f"{API_PREFIX}/tasks",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json={"kind": "adaptation", "subject": goal["id"], "payload": {"reason": "补薄弱点"}},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+    # **没有任务被建出来** ✓✓--**所以计划版本一个也没多** ✓✓。
+    versions_after = client.get(
+        f"{API_PREFIX}/goals/{goal['id']}/plan/versions",
+        headers=headers,
+    ).json()
+    assert len(versions_after) == len(versions_before)
+
+
+def test_reading_a_task_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证读不了任务** ✓✓--**任务里是学习者的计划与提案** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    task_id = _task_id_for(client, learner)
+
+    response = client.get(f"{API_PREFIX}/tasks/{task_id}")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_another_learners_task_is_401(client: TestClient) -> None:
+    """**拿自己的钥匙读别人的任务也是 401** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    task_id = _task_id_for(client, other)
+
+    response = client.get(
+        f"{API_PREFIX}/tasks/{task_id}",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_your_own_task_works(client: TestClient) -> None:
+    """**用自己的钥匙读自己的任务照旧 200** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    task_id = _task_id_for(client, learner)
+
+    response = client.get(
+        f"{API_PREFIX}/tasks/{task_id}",
+        headers={"Authorization": f"Bearer {learner['api_key']}"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == task_id
+
+
+def test_streaming_another_learners_task_events_is_401(client: TestClient) -> None:
+    """**事件流也要凭证** ✓✓--**拿别人的钥匙开别人的流是 401** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    task_id = _task_id_for(client, other)
+
+    response = client.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_cancelling_another_learners_task_is_401(client: TestClient) -> None:
+    """**不能替别人叫停任务** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    task_id = _task_id_for(client, other)
+
+    response = client.post(
+        f"{API_PREFIX}/tasks/{task_id}/cancel",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json={"reason": "不调了"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_answering_another_learners_confirmation_is_401(client: TestClient) -> None:
+    """**不能替别人点头或说不** ✓✓--**那是学习者自己的决定** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    task_id = _task_id_for(client, other)
+
+    response = client.post(
+        f"{API_PREFIX}/tasks/{task_id}/confirmation",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json={"decision": "approve"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"

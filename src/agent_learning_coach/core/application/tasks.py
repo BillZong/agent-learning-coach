@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from agent_learning_coach.core.application.workflow import NotFoundError, WorkflowError
-from agent_learning_coach.core.learning.domain import DomainError
+from agent_learning_coach.core.learning.domain import DomainError, LearnerId
 from agent_learning_coach.core.storage import ConflictError, Stored, TaskRepository
 from agent_learning_coach.core.tasks.transitions import (
     cancel_task,
@@ -124,6 +124,25 @@ class TaskHandler(Protocol):
     **``complete`` 照样把事做完** ✓✓--**没有点头不等于不做** ✗✗--**不做就是
     「悄悄丢掉」** ✗✗ ✓✓ ✓✓。
     """
+
+    async def owner_of(self, subject: str) -> LearnerId:
+        """**这条任务的主体归哪个学习者** ✓✓。
+
+        **只有处理器知道自己主体的形状** ✓✓--**API 不认识 payload 的形状**
+        ✓✓（ADR-0060 ✓✓），**也不该认识 subject 的形状** ✓✓ ✓✓。
+
+        **归属规则住在处理器里** ✓✓--**任务归它的主体的主人** ✓✓ ✓✓。
+
+        Args:
+            subject: 任务对象 ✓✓。
+
+        Returns:
+            这条任务的主人的学习者标识 ✓✓。
+
+        Raises:
+            NotFoundError: 主体不存在 ✓✓。
+        """
+        ...
 
     async def prepare(self, task: Task) -> TaskPreparation:
         """**算清楚要做什么，要不要人点头** ✓✓。
@@ -294,6 +313,28 @@ class TaskService:
         task_id = derive_idempotent_task_id(kind, subject, key)
         existing = await self.tasks.load(task_id)
         return existing.value if existing is not None else None
+
+    async def owner_of(self, kind: str, subject: str) -> LearnerId:
+        """**这条任务归谁** ✓✓--**问处理器** ✓✓。
+
+        **主体怎么解析主人，由处理器说** ✓✓--**API 不认识主体的形状** ✓✓
+        （ADR-0060 ✓✓）--**这里只做委派** ✓✓ ✓✓。
+
+        Args:
+            kind: 任务种类 ✓✓。
+            subject: 任务对象 ✓✓。
+
+        Returns:
+            这条任务的主人的学习者标识 ✓✓。
+
+        Raises:
+            DomainError: 没人接这种任务 ✓✓。
+            NotFoundError: 主体不存在 ✓✓。
+        """
+        handler = self.handlers.get(kind)
+        if handler is None:
+            raise DomainError(f"没有能处理 {kind!r} 的处理器")
+        return await handler.owner_of(subject)
 
     async def load(self, task_id: TaskId) -> Stored[Task]:
         """**读一个任务** ✓✓——**带存储版本号** ✓✓。

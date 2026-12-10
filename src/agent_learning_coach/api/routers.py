@@ -1555,6 +1555,7 @@ async def list_rubrics(
 async def submit_task(
     request: Request,
     body: TaskCreate,
+    principal: Annotated[LearnerId, Depends(_principal)],
     idempotency_key: Annotated[
         str | None,
         Header(description="**幂等键**——同一个键重发不会产生第二个任务"),
@@ -1565,20 +1566,28 @@ async def submit_task(
     **202 Accepted** ✓✓--**「收到了，正在办」** ✓✓，**不是「办完了」** ✓✓ ✓✓。
 
     **``Idempotency-Key`` 让重发不变成两件事** ✓✓--**网络会重发** ✗✗：
-    **客户端没收到响应就再发一次** ✗✗ --> **不该产生两个任务** ✗✗ ✓✓。
+    **客户端没收到响应就再发一次** ✗✗ --> **不该产生第二个任务** ✗✗ ✓✓。
     **「这是重发」只有客户端知道** ✗✗ --> **键由客户端给** ✓✓ ✓✓。
+
+    **任务归它的主体的主人** ✓✓--**主体怎么解析主人，由处理器说** ✓✓
+    （ADR-0093 ✓✓）--**不能替别人提交任务** ✗✗ ✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         body: 请求体 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
         idempotency_key: **幂等键** ✓✓；不给就每次都是新任务 ✓✓ ✓✓。
 
     Returns:
         处于「已提交」状态的任务 ✓✓--**带键时可能是已经存在的那个** ✓✓ ✓✓。
 
     Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个主体的主人** ✓✓。
         DomainError: 没人接这种任务 ✓✓。
     """
+    # **先认证，再看主体** ✓✓--**任务归它的主体的主人** ✓✓（ADR-0093 ✓✓）✓✓。
+    owner = await _services(request).tasks.owner_of(body.kind, body.subject)
+    _same_learner(principal, owner)
     task = await _services(request).tasks.submit(
         body.kind,
         body.subject,
@@ -1596,6 +1605,7 @@ async def submit_task(
 async def read_task(
     request: Request,
     task_id: Annotated[str, Path(description="任务标识")],
+    principal: Annotated[LearnerId, Depends(_task_principal)],
 ) -> TaskResponse:
     """**读一个任务现在走到哪了** ✓✓。
 
@@ -1611,6 +1621,35 @@ async def read_task(
     """
     record = await _services(request).tasks.load(TaskId(task_id))
     return task_to_response(record.value, revision=record.revision)
+
+
+async def _task_principal(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+    authorization: Annotated[str | None, Header(description="**Bearer 凭证**")] = None,
+) -> LearnerId:
+    """**任务作用域的守卫** ✓✓--**凭证必须就是这条任务的主人的主人** ✓✓。
+
+    **任务归它的「主体」的主人** ✓✓--**主体怎么解析主人，由处理器说** ✓✓
+    （ADR-0093 ✓✓）--**这里只做比对** ✓✓，**不自己解析主体** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 路径里的任务标识 ✓✓。
+        authorization: **Authorization 头** ✓✓。
+
+    Returns:
+        调用方对应的学习者 ✓✓。
+
+    Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这条任务的主人** ✓✓。
+        NotFoundError: 没有这个任务 ✓✓。
+    """
+    principal = await _principal(request, authorization)
+    record = await _services(request).tasks.load(TaskId(task_id))
+    owner = await _services(request).tasks.owner_of(record.value.kind, record.value.subject)
+    _same_learner(principal, owner)
+    return principal
 
 
 async def _ensure_task_exists(
@@ -1646,7 +1685,7 @@ async def stream_task_events(
         str | None,
         Header(alias="Last-Event-ID", description="客户端已收到的最后一条序号"),
     ] = None,
-    _: Annotated[None, Depends(_ensure_task_exists)] = None,
+    _: Annotated[None, Depends(_task_principal)] = None,
 ) -> AsyncIterator[ServerSentEvent]:
     """**订阅任务的事件流** ✓✓。
 
@@ -1696,6 +1735,7 @@ async def cancel_task(
     request: Request,
     task_id: Annotated[str, Path(description="任务标识")],
     body: TaskCancelRequest,
+    principal: Annotated[LearnerId, Depends(_task_principal)],
 ) -> TaskResponse:
     """**叫停一个任务** ✓✓。
 
@@ -1729,6 +1769,7 @@ async def answer_confirmation(
     request: Request,
     task_id: Annotated[str, Path(description="任务标识")],
     body: TaskAnswerRequest,
+    principal: Annotated[LearnerId, Depends(_task_principal)],
 ) -> TaskResponse:
     """**回答一次等待中的确认** ✓✓——**「P4-3 学习者侧确认入口」** ✓✓。
 

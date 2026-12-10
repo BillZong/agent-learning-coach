@@ -31,6 +31,7 @@ from agent_learning_coach.core.application.tasks import (
     TaskReady,
     TaskService,
 )
+from agent_learning_coach.core.learning.domain import LearnerId
 from agent_learning_coach.core.llm.errors import LLMTimeoutError
 from agent_learning_coach.core.llm.models import LLMRequest, LLMResponse
 from agent_learning_coach.core.llm.types import Message
@@ -201,6 +202,17 @@ class _BoomHandler:
 
 class _OkHandler:
     """**正常完成的处理器** ✓✓ ✓✓。"""
+
+    async def owner_of(self, subject: str) -> LearnerId:
+        """**这条任务归谁** ✓✓--**替身只管跑，不解析主体** ✓✓。
+
+        Args:
+            subject: 任务对象 ✓✓。
+
+        Returns:
+            一个固定的学习者标识 ✓✓。
+        """
+        return LearnerId("learner-ok")
 
     async def prepare(self, task: Task) -> TaskPreparation:
         """不用人点头 ✓✓。
