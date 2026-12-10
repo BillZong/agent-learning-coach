@@ -1,4 +1,4 @@
-# Topic: 建目标、开会话也要凭证
+# Topic: 学习者作用域的端点都要凭证
 
 > Day 88 ｜ Phase 5 · Productization & Delivery ｜ 主教材：—（本阶段无主教材章节） ｜ 外部参考：— ｜ 状态：已完成
 
@@ -6,9 +6,11 @@
 
 Day 87 补 `POST /submissions` 时顺手审计出：ADR-0070 §5 的表里还有三条学习者作用域的端点**代码里没有校验**——`POST /goals`、`POST /sessions`、`GET /sessions`。**任何人都能给任意学习者建目标、替他们开会话、列出他们的会话**。补这三条时，先要回答一个问题：**建目标、开会话要不要求先有学习者？**
 
+补完再审计一遍，发现第四条：`GET /diagnoses/{diagnosis_id}`——**诊断里有学习者的作答与判定**，读它也不需要凭证。
+
 ## 2. Primary Reading
 
-- 本项目 [ADR-0092](../../architecture/decisions/0092-goal-and-session-authentication.md)：建目标、开会话、列会话也要凭证——三条同类漏项补齐；
+- 本项目 [ADR-0092](../../architecture/decisions/0092-learner-scoped-endpoints.md)：建目标、开会话、列会话也要凭证——三条同类漏项补齐；
 - 本项目 [ADR-0091](../../architecture/decisions/0091-submission-authentication.md)：提交作答的凭证校验（同一类漏项的第一条）；
 - 本项目 [ADR-0070](../../architecture/decisions/0070-api-authentication.md)：API 认证——凭证跟着学习者走（§5 的保护范围表）；
 - 本项目 [ADR-0015](../../architecture/decisions/0015-learning-domain-boundaries.md)：同一个契约一处实现。
@@ -36,10 +38,16 @@ Day 87 补 `POST /submissions` 时顺手审计出：ADR-0070 §5 的表里还有
 
 ## 5. Engineering Practice
 
-- `api/routers.py`：`register_goal`、`start_session` 加 `principal` 依赖 + `_same_learner(principal, LearnerId(body.learner_id))`；`list_sessions` 加 `principal` + `_same_learner(principal, LearnerId(learner_id))`（查询参数）。
+- `api/routers.py`：`register_goal`、`start_session` 加 `principal` 依赖 + `_same_learner(principal, LearnerId(body.learner_id))`；`list_sessions` 同上（查询参数）；`read_diagnosis` 也加——**但它直接比对诊断自己的 `learner_id`**，不用绕道目标去解析主人。
 - `examples/api_service.py`：登记学习者之后 `client.headers["Authorization"] = f"Bearer {api_key}"`。
-- `tests/test_api_auth.py` 新增六条：三条端点各两条（没凭证 → 401、替别人 → 401），请求体里的课程/知识点都用**编造的标识**，验证「先认证再看资源」。
+- `tests/test_api_auth.py` 新增九条：三条端点各两条（没凭证 → 401、替别人 → 401），请求体里的课程/知识点都用**编造的标识**，验证「先认证再看资源」；读诊断三条（没凭证 / 别人的 / 自己的）。
 - 既有测试一条没改：它们都在建目标/开会话之前 `authenticate` 过。
+
+## 5.1 审计到哪里为止
+
+**剩下的端点分两类**：**课程层**（建课、登记练习、生成练习、读课程、列练习、读评分标准）——ADR-0070 §5 明说「课程是共享材料--「谁能往课程里加题」是另一个问题」，是**有意留开的**，不是漏；**任务层**（提交任务、读任务、事件流、叫停、回答确认）——`Task.subject` 是自由字符串、**API 层不认识它的形状**（ADR-0060），**「任务归谁」还没定义**，要保护得先定规则，单独一轮。
+
+**分清「漏了」与「有意留开」很重要**：前者要补，后者要写清理由与触发条件——否则下一个读表的人（和我）又要重新审一遍。
 
 ## 6. Reflection
 
@@ -51,4 +59,4 @@ Day 87 补 `POST /submissions` 时顺手审计出：ADR-0070 §5 的表里还有
 
 - 代码：`src/agent_learning_coach/api/routers.py`（三个端点的依赖与比对）、`examples/api_service.py`（先认证）。
 - 测试：`tests/test_api_auth.py` +6 条；后端 424 条与界面 34 条在补完后全绿。
-- 文档：[ADR-0092](../../architecture/decisions/0092-goal-and-session-authentication.md)、ADR-0070 §5 补注（**表与代码一致**）、ADR-0091 的未做项标注已补、`current-work.md` §3 台账（同类漏项已清空）。
+- 文档：[ADR-0092](../../architecture/decisions/0092-learner-scoped-endpoints.md)、ADR-0070 §5 补注（**表与代码一致**）、ADR-0091 的未做项标注已补、`current-work.md` §3 台账（同类漏项已清空）。
