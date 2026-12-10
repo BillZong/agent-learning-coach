@@ -81,6 +81,8 @@
 
 **第 10 条是这张表的第一个收获** ✓✓--**把清单摊开，洞就露出来了** ✓✓--**这就是「对账」的价值** ✓✓。
 
+**怎么枚举（留给新会话的命令）** ✓✓--**FastAPI 新版把路由包进 `_IncludedRouter`** ✗✗--**要递归走 `original_router.routes`** ✓✓；**判定「要不要凭证」要读端点函数的签名** ✓✓--**`inspect.signature(route.endpoint, eval_str=True)`** ✓✓（**`eval_str` 必须有**：模块有 `from __future__ import annotations`，注解是字符串 ✗✗）--**再从 `param.annotation.__metadata__` 里取 `Depends.dependency.__name__`** ✓✓（**`param.default` 在 Annotated 风格下是空的** ✗✗）。落在 `_principal` / `_goal_principal` / `_session_principal` / `_task_principal` 四个守卫上，就算「要凭证」 ✓✓。
+
 ### 验收标准（七条，全部可观察）
 
 | # | 验收标准 | 怎么验 |
