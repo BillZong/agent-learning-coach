@@ -120,28 +120,17 @@ main {
   margin-bottom: var(--gap);
 }
 
-.card > h2 {
+/**卡片的标题--**用后代选择器** ✓✓--**身份卡与旅程的标题都住在卡片里面的
+容器里** ✓✓--**直接子选择器会漏掉它们** ✗✗ ✓✓。 */
+.card h2 {
   font-size: 15px;
   margin: 0 0 12px;
   font-weight: 650;
 }
 
-.card > h2 .hint {
-  font-weight: 400;
-  color: var(--muted);
-  font-size: 13px;
-  margin-left: 8px;
-}
-
-/**身份卡的小标题在表单里** ✓✓--**层级跟别的卡片一样** ✓✓--**不然提示文字会跟
-标题挤成一句** ✗✗ ✓✓。 */
-#identity h2 {
-  font-size: 15px;
-  margin: 0 0 12px;
-  font-weight: 650;
-}
-
-#identity h2 .hint {
+/**标题旁边的一句提示** ✓✓--**哪个容器里都一样** ✓✓--**别每处各写一份** ✗✗
+（ADR-0015）✓✓。 */
+.hint {
   font-weight: 400;
   color: var(--muted);
   font-size: 13px;
@@ -482,7 +471,7 @@ th {
   display: none !important;
 }
 
-/* --- 旅程（首页：诊断 → 计划）------------------------------------------ */
+/* --- 旅程（首页：诊断 → 计划 → 练一道 → 看评估）------------------------ */
 
 .journey-steps {
   margin: 0;
@@ -521,4 +510,59 @@ th {
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
+}
+
+/* --- 选项与评估（旅程与会话页共用）-------------------------------------- */
+
+/**选项列表** ✓✓--**判定与逐维度在会话页与旅程里长得一样** ✓✓（ADR-0015）。*/
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+}
+
+.choice input {
+  width: auto;
+}
+
+.criterion {
+  border-top: 1px solid var(--border);
+  padding: 9px 0;
+}
+
+.criterion:first-child {
+  border-top: none;
+}
+
+.criterion .head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.bar {
+  height: 5px;
+  background: var(--bg);
+  border-radius: 3px;
+  margin-top: 5px;
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/**旅程与下一段之间留一点空** ✓✓--**四步排完直接贴住下一块的标题太挤** ✗✗ ✓✓。*/
+#journey {
+  margin-bottom: 18px;
 }

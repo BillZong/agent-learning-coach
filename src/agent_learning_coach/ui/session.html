@@ -37,41 +37,7 @@
         font-size: 11px;
         opacity: 0.75;
         margin-bottom: 2px;
-      }
-      .choice {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 7px 0;
-      }
-      .choice input {
-        width: auto;
-      }
-      .criterion {
-        border-top: 1px solid var(--border);
-        padding: 9px 0;
-      }
-      .criterion:first-child {
-        border-top: none;
-      }
-      .criterion .head {
-        display: flex;
-        gap: 8px;
-        align-items: baseline;
-      }
-      .bar {
-        height: 5px;
-        background: var(--bg);
-        border-radius: 3px;
-        margin-top: 5px;
-        overflow: hidden;
-      }
-      .bar > span {
-        display: block;
-        height: 100%;
-        background: var(--accent);
-      }
-    </style>
+      }    </style>
   </head>
   <body>
     <header>
@@ -168,6 +134,7 @@
         formatTime,
         hasCredential,
         renderContext,
+        renderFeedback,
         renderNoCredential,
         resolveContext,
         showError,
@@ -275,39 +242,6 @@
           el("p", { class: "muted small", text: `难度：${exercise.difficulty}` }),
         );
         submitButton.disabled = false;
-      }
-
-      function renderFeedback(data) {
-        clear(feedbackBox);
-        const verdictLabels = { correct: "对了", incorrect: "不对", undecided: "判不了" };
-        const head = el("div", { class: "item-title" }, [
-          el("strong", { text: verdictLabels[data.verdict] || data.verdict }),
-          data.score === null || data.score === undefined
-            ? el("span", { class: "muted small", text: "没有分数" })
-            : el("span", { class: "tag on", text: `${Math.round(data.score * 100)} 分` }),
-          el("span", { class: "muted small", text: `第 ${data.attempt} 次尝试` }),
-        ]);
-        feedbackBox.append(head);
-        feedbackBox.append(el("p", { text: data.feedback }));
-        if (data.criteria && data.criteria.length) {
-          for (const criterion of data.criteria) {
-            feedbackBox.append(
-              el("div", { class: "criterion" }, [
-                el("div", { class: "head" }, [
-                  el("strong", { text: criterion.name || criterion.criterion_id }),
-                  el("span", { class: "tag", text: criterion.verdict }),
-                  el("span", { class: "muted small", text: `权重 ${Math.round(criterion.weight * 100)}%` }),
-                ]),
-                criterion.feedback
-                  ? el("p", { class: "small", text: criterion.feedback })
-                  : null,
-                el("div", { class: "bar" }, [
-                  el("span", { style: `width:${Math.round(criterion.score * 100)}%` }),
-                ]),
-              ]),
-            );
-          }
-        }
       }
 
       async function loadRubric(exerciseId) {
@@ -421,7 +355,7 @@
         }
         try {
           const feedback = await api("/submissions", { method: "POST", body });
-          renderFeedback(feedback);
+          renderFeedback(feedbackBox, feedback);
           submitButton.disabled = true;
           showNotice(message, "作答记下了——反馈在上面。");
           await loadRubric(current.id);

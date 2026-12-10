@@ -128,3 +128,4 @@
 | 83 | 首页学习台 | [day-83](83-ui-home-station.md) |
 | 84 | 五页的只读上下文条 | [day-84](84-ui-context-bar.md) |
 | 85 | 诊断与计划并进旅程 | [day-85](85-ui-journey.md) |
+| 86 | 练习与评估并进旅程 | [day-86](86-ui-journey-practice.md) |

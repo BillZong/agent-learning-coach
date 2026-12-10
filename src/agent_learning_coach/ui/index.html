@@ -68,9 +68,10 @@
         <ol id="rail"></ol>
 
         <section id="journey" hidden>
-          <h2>目标还没排好计划<span class="hint">两步走完：诊断 → 计划</span></h2>
+          <h2>旅程<span class="hint">诊断 → 计划 → 练一道 → 看评估</span></h2>
+          <div id="journey-plan" hidden></div>
           <ol class="journey-steps">
-            <li>
+            <li id="journey-step-diagnose">
               <div class="step-head"><span class="step-mark">1</span>做一次诊断</div>
               <p class="muted small" id="journey-hint"></p>
               <div class="actions">
@@ -81,20 +82,33 @@
                 <button id="journey-submit" class="primary" disabled>提交诊断</button>
               </div>
             </li>
-            <li>
+            <li id="journey-step-plan">
               <div class="step-head"><span class="step-mark">2</span>排一份计划</div>
               <div class="actions">
                 <button id="journey-plan-button" class="primary">按诊断排一份计划</button>
               </div>
             </li>
+            <li id="journey-step-practice" hidden>
+              <div class="step-head">
+                <span class="step-mark">3</span>练一道<span class="hint" id="journey-practice-meta"></span>
+              </div>
+              <div id="journey-next"></div>
+              <div class="actions">
+                <button id="journey-practice">出一道练习</button>
+              </div>
+              <div id="journey-exercise"></div>
+              <div class="actions">
+                <button id="journey-submit-answer" class="primary" disabled>提交作答</button>
+              </div>
+            </li>
+            <li id="journey-step-assess" hidden>
+              <div class="step-head"><span class="step-mark">4</span>看评估</div>
+              <div id="journey-feedback">
+                <p class="empty">还没有作答——上面「练一道」提交后，评估就出现在这里。</p>
+              </div>
+            </li>
           </ol>
         </section>
-        <div id="journey-plan" class="notice" hidden></div>
-
-        <div id="next-block">
-          <h2>接下来</h2>
-          <div id="next-step"><p class="empty">还没有目标。</p></div>
-        </div>
 
         <h2>该复习的<span class="hint" id="reviews-meta"></span></h2>
         <div id="reviews"><p class="empty">还没有目标。</p></div>
@@ -196,8 +210,10 @@
         el,
         formatTime,
         GRADING_BY_VERDICT,
+        GRADING_LABELS,
         progressHref,
         railStates,
+        renderFeedback,
         sessionHref,
         setApiKey,
         setCurrentGoal,
@@ -218,7 +234,6 @@
       const goalCourse = document.getElementById("goal-course");
       const goalStatus = document.getElementById("goal-status");
       const rail = document.getElementById("rail");
-      const nextStep = document.getElementById("next-step");
       const reviewsBox = document.getElementById("reviews");
       const reviewsMeta = document.getElementById("reviews-meta");
       const changesBox = document.getElementById("changes");
@@ -235,7 +250,16 @@
       const journeyGenerate = document.getElementById("journey-generate");
       const journeyPlanButton = document.getElementById("journey-plan-button");
       const journeyPlan = document.getElementById("journey-plan");
-      const nextBlock = document.getElementById("next-block");
+      const journeyStepDiagnose = document.getElementById("journey-step-diagnose");
+      const journeyStepPlan = document.getElementById("journey-step-plan");
+      const journeyStepPractice = document.getElementById("journey-step-practice");
+      const journeyStepAssess = document.getElementById("journey-step-assess");
+      const journeyPracticeMeta = document.getElementById("journey-practice-meta");
+      const journeyNext = document.getElementById("journey-next");
+      const journeyPracticeButton = document.getElementById("journey-practice");
+      const journeyExerciseBox = document.getElementById("journey-exercise");
+      const journeySubmitAnswer = document.getElementById("journey-submit-answer");
+      const journeyFeedback = document.getElementById("journey-feedback");
 
       const STATUS_LABELS = {
         draft: "草稿",
@@ -249,10 +273,16 @@
       /**当前选中的目标（连同它的课程）。 */
       let selectedGoal = null;
 
-      /**旅程里的题目与它们的作答框 ✓✓。 */
+      /**旅程第一步里的题目与它们的作答框 ✓✓。 */
       let journeyItems = [];
-      /**这一轮有没有把计划排出来 ✓✓--**排好了旅程就让位** ✓✓。 */
-      let journeyDone = false;
+      /**最近一次读到的看板--**出题要用它的 next_step** ✓✓。 */
+      let lastBoard = null;
+      /**最近一次加载的是哪个目标--**换目标要清掉出题与评估** ✓✓。 */
+      let loadedGoalId = "";
+      /**这次出的练习：题目 + 它是给哪个点的 ✓✓。 */
+      let journeyExercise = null;
+      /**上次作答的评估：反馈 + 那次练的是哪个点 ✓✓--**页面一刷新就没了**（会话级状态）。 */
+      let journeyAssessment = null;
 
       /**
        * 身份卡只有两种形态--**没凭证就问一次** ✓✓--**有了就说清楚是谁** ✓✓。
@@ -301,44 +331,131 @@
       }
 
       /**
-       * 旅程--**目标还没排好计划时，首页上直接走完「诊断 → 计划」两步** ✓✓。
+       * 旅程--**首页上的动作线：诊断 → 计划 → 练一道 → 看评估** ✓✓（ADR-0090）。
        *
-       * **它只在「还没有计划」时出现** ✓✓--**排好了就让位** ✓✓--**首页回到
-       * 「下一步」的常态** ✓✓（ADR-0087 ✓✓）✓✓。
+       * **它常驻** ✓✓--ADR-0090 取代了第三期的「排完让位」✗✗：目标排好计划后
+       * 前两步收成一行摘要，后两步可做。**状态仍然只在六段导轨上读** ✓✓
+       * （ADR-0087）--**旅程只管动作，不另造一条状态线** ✓✓。
+       *
+       * 第 3 步就是原来的「接下来」：**同一个单元只说一次** ✓✓（ADR-0015）。
+       *
+       * @param {any} board 看板响应体 ✓✓。
        */
       function renderJourney(board) {
+        const states = railStates(board);
+        const isDone = (name) =>
+          states.some((item) => item.name === name && item.state === "done");
         const hasPlan = Boolean(board.plan);
-        journey.hidden = hasPlan;
-        // **旅程就是那个「下一步」** ✓✓--**两块同时在说同一件事就是重复**
-        // ✓✓（ADR-0015 ✓✓）--**旅程在，「接下来」让位** ✓✓--**但「先补最急的
-        // 薄弱点」是另一回事** ✗✗--**那一段留着** ✓✓ ✓✓。
-        nextBlock.hidden = !hasPlan && board.next_step.kind === "empty";
-        journeyPlan.hidden = !(hasPlan && journeyDone);
+        const step = board.next_step || {};
+        const hasUnit = hasPlan && step.kind === "unit" && Boolean(step.point_id);
+
+        journey.hidden = false;
+        journeyPlan.hidden = true;
+        journeyStepDiagnose.hidden = hasPlan;
+        journeyStepPlan.hidden = hasPlan;
+        journeyStepPractice.hidden = !hasPlan;
+        journeyStepAssess.hidden = !hasPlan;
+
         clear(journeyQuestions);
         journeyItems = [];
         journeySubmit.disabled = true;
         journeyPlanButton.disabled = true;
+        journeyGenerate.disabled = true;
+
         if (!hasPlan) {
           const requirements = currentGoalRequirements();
           journeyHint.textContent = requirements.length
             ? "先出一道题，答完自己评一下会不会——诊断完这一步就能排计划。"
             : "这个目标还没绑定要掌握的知识点——先在下面给它绑上。";
           journeyGenerate.disabled = !requirements.length;
-          return;
+        } else {
+          const units = board.plan.plan.units || [];
+          const summary = [];
+          if (isDone("诊断")) {
+            summary.push("诊断已提交");
+          }
+          summary.push(`计划第 ${board.plan.number} 版 · ${units.length} 个单元`);
+          journeyPlan.replaceChildren(
+            el("p", { class: "muted small" }, [
+              el("span", { text: summary.join(" · ") }),
+              el("span", { text: " · " }),
+              el("a", { href: "/ui/plan.html", text: "看完整计划" }),
+            ]),
+          );
+          journeyPlan.hidden = false;
         }
-        journeyGenerate.disabled = true;
-        const units = board.plan.plan.units;
-        journeyPlan.replaceChildren(
-          el("p", {
-            class: "muted small",
-            text: `计划排好了（第 ${board.plan.number} 版，${units.length} 个单元）。`,
-          }),
-          el("p", {
-            class: "muted small",
-            text: units.length ? `第一个单元是「${units[0].title}」。` : "这个计划还没有单元。",
-          }),
-          el("p", {}, [el("a", { href: "/ui/plan.html", text: "看完整计划" })]),
+
+        if (!hasPlan) {
+          journeyPracticeMeta.textContent = "";
+          journeyNext.replaceChildren();
+          clear(journeyExerciseBox);
+          journeyPracticeButton.hidden = true;
+          journeyPracticeButton.disabled = true;
+          journeySubmitAnswer.hidden = true;
+          journeySubmitAnswer.disabled = true;
+        } else if (hasUnit) {
+          renderPracticeTarget(step);
+        } else {
+          journeyPracticeMeta.textContent = "";
+          journeyNext.replaceChildren(
+            el("p", {
+              class: "muted small",
+              text: "计划里的点都练过了——去「该复习的」看看有没有到期的。",
+            }),
+          );
+          clear(journeyExerciseBox);
+          journeyPracticeButton.hidden = true;
+          journeyPracticeButton.disabled = true;
+          journeySubmitAnswer.hidden = true;
+          journeySubmitAnswer.disabled = true;
+        }
+        renderAssessment();
+      }
+
+      /**
+       * 第 3 步：练哪一道--**跟着计划走，不让人手抄标识** ✓✓（ADR-0081）。
+       *
+       * **这一步就是原来的「接下来」** ✓✓--**同一个单元只说一次** ✓✓
+       * （ADR-0015）--「去会话页学它」仍然只带学习者与课程，**不自动开会话** ✓✓
+       * （ADR-0081）。
+       *
+       * @param {any} step 看板的 next_step ✓✓。
+       */
+      function renderPracticeTarget(step) {
+        const facts = [];
+        if (step.day !== null && step.day !== undefined) {
+          facts.push(`第 ${step.day + 1} 天`);
+        }
+        if (step.estimated_minutes) {
+          facts.push(`预计 ${step.estimated_minutes} 分钟`);
+        }
+        journeyPracticeMeta.textContent = facts.join(" · ");
+        journeyNext.replaceChildren(
+          el("div", { class: "item-title" }, [
+            el("strong", { text: step.title || step.point_id }),
+          ]),
+          el("p", { class: "muted small", text: step.detail || "" }),
+          el("p", {}, [
+            el("a", {
+              id: "start-link",
+              class: "action-link",
+              href: sessionHref({
+                learner: currentLearner(),
+                course: selectedGoal ? selectedGoal.course_id : "",
+              }),
+              text: "去会话页学它",
+            }),
+          ]),
         );
+        journeyPracticeButton.hidden = false;
+        journeyPracticeButton.disabled = false;
+        if (journeyExercise) {
+          renderExercise();
+        } else {
+          clear(journeyExerciseBox);
+          journeySubmitAnswer.hidden = true;
+          journeySubmitAnswer.disabled = true;
+        }
       }
 
       /**当前目标要求掌握哪些点 ✓✓--**旅程考的就是这些点** ✓✓。 */
@@ -454,63 +571,126 @@
             { method: "POST" },
           );
           showNotice(message, "计划排好了。");
-          journeyDone = true;
           await loadStation();
         } catch (error) {
           showError(message, error);
         }
       }
 
-      function renderNext(step) {
-        clear(nextStep);
-        const kind = step.kind;
-        if (kind === "unit") {
-          nextStep.append(el("div", { class: "item-title" }, [el("strong", { text: step.title })]));
-          nextStep.append(el("p", { text: step.detail }));
-          const facts = [];
-          if (step.estimated_minutes) {
-            facts.push(`预计 ${step.estimated_minutes} 分钟`);
-          }
-          if (step.day !== null && step.day !== undefined) {
-            facts.push(`第 ${step.day + 1} 天`);
-          }
-          if (facts.length) {
-            nextStep.append(el("p", { class: "muted small", text: facts.join(" · ") }));
-          }
-          nextStep.append(
-            el("p", {
-              class: "muted small",
-              text:
-                step.unit_kind === "review"
-                  ? "该复习了——复习单元排在计划最前面。"
-                  : "按计划走——第一个还没学会的单元。",
-            }),
-          );
-        } else if (kind === "weakness") {
-          nextStep.append(el("div", { class: "item-title" }, [el("strong", { text: step.title })]));
-          nextStep.append(el("p", { text: step.detail }));
-          nextStep.append(el("p", { class: "muted small", text: "还没有计划——先补最急的薄弱点。" }));
-        } else if (kind === "done") {
-          nextStep.append(el("p", { text: step.detail }));
-        } else {
-          nextStep.append(el("p", { text: step.detail }));
-          nextStep.append(el("p", { class: "muted small", text: "没有计划，也没有证据——先做一次诊断。" }));
-        }
-        // **「开始」只带学习者与课程** ✓✓--**要学哪个点由学习者在会话页挑** ✓✓
-        // **不会自动开始会话** ✗✗--**会话有副作用** ✓✓（ADR-0081 ✓✓）✓✓。
-        if (step.point_id) {
-          nextStep.append(
-            el("a", {
-              id: "start-link",
-              class: "action-link",
-              href: sessionHref({
-                learner: currentLearner(),
-                course: selectedGoal ? selectedGoal.course_id : "",
+      /**把这次出的题画进第 3 步--**选项里没有「哪个对」** ✓✓（ADR-0063）。 */
+      function renderExercise() {
+        clear(journeyExerciseBox);
+        const exercise = journeyExercise.exercise;
+        journeyExerciseBox.append(el("p", { text: exercise.prompt }));
+        const choices = el("div", { class: "choices" });
+        for (const choice of exercise.choices || []) {
+          choices.append(
+            el("label", { class: "choice" }, [
+              el("input", {
+                type: "radio",
+                name: "journey-choice",
+                value: choice.id,
+                onchange: () => {
+                  journeySubmitAnswer.disabled = false;
+                },
               }),
-              text: "开始",
-            }),
+              el("span", { text: choice.text }),
+            ]),
           );
         }
+        journeyExerciseBox.append(choices);
+        journeySubmitAnswer.hidden = false;
+        journeySubmitAnswer.disabled = true;
+      }
+
+      /**
+       * 出一道练习--**题由模型出，考的是计划里的下一个单元** ✓✓。
+       *
+       * **标识从看板的 next_step 来** ✓✓--**不让人手抄** ✗✗（ADR-0081）；
+       * **题型与难度由这里定** ✓✓（ADR-0079 ✓✓）--选择题的判定是确定的。
+       */
+      async function generatePractice() {
+        const step = lastBoard ? lastBoard.next_step : null;
+        const course = selectedGoal ? selectedGoal.course_id : "";
+        if (!step || step.kind !== "unit" || !step.point_id || !course) {
+          return;
+        }
+        try {
+          const exercise = await api("/exercises/generate", {
+            method: "POST",
+            body: {
+              course_id: course,
+              point_ids: [step.point_id],
+              type: "choice",
+              difficulty: "basic",
+            },
+          });
+          journeyExercise = {
+            exercise,
+            point: { id: step.point_id, title: step.title || step.point_id },
+          };
+          journeyAssessment = null;
+          renderExercise();
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      /**提交作答--**服务端一次做完 提交 → 评估 → 证据 → 进度** ✓✓（ADR-0027）。 */
+      async function submitPracticeAnswer() {
+        const picked = journeyExerciseBox.querySelector("input[name='journey-choice']:checked");
+        if (!journeyExercise || !picked) {
+          showNotice(message, "先选一个选项。", "warn");
+          return;
+        }
+        try {
+          const feedback = await api("/submissions", {
+            method: "POST",
+            body: {
+              learner_id: currentLearner(),
+              exercise_id: journeyExercise.exercise.id,
+              kind: "choices",
+              choices: [picked.value],
+              at: Date.now() / 1000,
+            },
+          });
+          journeyAssessment = { point: journeyExercise.point, feedback };
+          journeyExercise = null;
+          showNotice(
+            message,
+            `这道题的评估：${GRADING_LABELS[feedback.verdict] || feedback.verdict}——第 4 步能看全。`,
+          );
+          await loadStation();
+        } catch (error) {
+          showError(message, error);
+        }
+      }
+
+      /**
+       * 第 4 步：这次的评估 ✓✓。
+       *
+       * **掌握度与进度不在这里重复贴** ✗✗--**它们在导轨与「知识点」段**
+       * ✓✓（ADR-0015）✓✓；第 4 步只讲这次作答的结论。
+       */
+      function renderAssessment() {
+        if (!journeyAssessment) {
+          journeyFeedback.replaceChildren(
+            el("p", {
+              class: "empty",
+              text: "还没有作答——上面「练一道」提交后，评估就出现在这里。",
+            }),
+          );
+          return;
+        }
+        const box = el("div");
+        journeyFeedback.replaceChildren(
+          el("p", {
+            class: "muted small",
+            text: `这次练的是「${journeyAssessment.point.title}」。`,
+          }),
+          box,
+        );
+        renderFeedback(box, journeyAssessment.feedback);
       }
 
       /**
@@ -786,8 +966,15 @@
             now: String(Date.now() / 1000),
           });
           const board = await api(`/dashboard?${params.toString()}`);
+          // **换了目标就把上一轮出的题与评估清掉** ✓✓--**它们只属于那个目标**
+          // ✓✓--**留着会让「练的是哪个点」骗人** ✗✗。
+          if (goalId !== loadedGoalId) {
+            journeyExercise = null;
+            journeyAssessment = null;
+            loadedGoalId = goalId;
+          }
+          lastBoard = board;
           renderRail(board);
-          renderNext(board.next_step);
           renderReviews(
             board.due_reviews,
             board.reviews_at,
@@ -864,7 +1051,6 @@
         clear(goalList);
         clear(goalSelect);
         clear(rail);
-        clear(nextStep);
         clear(reviewsBox);
         clear(changesBox);
         clear(pointsBox);
@@ -877,7 +1063,6 @@
       });
 
       goalSelect.addEventListener("change", () => {
-        journeyDone = false;
         loadStation();
       });
 
@@ -936,6 +1121,8 @@
       journeyGenerate.addEventListener("click", generateQuestions);
       journeySubmit.addEventListener("click", submitDiagnosis);
       journeyPlanButton.addEventListener("click", makePlan);
+      journeyPracticeButton.addEventListener("click", generatePractice);
+      journeySubmitAnswer.addEventListener("click", submitPracticeAnswer);
 
       document.getElementById("create-goal").addEventListener("click", async () => {
         const learnerId = currentLearner();

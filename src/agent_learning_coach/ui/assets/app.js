@@ -112,6 +112,44 @@ export function showNotice(node, message, kind = "") {
   node.append(el("div", { class: `notice ${kind}`.trim(), text: message }));
 }
 
+/**
+ * 把一次作答的评估画出来--**旅程与会话页共用这一份** ✓✓(ADR-0015 ✓✓)。
+ *
+ * **判定只有三态** ✓✓(对 / 错 / 判不了 ✓✓),**「判不了」不许折算成对或错**
+ * ✓✓(ADR-0023 ✓✓);**判不了也没有分数** ✗✗--**而那也不是 0** ✗✗ ✓✓。
+ *
+ * @param {HTMLElement} node 画到哪儿(会被清空)。
+ * @param {any} data 一次作答的反馈:verdict / score / feedback / criteria / attempt。
+ */
+export function renderFeedback(node, data) {
+  clear(node);
+  node.append(
+    el("div", { class: "item-title" }, [
+      el("strong", { text: GRADING_LABELS[data.verdict] || data.verdict }),
+      data.score === null || data.score === undefined
+        ? el("span", { class: "muted small", text: "没有分数" })
+        : el("span", { class: "tag on", text: `${Math.round(data.score * 100)} 分` }),
+      el("span", { class: "muted small", text: `第 ${data.attempt} 次尝试` }),
+    ]),
+  );
+  node.append(el("p", { text: data.feedback }));
+  for (const criterion of data.criteria || []) {
+    node.append(
+      el("div", { class: "criterion" }, [
+        el("div", { class: "head" }, [
+          el("strong", { text: criterion.name || criterion.criterion_id }),
+          el("span", { class: "tag", text: GRADING_LABELS[criterion.verdict] || criterion.verdict }),
+          el("span", { class: "muted small", text: `权重 ${Math.round(criterion.weight * 100)}%` }),
+        ]),
+        criterion.feedback ? el("p", { class: "small", text: criterion.feedback }) : null,
+        el("div", { class: "bar" }, [
+          el("span", { style: `width:${Math.round(criterion.score * 100)}%` }),
+        ]),
+      ]),
+    );
+  }
+}
+
 /**当前的学习者标识。 */
 export function currentLearner() {
   return localStorage.getItem("aglc.learner") || "";

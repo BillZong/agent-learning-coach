@@ -1053,8 +1053,10 @@ def test_the_home_page_shows_the_whole_loop_on_one_screen(
     assert "学习" in page.locator("#rail li.current").inner_text()
     assert page.locator("#rail li.todo").count() == 3
 
-    # **下一步是还没学会的那个** ✓✓--**「开始」带上学习者与课程** ✓✓ ✓✓。
-    assert "闭包" in page.locator("#next-step").inner_text()
+    # **下一步是还没学会的那个** ✓✓--**它在旅程第三步里** ✓✓（ADR-0090）--
+    # **「去会话页学它」带上学习者与课程** ✓✓ ✓✓。
+    assert "闭包" in page.locator("#journey-next").inner_text()
+    assert page.locator("#next-block").count() == 0
     href = page.locator("#start-link").get_attribute("href") or ""
     assert "learner=" in href, href
     assert "course=" in href, href
@@ -1512,7 +1514,8 @@ def test_the_journey_shows_up_when_the_goal_has_no_plan(
 ) -> None:
     """**目标没排好计划时，首页出现「旅程」** ✓✓--**验收第 1 条** ✓✓。
 
-    **已经排好计划的目标不出现它** ✓✓--**旅程排完就让位** ✓✓ ✓✓。
+    **排好计划之后它还在** ✓✓--**前两步收成一行摘要、后两步可做** ✓✓
+    （ADR-0090 取代了第三期的「排完让位」✓✓）✓✓。
 
     Args:
         screen: 浏览器页面 ✓✓。
@@ -1527,7 +1530,7 @@ def test_the_journey_shows_up_when_the_goal_has_no_plan(
     assert page.locator("#journey-generate").is_visible()
     assert page.locator("#journey-plan-button").is_visible()
 
-    # **排好计划的目标就没有旅程了** ✓✓--**旅程让位** ✓✓。
+    # **排好计划的目标也还有旅程** ✓✓--**只是前两步收起来了** ✓✓。
     _, planned_goal_id = _seed_station(
         base_url,
         learner_id,
@@ -1544,13 +1547,19 @@ def test_the_journey_shows_up_when_the_goal_has_no_plan(
         "(id) => {"
         " const select = document.getElementById('goal-select');"
         " const journey = document.getElementById('journey');"
+        " const practice = document.getElementById('journey-step-practice');"
         " return select.value === id"
         "   && journey !== null"
-        "   && journey.hidden;"
+        "   && !journey.hidden"
+        "   && practice !== null"
+        "   && !practice.hidden;"
         "}",
         arg=planned_goal_id,
     )
-    assert not page.locator("#journey").is_visible()
+    assert page.locator("#journey").is_visible()
+    assert not page.locator("#journey-step-diagnose").is_visible()
+    assert not page.locator("#journey-step-plan").is_visible()
+    assert page.locator("#journey-plan").is_visible()
     assert screen.failures == []
 
 
@@ -1654,9 +1663,12 @@ def test_the_journey_makes_a_plan(screen: Screen, base_url: str) -> None:
     page.click("#journey-plan-button")
     page.wait_for_selector("#journey-plan")
 
+    # **前两步收成一行摘要** ✓✓--**计划第几版、几个单元、去哪儿看全** ✓✓
+    # （ADR-0090：不再是一段「计划排好了」的说明）✓✓。
     summary = page.locator("#journey-plan").inner_text()
-    assert "计划排好了" in summary, summary
-    assert "第一个单元" in summary, summary
+    assert "诊断已提交" in summary, summary
+    assert "计划第 1 版" in summary, summary
+    assert "1 个单元" in summary, summary
     assert page.locator("#journey-plan a:has-text('看完整计划')").count() == 1
 
     # **判「会」的点不进计划范围，判「不会」的进** ✓✓--**验收第 5 条** ✓✓。
@@ -1672,8 +1684,12 @@ def test_the_journey_makes_a_plan(screen: Screen, base_url: str) -> None:
     assert all(unit["point_id"] != "k1" for unit in units), units
     assert any(unit["point_id"] == "k2" for unit in units), units
 
-    # **旅程排完就让位** ✓✓--**首页回到「下一步」的常态** ✓✓。
-    assert not page.locator("#journey").is_visible()
+    # **旅程不走** ✓✓--**前两步收成一行摘要、第 3 步接管「接下来」** ✓✓
+    # （ADR-0090 取代了第三期的「排完让位」✗✗）。
+    assert page.locator("#journey").is_visible()
+    assert not page.locator("#journey-step-diagnose").is_visible()
+    assert page.locator("#journey-step-practice").is_visible()
+    assert page.locator("#next-block").count() == 0
 
     # **导轨「诊断」「计划」两段变 done、「学习」段成为 current** ✓✓--**验收第 6 条** ✓✓。
     done = page.locator("#rail li.done")
@@ -1724,5 +1740,241 @@ def test_the_journey_does_not_ask_who_you_are(screen: Screen, base_url: str) -> 
     # **旅程里没有身份输入** ✓✓--**它用的是学习台的上下文** ✓✓。
     assert page.locator("#journey input#learner-id, #journey input#course-id").count() == 0
     # **旅程不自动开始会话** ✓✓--**会话有副作用** ✓✓（ADR-0081 ✓✓）✓✓。
+    assert sessions == []
+    assert screen.failures == []
+
+
+# --- 首页的旅程：练一道与看评估（第四期 · ADR-0090）---------------------
+
+
+def test_the_journey_keeps_going_after_the_plan(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**排好计划之后旅程还在** ✓✓--**前两步收成摘要、后两步可做** ✓✓。
+
+    **ADR-0090 取代了第三期的「排完让位」** ✗✗：练习与评估只发生在计划之后，
+    旅程要是走了，它们就没有地方可做了。**「接下来」并进第三步** ✓✓——
+    同一个单元只说一次（ADR-0015）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _, goal_id = _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey-step-practice:visible")
+
+    assert page.locator("#journey").is_visible()
+    # **前两步收成一行摘要** ✓✓--**它们不再是按钮** ✓✓。
+    assert page.locator("#journey-step-diagnose").count() == 1
+    assert not page.locator("#journey-step-diagnose").is_visible()
+    assert not page.locator("#journey-step-plan").is_visible()
+    summary = page.locator("#journey-plan").inner_text()
+    assert "计划第 1 版" in summary, summary
+    assert page.locator("#journey-plan a:has-text('看完整计划')").count() == 1
+
+    # **第三步接住了「接下来」** ✓✓--**单元名、位置与时长都在这里** ✓✓；
+    # **独立的那一块没了** ✓✓--**同一个单元不说两遍** ✓✓。
+    assert page.locator("#next-block").count() == 0
+    target = page.locator("#journey-next").inner_text()
+    assert "闭包" in target, target
+    assert "第" in page.locator("#journey-practice-meta").inner_text()
+    assert page.locator("#journey-practice").is_enabled()
+    assert "去会话页学它" in target, target
+
+    # **第四步先给空态** ✓✓--**没作答就没有评估** ✓✓--**那不是 0 分** ✓✓。
+    assert page.locator("#journey-step-assess").is_visible()
+    assert "还没有作答" in page.locator("#journey-feedback").inner_text()
+    assert screen.failures == []
+    assert goal_id
+
+
+def test_the_journey_practices_and_assesses(screen: Screen, base_url: str) -> None:
+    """**旅程里能练一道并当场看到评估** ✓✓--**验收第 3、4、5 条** ✓✓。
+
+    **题是对着看板的下一步出的** ✓✓--**不让人手抄标识** ✗✗（ADR-0081）；
+    **答案不外泄** ✓✓（ADR-0063）；**提交一次服务端走完四步** ✓✓（ADR-0027）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey-practice:visible")
+
+    with page.expect_response(
+        lambda response: "/exercises/generate" in response.url,
+    ) as generated:
+        page.click("#journey-practice")
+    payload = generated.value.json()
+    # **答案不外泄** ✓✓--**正确选项与合作答案都不发给浏览器** ✗✗ ✓✓。
+    assert "correct_choices" not in payload, payload
+    assert "expected_answer" not in payload, payload
+    # **考的是计划里还没学会的那个点** ✓✓--**不用手抄** ✗✗ ✓✓。
+    assert generated.value.request.post_data_json["point_ids"] == ["k2"]
+
+    page.wait_for_selector("#journey-exercise .choice")
+    assert "闭包" in page.locator("#journey-exercise").inner_text()
+    page.locator("#journey-exercise input[type='radio']").first.check()
+    page.click("#journey-submit-answer")
+    page.wait_for_selector("#journey-feedback .item-title")
+
+    feedback = page.locator("#journey-feedback").inner_text()
+    assert "这次练的是「闭包」" in feedback, feedback
+    assert "分" in feedback, feedback
+    assert "次尝试" in feedback, feedback
+    assert screen.failures == []
+
+
+def test_a_right_answer_moves_the_plan_forward(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**答对了，那个点就学会、计划往前走** ✓✓--**验收第 6、7 条** ✓✓。
+
+    **mock 的选择题「a」是对的** ✓✓--**判定是确定的** ✓✓；答对之后
+    导轨的「练习」「评估」两段一起变 done（证据与掌握度估计同源）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey-practice:visible")
+    page.click("#journey-practice")
+    page.wait_for_selector("#journey-exercise .choice")
+    page.check("#journey-exercise input[value='a']")
+    page.click("#journey-submit-answer")
+    page.wait_for_selector("#journey-feedback .item-title")
+
+    assert "对" in page.locator("#journey-feedback .item-title").inner_text()
+
+    # **导轨上「练习」「评估」两段变 done** ✓✓--**验收第 7 条** ✓✓。
+    done = page.locator("#rail li.done").all_inner_texts()
+    assert any("练习" in name for name in done), done
+    assert any("评估" in name for name in done), done
+
+    # **那个点学会、下一步前移** ✓✓--**计划里的点都学完了** ✓✓。
+    page.wait_for_function(
+        "() => document.getElementById('journey-next').innerText.includes('都练过了')"
+    )
+    row = page.locator("#points li:has-text('闭包')").inner_text()
+    assert "已学会" in row, row
+    assert screen.failures == []
+
+
+def test_a_wrong_answer_leaves_the_progress_alone(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**答错了不动进度，但证据与掌握度估计照样留下** ✓✓--**验收第 6 条** ✓✓。
+
+    **证据不等于学会** ✓✓（ADR-0018）--「未开始」还是「未开始」✓✓；
+    **可掌握度已经有一个估计了** ✓✓--**而那也不是 0** ✓✓（ADR-0023）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey-practice:visible")
+    page.click("#journey-practice")
+    page.wait_for_selector("#journey-exercise .choice")
+    page.check("#journey-exercise input[value='b']")
+    page.click("#journey-submit-answer")
+    page.wait_for_selector("#journey-feedback .item-title")
+
+    assert "错" in page.locator("#journey-feedback .item-title").inner_text()
+
+    # **进度不动** ✓✓--**那个点还是「未开始」** ✓✓。
+    row = page.locator("#points li:has-text('闭包')").inner_text()
+    assert "未开始" in row, row
+    # **但评估留下了估计** ✓✓--**没有证据才说「还没有练习证据」** ✗✗ ✓✓。
+    assert "还没有练习证据" not in row, row
+    assert "%" in row, row
+    assert screen.failures == []
+
+
+def test_the_journey_practices_without_starting_a_session(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**旅程里练一道不建会话** ✓✓--**验收第 8 条** ✓✓。
+
+    **会话有副作用** ✗✗--**建记录、教练答一句** ✗✗--**旅程只做练习与评估**
+    ✓✓（ADR-0081）✓✓；学习仍然在会话页 ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+
+    sessions: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            sessions.append(request.url) if request.url.endswith("/api/v1/sessions") else None
+        ),
+    )
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey-practice:visible")
+    page.click("#journey-practice")
+    page.wait_for_selector("#journey-exercise .choice")
+    page.locator("#journey-exercise input[type='radio']").first.check()
+    page.click("#journey-submit-answer")
+    page.wait_for_selector("#journey-feedback .item-title")
+
+    # **旅程里没有身份输入** ✓✓--**它用的是学习台的上下文** ✓✓。
+    assert (
+        page.locator(
+            "#journey input#learner-id, #journey input#course-id, #journey input#goal-id"
+        ).count()
+        == 0
+    )
+    # **不自动开始会话** ✓✓--**会话有副作用** ✓✓（ADR-0081）✓✓。
     assert sessions == []
     assert screen.failures == []
