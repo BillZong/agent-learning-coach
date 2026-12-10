@@ -1441,23 +1441,32 @@ async def generate_practice_exercise(
 async def submit_answer(
     request: Request,
     body: SubmissionCreate,
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> FeedbackResponse:
     """**提交一次作答，当场拿到反馈** ✓✓。
 
     **四步在服务端一次走完** ✓✓--**提交 → 评估 → 证据 → 进度** ✓✓
     （ADR-0027 ✓✓）✓✓。
 
+    **只认这个学习者自己的凭证** ✓✓--**它写的是这个人的证据与进度** ✓✓--
+    凭证与请求体里的 ``learner_id`` 不一致就 401 ✓✓（ADR-0070 ✓✓，Day 87 补齐：
+    这条一直写在 ADR-0070 §5 的表里，代码里漏了 ✓✓）✓✓。
+
     Args:
         request: 当前请求 ✓✓。
         body: 请求体 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
 
     Returns:
         **评估反馈** ✓✓--**逐维度结果** ✓✓ ✓✓。
 
     Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个学习者** ✓✓。
         ExerciseNotFoundError: 题目不存在 ✓✓。
         DomainError: 答案与题型不符 ✓✓。
     """
+    # **先认证，再看资源** ✓✓--**没凭证的时候连「题存不存在」都不说** ✗✗ ✓✓。
+    _same_learner(principal, LearnerId(body.learner_id))
     outcome = await _services(request).practice_workflow.submit_and_evaluate(
         learner_id=LearnerId(body.learner_id),
         exercise_id=body.exercise_id,

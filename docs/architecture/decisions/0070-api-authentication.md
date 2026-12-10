@@ -93,6 +93,13 @@ aglc.<learner_id>.<secret>
 **课程层的资源没有保护** ✓✓--**课程是共享材料** ✓✓--**「谁能往课程里加题」是
 另一个问题** ✗✗ ✓✓。
 
+> **补注（Day 87 · [ADR-0091](0091-submission-authentication.md)）**：**上面那张表里
+> `POST /submissions` 的这条校验当时漏了** ✗✗——2026-12-10 实测，无凭证提交返回
+> **404 而不是 401**，现已补上 ✓✓。**同表里 `POST /goals`、`POST /sessions`、
+> `GET /sessions` 三条至今仍没做** ✗✗——记在
+> [`docs/product/current-work.md`](../../product/current-work.md) §3 台账，单独开一轮
+> ✓✓。
+
 ## 后果与边界
 
 - **目标作用域的端点也保护了** ✓✓--**从目标与会话解析出学习者** ✓✓（**路径感知的

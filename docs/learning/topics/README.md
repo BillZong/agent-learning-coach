@@ -129,3 +129,4 @@
 | 84 | 五页的只读上下文条 | [day-84](84-ui-context-bar.md) |
 | 85 | 诊断与计划并进旅程 | [day-85](85-ui-journey.md) |
 | 86 | 练习与评估并进旅程 | [day-86](86-ui-journey-practice.md) |
+| 87 | 提交作答要有凭证 | [day-87](87-submission-authentication.md) |

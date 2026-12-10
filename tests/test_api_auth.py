@@ -274,3 +274,108 @@ def asyncio_run_authenticate(service: Any, api_key: str) -> Any:
     import asyncio
 
     return asyncio.run(service.authenticate(api_key))
+
+
+# --- 提交作答要凭证（Day 87 · ADR-0091）----------------------------------
+
+
+def _submission_body(learner_id: str, exercise_id: str = "ex-whatever") -> dict[str, Any]:
+    """一份最小的作答请求体 ✓✓。
+
+    **题在不在不影响「先认证」这一步** ✓✓--**没凭证的时候连「题存不存在」都不说**
+    ✗✗ ✓✓。
+
+    Args:
+        learner_id: 请求体里写的学习者 ✓✓。
+        exercise_id: 题目标识 ✓✓。
+
+    Returns:
+        请求体 ✓✓。
+    """
+    return {
+        "learner_id": learner_id,
+        "exercise_id": exercise_id,
+        "kind": "choices",
+        "choices": ["a"],
+        "at": 1_700_000_000.0,
+    }
+
+
+def test_submitting_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证就不能提交作答** ✓✓--**它写的是这个人的证据与进度** ✗✗。
+
+    **这一条一直写在 ADR-0070 §5 的表里，代码里漏了** ✗✗--Day 87 补齐 ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    body = _register(client)
+
+    response = client.post(
+        f"{API_PREFIX}/submissions",
+        json=_submission_body(str(body["id"])),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_submitting_with_a_wrong_key_is_401(client: TestClient) -> None:
+    """**乱写的密钥也是 401** ✓✓--**不告诉它错在哪** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    body = _register(client)
+
+    response = client.post(
+        f"{API_PREFIX}/submissions",
+        headers={"Authorization": "Bearer aglc.learner-x.not-a-real-key"},
+        json=_submission_body(str(body["id"])),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_submitting_for_another_learner_is_401(client: TestClient) -> None:
+    """**自己的凭证不能替别人交作业** ✓✓--**不一致就是 401，不给 403** ✗✗ ✓✓。
+
+    **反过来是允许的** ✓✓--**拿着别人的密钥提交别人的** ✓✓--**凭证就是身份**
+    ✓✓（ADR-0070 ✓✓）✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+
+    response = client.post(
+        f"{API_PREFIX}/submissions",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json=_submission_body(str(other["id"])),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_submitting_an_unknown_exercise_without_a_credential_is_401(
+    client: TestClient,
+) -> None:
+    """**先认证，再看资源** ✓✓--**没凭证时连「题在不在」都不说** ✗✗ ✓✓。
+
+    **否则「404 还是 401」就是一个存在性探针** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    body = _register(client)
+
+    response = client.post(
+        f"{API_PREFIX}/submissions",
+        json=_submission_body(str(body["id"]), exercise_id="ex-nobody"),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
