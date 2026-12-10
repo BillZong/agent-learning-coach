@@ -106,6 +106,9 @@ def main() -> None:
     )
     _show(f"登记学习者（{learner.status_code}）", learner.json())
     learner_id = learner.json()["id"]
+    # **凭证挂在客户端上** ✓✓--**建目标、开会话、提交作答都只认这个人自己的**
+    # ✓✓（ADR-0070 ✓✓，Day 87/88 补齐 ✓✓）✓✓。
+    client.headers["Authorization"] = f"Bearer {learner.json()['api_key']}"
 
     # 2. 登记课程
     course = client.post(

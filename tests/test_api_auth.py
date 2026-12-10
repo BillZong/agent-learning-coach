@@ -379,3 +379,149 @@ def test_submitting_an_unknown_exercise_without_a_credential_is_401(
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "unauthorized"
+
+
+# --- 建目标、开会话、列会话也要凭证（Day 88 · ADR-0092）------------------
+
+
+def _goal_body(learner_id: str, course_id: str = "course-unknown") -> dict[str, Any]:
+    """一份最小的建目标请求体 ✓✓。
+
+    **课程是个编的标识** ✓✓--**测的是「先认证」** ✓✓--**没凭证时不该泄露课程在不在**
+    ✗✗ ✓✓。
+
+    Args:
+        learner_id: 请求体里写的学习者 ✓✓。
+        course_id: 课程标识 ✓✓。
+
+    Returns:
+        请求体 ✓✓。
+    """
+    return {
+        "learner_id": learner_id,
+        "course_id": course_id,
+        "statement": "掌握作用域",
+        "outcomes": ["能解释作用域"],
+    }
+
+
+def _session_body(learner_id: str) -> dict[str, Any]:
+    """一份最小的开会话请求体 ✓✓--**课程与知识点都是编的** ✓✓。
+
+    Args:
+        learner_id: 请求体里写的学习者 ✓✓。
+
+    Returns:
+        请求体 ✓✓。
+    """
+    return {
+        "learner_id": learner_id,
+        "course_id": "course-unknown",
+        "focus_point_id": "k1",
+        "mode": "direct",
+        "at": 1_700_000_000.0,
+    }
+
+
+def test_registering_a_goal_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证就不能给谁建目标** ✓✓--**目标得挂在某个学习者名下** ✗✗。
+
+    **这一条一直写在 ADR-0070 §5 的表里，代码里漏了** ✗✗--Day 88 补齐 ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    body = _register(client)
+
+    response = client.post(f"{API_PREFIX}/goals", json=_goal_body(str(body["id"])))
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_registering_a_goal_for_another_learner_is_401(client: TestClient) -> None:
+    """**自己的凭证不能替别人建目标** ✓✓--**不一致就是 401** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+
+    response = client.post(
+        f"{API_PREFIX}/goals",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json=_goal_body(str(other["id"])),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_starting_a_session_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证也开不了会话** ✓✓--**会话同样挂在学习者名下** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    body = _register(client)
+
+    response = client.post(f"{API_PREFIX}/sessions", json=_session_body(str(body["id"])))
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_starting_a_session_for_another_learner_is_401(client: TestClient) -> None:
+    """**自己的凭证不能替别人开会话** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+
+    response = client.post(
+        f"{API_PREFIX}/sessions",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json=_session_body(str(other["id"])),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_listing_sessions_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证列不了会话** ✓✓--**会话记录里有对话，那是学习者的事** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    body = _register(client)
+
+    response = client.get(
+        f"{API_PREFIX}/sessions",
+        params={"learner_id": str(body["id"]), "course_id": "course-unknown"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_listing_another_learners_sessions_is_401(client: TestClient) -> None:
+    """**拿自己的钥匙列别人的会话也是 401** ✓✓--**不建枚举口** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+
+    response = client.get(
+        f"{API_PREFIX}/sessions",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        params={"learner_id": str(other["id"]), "course_id": "course-unknown"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"

@@ -511,19 +511,30 @@ async def read_course(
 async def register_goal(
     request: Request,
     body: GoalCreate,
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> GoalResponse:
     """登记一个学习目标 ✓✓。
 
     **跨聚合一致性由应用层判** ✓✓——**目标引用的知识点必须真的在那门课里** ✓✓，
     **否则拒绝保存** ✓✓ ✓✓。
 
+    **目标得挂在某个学习者名下** ✓✓--**只认这个人自己的凭证** ✓✓--请求体里的
+    ``learner_id`` 不是自己就 401 ✓✓（ADR-0070 ✓✓，Day 88 补齐 ✓✓）✓✓。
+
     Args:
         request: 当前请求 ✓✓。
         body: 请求体 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
 
     Returns:
         落库后的目标 ✓✓。
+
+    Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个学习者** ✓✓。
+        DomainError: 目标引用的知识点不在课程里 ✓✓。
     """
+    # **先认证，再看课程** ✓✓--**没凭证时连「课程在不在」都不说** ✗✗ ✓✓。
+    _same_learner(principal, LearnerId(body.learner_id))
     record = await _services(request).registration.register_goal(
         learner_id=LearnerId(body.learner_id),
         course_id=CourseId(body.course_id),
@@ -1165,16 +1176,26 @@ async def read_dashboard(  # noqa: PLR0917 -- 六个参数都是这个端点要�
 async def start_session(
     request: Request,
     body: SessionCreate,
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> SessionResponse:
     """**开始一场会话** ✓✓--**围绕一个知识点** ✓✓ ✓✓。
+
+    **会话也挂在学习者名下** ✓✓--**只认这个人自己的凭证** ✓✓--请求体里的
+    ``learner_id`` 不是自己就 401 ✓✓（ADR-0070 ✓✓，Day 88 补齐 ✓✓）✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         body: 请求体 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
 
     Returns:
         新建的会话 ✓✓。
+
+    Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个学习者** ✓✓。
     """
+    # **先认证，再看课程与知识点** ✓✓--**没凭证时什么都不说** ✗✗ ✓✓。
+    _same_learner(principal, LearnerId(body.learner_id))
     service = _services(request).sessions
     session = await service.start(
         learner_id=LearnerId(body.learner_id),
@@ -1197,17 +1218,26 @@ async def list_sessions(
     request: Request,
     learner_id: Annotated[str, Query(description="学习者标识")],
     course_id: Annotated[str, Query(description="课程标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> list[SessionResponse]:
     """**列出一个学习者在一门课上的会话** ✓✓。
+
+    **只认这个人自己的凭证** ✓✓--``learner_id`` 不是自己就 401 ✓✓
+    （ADR-0070 ✓✓，Day 88 补齐 ✓✓）✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         learner_id: 学习者标识 ✓✓。
         course_id: 课程标识 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
 
     Returns:
         会话列表 ✓✓。
+
+    Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个学习者** ✓✓。
     """
+    _same_learner(principal, LearnerId(learner_id))
     sessions = await _services(request).sessions.list_for_learner(LearnerId(learner_id))
     return [
         session_to_response(record.value)

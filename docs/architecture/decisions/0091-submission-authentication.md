@@ -37,7 +37,7 @@ ADR-0070 定了「学习者作用域的端点要凭证」，§5 的表里明确�
 
 - 好处：证据、进度与提交记录**不再能被别人代写**；错误码与 ADR-0070 的表对齐；「404 还是 401」不再是探针。
 - 代价：**任何不带凭证调用 `POST /submissions` 的客户端会从 201 变成 401**。仓库里的调用方本来就带凭证（`tests/support.py` 的 `authenticate`、`examples/seed_demo.py` 的 `headers`、界面里的 `api()`）；外部客户端要跟着改。
-- 代价（未做）：`POST /goals`、`POST /sessions`、`GET /sessions` 三处同类漏项仍在台账上（`docs/product/current-work.md` §3）。
+- 代价（未做）：`POST /goals`、`POST /sessions`、`GET /sessions` 三处同类漏项仍在台账上（`docs/product/current-work.md` §3）——**Day 88 已一起补齐**，见 [ADR-0092](0092-goal-and-session-authentication.md)。
 
 ## 被否掉的方案
 

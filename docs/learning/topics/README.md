@@ -130,3 +130,4 @@
 | 85 | 诊断与计划并进旅程 | [day-85](85-ui-journey.md) |
 | 86 | 练习与评估并进旅程 | [day-86](86-ui-journey-practice.md) |
 | 87 | 提交作答要有凭证 | [day-87](87-submission-authentication.md) |
+| 88 | 建目标、开会话也要凭证 | [day-88](88-goal-and-session-authentication.md) |

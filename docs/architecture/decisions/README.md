@@ -110,3 +110,4 @@
 | [0089](0089-ui-journey.md) | 诊断与计划并进旅程--首页内走完两步 | 已接受 |
 | [0090](0090-ui-journey-practice.md) | 练习与评估并进旅程--旅程常驻四步 | 已接受 |
 | [0091](0091-submission-authentication.md) | 提交作答要有凭证--补上 ADR-0070 漏掉的那一条 | 已接受 |
+| [0092](0092-goal-and-session-authentication.md) | 建目标、开会话、列会话也要凭证--三条同类漏项补齐 | 已接受 |
