@@ -702,20 +702,28 @@ async def record_diagnosis(
 async def read_diagnosis(
     request: Request,
     diagnosis_id: Annotated[str, Path(description="诊断标识")],
+    principal: Annotated[LearnerId, Depends(_principal)],
 ) -> DiagnosisResponse:
     """读取一次诊断 ✓✓。
+
+    **诊断里有学习者的作答与判定** ✓✓--**只认这个人自己的凭证** ✓✓--不是他的就是
+    401 ✓✓（ADR-0070 ✓✓，Day 88 补齐 ✓✓）✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         diagnosis_id: 诊断标识 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
 
     Returns:
         诊断 ✓✓。
 
     Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个学习者的诊断** ✓✓。
         NotFoundError: 诊断不存在 ✓✓。
     """
     record = await _services(request).registration.get_diagnosis(DiagnosisId(diagnosis_id))
+    # **诊断自己写着它是谁的** ✓✓--**不用绕道目标去解析主人** ✓✓。
+    _same_learner(principal, record.value.learner_id)
     return diagnosis_to_response(record.value, record.revision)
 
 

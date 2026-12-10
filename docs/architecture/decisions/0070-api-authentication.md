@@ -97,7 +97,7 @@ aglc.<learner_id>.<secret>
 > `POST /submissions` 的这条校验当时漏了** ✗✗——2026-12-10 实测，无凭证提交返回
 > **404 而不是 401**，现已补上 ✓✓。
 >
-> **补注（Day 88 · [ADR-0092](0092-goal-and-session-authentication.md)）**：**同表里
+> **补注（Day 88 · [ADR-0092](0092-learner-scoped-endpoints.md)）**：**同表里
 > `POST /goals`、`POST /sessions`、`GET /sessions` 三条当时也没做** ✗✗，现已一起补齐
 > ✓✓——**这张表现在与代码一致** ✓✓。
 

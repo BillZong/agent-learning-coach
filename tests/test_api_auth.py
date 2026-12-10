@@ -525,3 +525,118 @@ def test_listing_another_learners_sessions_is_401(client: TestClient) -> None:
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "unauthorized"
+
+
+# --- 读诊断也要凭证（Day 88 续 · ADR-0092）-------------------------------
+
+
+def _diagnosis_id_for(client: TestClient, learner: dict[str, Any]) -> str:
+    """**给某个学习者造一条诊断** ✓✓--**「不会」的判定不需要依据** ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+        learner: 学习者响应体（含 id 与 api_key）✓✓。
+
+    Returns:
+        诊断标识 ✓✓。
+    """
+    headers = {"Authorization": f"Bearer {learner['api_key']}"}
+    course = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "Python 基础",
+            "points": [{"id": "k1", "title": "作用域", "summary": "会解释作用域"}],
+        },
+    ).json()
+    goal = client.post(
+        f"{API_PREFIX}/goals",
+        headers=headers,
+        json={
+            "learner_id": learner["id"],
+            "course_id": course["id"],
+            "statement": "掌握作用域",
+            "outcomes": ["能解释作用域"],
+        },
+    ).json()
+    # **判定要带依据** ✓✓--**依据就是那道题的作答** ✓✓（ADR-0023 ✓✓）✓✓。
+    exercise = client.post(
+        f"{API_PREFIX}/goals/{goal['id']}/exercises",
+        headers=headers,
+        json={"prompt": "变量在外层函数里还能访问到吗？", "point_id": "k1"},
+    )
+    assert exercise.status_code == 201, exercise.text
+    diagnosis = client.post(
+        f"{API_PREFIX}/goals/{goal['id']}/diagnoses",
+        headers=headers,
+        json={
+            "at": 1_700_000_000.0,
+            "verdicts": [
+                {
+                    "point_id": "k1",
+                    "verdict": "gap",
+                    "reason": "不会",
+                    "evidence": [
+                        {
+                            "exercise_id": exercise.json()["id"],
+                            "answer": "不能访问",
+                            "grading": "incorrect",
+                        },
+                    ],
+                },
+            ],
+        },
+    )
+    assert diagnosis.status_code == 201, diagnosis.text
+    return str(diagnosis.json()["id"])
+
+
+def test_reading_a_diagnosis_without_a_credential_is_401(client: TestClient) -> None:
+    """**没有凭证读不了诊断** ✓✓--**诊断里有学习者的作答与判定** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    diagnosis_id = _diagnosis_id_for(client, learner)
+
+    response = client.get(f"{API_PREFIX}/diagnoses/{diagnosis_id}")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_another_learners_diagnosis_is_401(client: TestClient) -> None:
+    """**拿自己的钥匙读别人的诊断也是 401** ✓✓--**不建枚举口** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    diagnosis_id = _diagnosis_id_for(client, other)
+
+    response = client.get(
+        f"{API_PREFIX}/diagnoses/{diagnosis_id}",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_reading_your_own_diagnosis_works(client: TestClient) -> None:
+    """**用自己的钥匙读自己的诊断照旧 200** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    diagnosis_id = _diagnosis_id_for(client, learner)
+
+    response = client.get(
+        f"{API_PREFIX}/diagnoses/{diagnosis_id}",
+        headers={"Authorization": f"Bearer {learner['api_key']}"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == diagnosis_id
