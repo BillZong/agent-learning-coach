@@ -127,3 +127,4 @@
 | 82 | 文档的入口层与分层主线 | [day-82](82-docs-index-and-layered-core.md) |
 | 83 | 首页学习台 | [day-83](83-ui-home-station.md) |
 | 84 | 五页的只读上下文条 | [day-84](84-ui-context-bar.md) |
+| 85 | 诊断与计划并进旅程 | [day-85](85-ui-journey.md) |

@@ -32,6 +32,10 @@ from agent_learning_coach.core.application.dashboard import (
     DashboardService,
     DashboardView,
 )
+from agent_learning_coach.core.application.diagnosis_questions import (
+    DiagnosticQuestionService,
+    GeneratedDiagnosticQuestion,
+)
 from agent_learning_coach.core.application.grounding import (
     GroundingOutcome,
     GroundingPolicy,
@@ -135,9 +139,11 @@ __all__ = [
     "DashboardPoint",
     "DashboardService",
     "DashboardView",
+    "DiagnosticQuestionService",
     "DirectTeacher",
     "DocumentRequest",
     "EvidenceMasterySource",
+    "GeneratedDiagnosticQuestion",
     "GeneratedPractice",
     "GroundingOutcome",
     "GroundingPolicy",

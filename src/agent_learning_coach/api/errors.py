@@ -35,7 +35,9 @@
 | ``DomainError`` | 422 | **内容违反领域规则** ✓✓——**请求本身合法，事实不合法** ✓✓ |
 | ``NotFoundError`` | 404 | 引用的记录不存在 ✓✓ |
 | ``WorkflowError`` | 409 | **用例执行失败** ✓✓——**状态冲突** ✓✓ |
-| ``ConflictError`` | 409 | **乐观锁冲突** ✓✓——**别人先改了** ✓✓ |
+| ``ConflictError`` | 409 | **乐观锁冲突** ✓✓--**别人先改了** ✓✓ |
+| ``ExerciseGenerationError`` | 503 | **模型没能产出合格的题目** ✓✓--**上游不可用** ✓✓ |
+| ``PracticeExerciseGenerationError`` | 503 | **模型没能产出合格的练习** ✓✓ |
 | 其它 | 500 | 服务端问题 ✓✓ |
 
 **为什么领域错误是 422 而不是 400** ✓✓：**400 是「请求语法错了」** ✓✓，
@@ -56,6 +58,10 @@ from agent_learning_coach.core.application.authentication import UnauthorizedErr
 from agent_learning_coach.core.application.submission import ExerciseNotFoundError
 from agent_learning_coach.core.application.workflow import NotFoundError, WorkflowError
 from agent_learning_coach.core.learning.domain import DomainError
+from agent_learning_coach.core.learning.exercise_generation import (
+    PracticeExerciseGenerationError,
+)
+from agent_learning_coach.core.learning.generation import ExerciseGenerationError
 from agent_learning_coach.core.storage.errors import ConflictError
 
 VALIDATION_ERROR = "validation_error"
@@ -82,6 +88,10 @@ UNAUTHORIZED = "unauthorized"
 
 INTERNAL_ERROR = "internal_error"
 """服务端问题 ✓✓。"""
+
+GENERATION_FAILED = "generation_failed"
+"""**模型没能产出合格的题目** ✓✓--**503** ✓✓--**上游不可用，不是请求错了**
+✓✓--**空壳 500 会让人以为是自己写错了** ✗✗ ✓✓。"""
 
 
 def _error_body(
@@ -235,6 +245,47 @@ def install_error_handlers(app: FastAPI) -> None:
             content=_error_body(CONFLICT, str(exc)),
         )
 
+    @app.exception_handler(ExerciseGenerationError)
+    async def _generation_failed(
+        request: Request,
+        exc: ExerciseGenerationError,
+    ) -> JSONResponse:
+        """**模型没能产出合格的题目** ✓✓。
+
+        **上游不可用，不是请求错了** ✓✓--**所以是 503 而不是 422** ✓✓--**空壳
+        500 会让人以为是自己写错了** ✗✗ ✓✓。
+
+        Args:
+            request: 当前请求 ✓✓。
+            exc: 生成异常 ✓✓。
+
+        Returns:
+            503 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=503,
+            content=_error_body(GENERATION_FAILED, str(exc)),
+        )
+
+    @app.exception_handler(PracticeExerciseGenerationError)
+    async def _practice_generation_failed(
+        request: Request,
+        exc: PracticeExerciseGenerationError,
+    ) -> JSONResponse:
+        """**模型没能产出合格的练习** ✓✓--**同一件事，同一个回答** ✓✓。
+
+        Args:
+            request: 当前请求 ✓✓。
+            exc: 生成异常 ✓✓。
+
+        Returns:
+            503 响应 ✓✓。
+        """
+        return JSONResponse(
+            status_code=503,
+            content=_error_body(GENERATION_FAILED, str(exc)),
+        )
+
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         """框架自己抛的 HTTP 错误 ✓✓——**也用同一个形状** ✓✓。
@@ -279,6 +330,7 @@ def _jsonable(value: Any) -> Any:
 __all__ = [
     "CONFLICT",
     "DOMAIN_ERROR",
+    "GENERATION_FAILED",
     "INTERNAL_ERROR",
     "NOT_FOUND",
     "UNAUTHORIZED",

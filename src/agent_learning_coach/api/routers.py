@@ -39,6 +39,8 @@ from agent_learning_coach.api.schemas import (
     DiagnosisCreate,
     DiagnosisResponse,
     DiagnosticExerciseCreate,
+    DiagnosticExerciseGenerate,
+    DiagnosticExerciseGeneratedResponse,
     DiagnosticExerciseResponse,
     DueReviewResponse,
     ExerciseResponse,
@@ -707,6 +709,73 @@ async def read_diagnosis(
 
 
 # --- 学习计划 -------------------------------------------------------------
+
+
+@diagnosis_router.post(
+    "/goals/{goal_id}/exercises/generate",
+    response_model=DiagnosticExerciseGeneratedResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="为目标生成诊断题",
+)
+async def generate_exercises(
+    request: Request,
+    body: DiagnosticExerciseGenerate,
+    goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
+    response: Response,
+) -> DiagnosticExerciseGeneratedResponse:
+    """**为目标生成诊断题** ✓✓--**题目由模型出** ✓✓。
+
+    **核心层的生成器早就有了** ✓✓（Topic 21 ✓✓）——**它缺的是端点** ✓✓，
+    **诊断题于是只能手写** ✗✗。**这一条补的就是那一块** ✓✓（与 Day 75 补练习
+    生成入口是同一件事 ✓✓）✓✓。
+
+    **考哪些点** ✓✓--**给了就按给的** ✓✓，**不给就按目标要求的全部** ✓✓--
+    **诊断是给目标服务的** ✓✓ ✓✓。
+
+    **同内容不重复入库** ✓✓--**标识由内容推导** ✓✓--**第二次拿回同一条** ✓✓
+    （**重复生成是覆盖，不是追加** ✓✓）--**所以第二次是 200 而不是 201** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        body: 请求体 ✓✓。
+        goal_id: 目标标识 ✓✓。
+        principal: 调用方 ✓✓--**必须是这个目标的主人** ✓✓ ✓✓。
+        response: 响应对象 ✓✓--**用来区分新建与已有** ✓✓ ✓✓。
+
+    Returns:
+        生成的题目 ✓✓--**附带「是新建的还是已有的」** ✓✓ ✓✓。
+
+    Raises:
+        NotFoundError: 目标不存在 ✓✓；**要的点不在目标要求里** ✗✗ ✓✓。
+        DomainError: 模型没能产出合格的题目 ✓✓。
+    """
+    outcome = await _services(request).diagnosis_questions.generate_for_goal(
+        GoalId(goal_id),
+        point_ids=(
+            tuple(KnowledgePointId(item) for item in body.point_ids)
+            if body.point_ids is not None
+            else None
+        ),
+        difficulty=body.difficulty,
+    )
+    created = any(item.created for item in outcome)
+    response.status_code = 201 if created else 200
+    return DiagnosticExerciseGeneratedResponse(
+        exercises=[
+            DiagnosticExerciseResponse(
+                id=str(item.exercise.id),
+                prompt=item.exercise.prompt,
+                point_id=(
+                    str(item.exercise.point_id) if item.exercise.point_id is not None else None
+                ),
+                difficulty=item.exercise.difficulty,
+                expected_answer=item.exercise.expected_answer,
+            )
+            for item in outcome
+        ],
+        created=created,
+    )
 
 
 @diagnosis_router.post(

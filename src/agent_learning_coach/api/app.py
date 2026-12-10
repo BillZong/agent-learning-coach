@@ -178,6 +178,39 @@ def _mock_exercise_payload(text: str) -> dict[str, Any]:
     return payload
 
 
+def _mock_diagnostic_payload(text: str) -> dict[str, Any]:
+    """**按出题请求拼一份合格的诊断题** ✓✓。
+
+    **它读的是请求里写明的事实** ✓✓--**知识点与难度** ✓✓--**不然质量闸会把它
+    拦下来** ✗✗--**拦下来就等于没有生成入口** ✗✗ ✓✓。
+
+    **题面里必须提到那个知识点** ✓✓--**领域层据此判断「题目针对这个点」**
+    ✓✓--**提不到就是跑题** ✗✗ ✓✓。
+
+    Args:
+        text: 出题请求的正文 ✓✓。
+
+    Returns:
+        符合结构层与领域层要求的输出 ✓✓。
+
+    Raises:
+        ValueError: 请求里读不出知识点或难度 ✗✗--**那是格式变了** ✗✗--**要让
+            演示立刻坏掉，而不是悄悄出一道错的题** ✗✗ ✓✓。
+    """
+    point_match = re.search(r"^知识点：(.+)$", text, re.MULTILINE)
+    difficulty_match = re.search(r"要求难度：(\S+)", text)
+    if point_match is None or difficulty_match is None:
+        raise ValueError(f"mock 出诊断题看不懂这个请求：{text[:120]}")
+    title = point_match.group(1).strip()
+    difficulty = _MOCK_DIFFICULTY_BY_LABEL[difficulty_match.group(1)]
+    return {
+        "prompt": f"围绕「{title}」：请用自己的话解释它是什么，以及它为什么重要。",
+        "expected_answer": f"能说清「{title}」的定义与作用，而不是只背结论。",
+        "difficulty": difficulty,
+        "rationale": f"要求解释 {title} 的含义，暴露是否真的理解它而不是只记得结论。",
+    }
+
+
 def _mock_llm() -> MockLLMClient:
     """**造一个能说教学话的 mock 客户端** ✓✓。
 
@@ -208,9 +241,15 @@ def _mock_llm() -> MockLLMClient:
             模型响应 ✓✓。
         """
         text = extract_text(request.contents)
-        if "课程出题老师" in " ".join(request.instructions):
+        instructions = " ".join(request.instructions)
+        if "课程出题老师" in instructions:
             payload: dict[str, Any] = _mock_exercise_payload(text)
             model = "mock-exercise"
+        elif "诊断题" in instructions:
+            # **诊断题与练习题是两种结构** ✓✓--**诊断题要的是「题面 + 参考答案 +
+            # 出题理由」** ✓✓--**不给对结构，生成层就会把它拒掉** ✗✗ ✓✓。
+            payload = _mock_diagnostic_payload(text)
+            model = "mock-diagnostic"
         else:
             payload = {
                 "explanation": f"（mock 模型的答复）你问的是：{text}",

@@ -481,3 +481,44 @@ th {
 [hidden] {
   display: none !important;
 }
+
+/* --- 旅程（首页：诊断 → 计划）------------------------------------------ */
+
+.journey-steps {
+  margin: 0;
+  padding-left: 22px;
+  list-style: none;
+}
+
+.journey-steps > li {
+  border-left: 2px solid var(--border);
+  padding: 0 0 14px 14px;
+  margin-bottom: 12px;
+}
+
+.journey-steps > li:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.step-mark {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  text-align: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}

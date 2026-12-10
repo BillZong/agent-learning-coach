@@ -114,7 +114,7 @@ class ExerciseRequest:
     """要验证的能力结果（来自目标的能力要求），供模型对齐考什么。"""
 
 
-@dataclass(frozen=True)
+@dataclass
 class ExerciseGenerationError(Exception):
     """题目生成失败。
 
@@ -123,6 +123,10 @@ class ExerciseGenerationError(Exception):
     **摘要与细节并存**（ADR-0022）：``message`` 是给调用方与日志看的摘要；
     ``detail`` 是原始错误细节（含厂商的原始条目），排查问题时才需要展开。
     摘要可以被改写或截断，事实不会——这是两者的分工。
+
+    **它不是 frozen 的** ✗✗--**异常要能挂 ``__traceback__``** ✓✓--**框架接住
+    异常时会给它挂上调用栈** ✓✓--**frozen 会让那一步直接崩** ✗✗--**于是
+    「模型挂了」变成一个看不懂的 500** ✗✗ ✓✓。
     """
 
     message: str

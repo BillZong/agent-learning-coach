@@ -1451,3 +1451,278 @@ def test_refreshing_a_page_loads_it_again(screen: Screen, base_url: str) -> None
     page.wait_for_selector("#plan table tbody tr")
     assert page.locator("#context-bar").is_visible()
     assert screen.failures == []
+
+
+# --- 首页的旅程（第三期 · ADR-0089）--------------------------------------
+
+
+def _seed_fresh_goal(
+    base: str,
+    learner_id: str,
+    api_key: str,
+) -> tuple[str, str]:
+    """**造一个「还没排好计划」的目标** ✓✓--**旅程正是为它准备的** ✓✓。
+
+    **它要求两个点** ✓✓--**k1 判「会」、k2 判「不会」** ✓✓--**于是计划里只剩
+    k2** ✓✓--**范围 = 要求的点 − 已学会** ✓✓（ADR-0024 ✓✓）✓✓。
+
+    Args:
+        base: 服务根地址 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        api_key: 明文凭证 ✓✓。
+
+    Returns:
+        课程标识与目标标识 ✓✓。
+    """
+    with httpx.Client(base_url=f"{base}/api/v1", timeout=30) as client:
+        course = client.post(
+            "/courses",
+            json={
+                "title": "Python 基础",
+                "points": [
+                    {"id": "k1", "title": "作用域", "summary": "会解释作用域"},
+                    {"id": "k2", "title": "闭包", "summary": "会解释闭包"},
+                ],
+            },
+        )
+        course.raise_for_status()
+        course_id = str(course.json()["id"])
+        goal = client.post(
+            "/goals",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "learner_id": learner_id,
+                "course_id": course_id,
+                "statement": "掌握作用域与闭包",
+                "outcomes": ["能解释作用域", "能解释闭包"],
+                "requirements": [
+                    {"point_id": "k1", "outcome": "能解释作用域"},
+                    {"point_id": "k2", "outcome": "能解释闭包"},
+                ],
+                "daily_effort": {"minutes_per_day": 30},
+            },
+        )
+        goal.raise_for_status()
+    return course_id, str(goal.json()["id"])
+
+
+def test_the_journey_shows_up_when_the_goal_has_no_plan(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**目标没排好计划时，首页出现「旅程」** ✓✓--**验收第 1 条** ✓✓。
+
+    **已经排好计划的目标不出现它** ✓✓--**旅程排完就让位** ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_fresh_goal(base_url, learner_id, api_key)
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey:visible")
+    assert page.locator("#journey-generate").is_visible()
+    assert page.locator("#journey-plan-button").is_visible()
+
+    # **排好计划的目标就没有旅程了** ✓✓--**旅程让位** ✓✓。
+    _, planned_goal_id = _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+    _open(page, f"{base_url}/ui/index.html")
+    # **记住那个目标再重载** ✓✓--**页面会自己选中它** ✓✓--**不手动切** ✗✗--
+    # **手动切会与页面自己那次加载赛跑** ✗✗--**谁后画完谁说了算** ✗✗ ✓✓。
+    page.evaluate("(id) => localStorage.setItem('aglc.goal', id)", planned_goal_id)
+    _open(page, f"{base_url}/ui/index.html")
+    # **等这一屏真的换成那个目标** ✓✓--**切换会重画整块** ✓✓。
+    page.wait_for_function(
+        "(id) => {"
+        " const select = document.getElementById('goal-select');"
+        " const journey = document.getElementById('journey');"
+        " return select.value === id"
+        "   && journey !== null"
+        "   && journey.hidden;"
+        "}",
+        arg=planned_goal_id,
+    )
+    assert not page.locator("#journey").is_visible()
+    assert screen.failures == []
+
+
+def test_the_journey_generates_a_question_for_every_point(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**旅程第一步为每个要求点生成一道题** ✓✓--**验收第 2 条** ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_fresh_goal(base_url, learner_id, api_key)
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey:visible")
+    page.click("#journey-generate")
+    page.wait_for_selector("#journey-questions li")
+
+    rows = page.locator("#journey-questions li")
+    assert rows.count() == 2
+    texts = rows.all_inner_texts()
+    assert any("作用域" in text for text in texts), texts
+    assert any("闭包" in text for text in texts), texts
+    assert screen.failures == []
+
+
+def test_the_journey_records_the_diagnosis(screen: Screen, base_url: str) -> None:
+    """**旅程里答完能提交诊断** ✓✓--**每个点一条判定** ✓✓--**验收第 3 条** ✓✓。
+
+    **判「会」的那条带依据** ✓✓--**「会 / 不会」没有依据会被领域层拒绝**
+    ✓✓（ADR-0023 ✓✓）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id, goal_id = _seed_fresh_goal(base_url, learner_id, api_key)
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey:visible")
+    page.click("#journey-generate")
+    page.wait_for_selector("#journey-questions li")
+
+    rows = page.locator("#journey-questions li")
+    rows.nth(0).locator("textarea").fill("变量只在定义它的函数里可见。")
+    rows.nth(0).locator("select").select_option("known")
+    rows.nth(1).locator("textarea").fill("不太确定闭包是什么。")
+    rows.nth(1).locator("select").select_option("gap")
+    page.click("#journey-submit")
+    page.wait_for_selector("#message .notice:has-text('诊断记下了')")
+
+    with httpx.Client(base_url=f"{base_url}/api/v1", timeout=30) as client:
+        response = client.get(
+            f"/goals/{goal_id}/diagnoses",
+            headers={"Authorization": f"Bearer {api_key}"},
+        )
+    response.raise_for_status()
+    diagnoses = response.json()
+    assert len(diagnoses) == 1
+    verdicts = diagnoses[0]["verdicts"]
+    assert len(verdicts) == 2
+    known = [item for item in verdicts if item["verdict"] == "known"]
+    assert len(known) == 1
+    assert known[0]["evidence"], known
+    assert screen.failures == []
+    assert course_id
+
+
+def test_the_journey_makes_a_plan(screen: Screen, base_url: str) -> None:
+    """**旅程第二步能排计划** ✓✓--**诊断 → 进度 → 计划是一步** ✓✓--**验收第 4、5 条** ✓✓。
+
+    **判「会」的点不进计划范围** ✓✓--**判「不会」的进** ✓✓（ADR-0024 ✓✓）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _, goal_id = _seed_fresh_goal(base_url, learner_id, api_key)
+
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey:visible")
+    page.click("#journey-generate")
+    page.wait_for_selector("#journey-questions li")
+
+    rows = page.locator("#journey-questions li")
+    rows.nth(0).locator("textarea").fill("变量只在定义它的函数里可见。")
+    rows.nth(0).locator("select").select_option("known")
+    rows.nth(1).locator("textarea").fill("不太确定闭包是什么。")
+    rows.nth(1).locator("select").select_option("gap")
+    page.click("#journey-submit")
+    page.wait_for_selector("#message .notice:has-text('诊断记下了')")
+
+    page.click("#journey-plan-button")
+    page.wait_for_selector("#journey-plan")
+
+    summary = page.locator("#journey-plan").inner_text()
+    assert "计划排好了" in summary, summary
+    assert "第一个单元" in summary, summary
+    assert page.locator("#journey-plan a:has-text('看完整计划')").count() == 1
+
+    # **判「会」的点不进计划范围，判「不会」的进** ✓✓--**验收第 5 条** ✓✓。
+    with httpx.Client(base_url=f"{base_url}/api/v1", timeout=30) as client:
+        versions = client.get(
+            f"/goals/{goal_id}/plan/versions",
+            headers={"Authorization": f"Bearer {api_key}"},
+        )
+    versions.raise_for_status()
+    payload = versions.json()
+    units = payload[-1]["plan"]["units"]
+    assert units, payload
+    assert all(unit["point_id"] != "k1" for unit in units), units
+    assert any(unit["point_id"] == "k2" for unit in units), units
+
+    # **旅程排完就让位** ✓✓--**首页回到「下一步」的常态** ✓✓。
+    assert not page.locator("#journey").is_visible()
+
+    # **导轨「诊断」「计划」两段变 done、「学习」段成为 current** ✓✓--**验收第 6 条** ✓✓。
+    done = page.locator("#rail li.done")
+    assert done.count() == 2, page.locator("#rail").inner_text()
+    done_names = done.all_inner_texts()
+    assert any("诊断" in name for name in done_names), done_names
+    assert any("计划" in name for name in done_names), done_names
+    current = page.locator("#rail li.current")
+    assert current.count() == 1
+    assert "学习" in current.inner_text()
+    assert screen.failures == []
+
+
+def test_the_journey_does_not_ask_who_you_are(screen: Screen, base_url: str) -> None:
+    """**旅程不引入任何身份输入** ✓✓--**也不自动开始会话** ✓✓--**验收第 10 条** ✓✓。
+
+    **会话有副作用** ✗✗--**自动开始就是替学习者做决定** ✗✗（ADR-0081 ✓✓）✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_fresh_goal(base_url, learner_id, api_key)
+
+    sessions: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            sessions.append(request.url) if request.url.endswith("/api/v1/sessions") else None
+        ),
+    )
+    _open(page, f"{base_url}/ui/index.html")
+    page.wait_for_selector("#journey:visible")
+    page.click("#journey-generate")
+    page.wait_for_selector("#journey-questions li")
+    rows = page.locator("#journey-questions li")
+    rows.nth(0).locator("textarea").fill("变量只在定义它的函数里可见。")
+    rows.nth(0).locator("select").select_option("known")
+    rows.nth(1).locator("textarea").fill("不太确定闭包是什么。")
+    rows.nth(1).locator("select").select_option("gap")
+    page.click("#journey-submit")
+    page.wait_for_selector("#message .notice:has-text('诊断记下了')")
+    page.click("#journey-plan-button")
+    page.wait_for_selector("#journey-plan")
+
+    # **旅程里没有身份输入** ✓✓--**它用的是学习台的上下文** ✓✓。
+    assert page.locator("#journey input#learner-id, #journey input#course-id").count() == 0
+    # **旅程不自动开始会话** ✓✓--**会话有副作用** ✓✓（ADR-0081 ✓✓）✓✓。
+    assert sessions == []
+    assert screen.failures == []

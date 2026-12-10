@@ -1215,6 +1215,37 @@ class DiagnosticExerciseCreate(BaseModel):
     """**出题理由** ✓✓--**让人能审** ✓✓ ✓✓。"""
 
 
+class DiagnosticExerciseGenerate(BaseModel):
+    """**为目标生成诊断题**的请求体 ✓✓。
+
+    **``point_ids`` 不给 = 目标要求的全部知识点** ✓✓--**诊断是给目标服务的**
+    ✓✓--**不给就是「这个目标要诊断的那些点」** ✓✓ ✓✓。
+    """
+
+    point_ids: list[str] | None = Field(
+        default=None,
+        description="要考哪些点；不给则取目标要求的全部点",
+    )
+    """**要考哪些点** ✓✓--**给了就必须都在目标的要求里** ✓✓ ✓✓。"""
+
+    difficulty: Literal["basic", "intermediate", "advanced"] = Field(
+        default="intermediate",
+        description="难度",
+    )
+    """**难度** ✓✓。"""
+
+
+class DiagnosticExerciseGeneratedResponse(BaseModel):
+    """**生成出来的诊断题** ✓✓--**附带「是新建的还是已有的」** ✓✓。"""
+
+    exercises: list[DiagnosticExerciseResponse] = Field(description="题目列表")
+    """**题目列表** ✓✓--**按点的顺序** ✓✓ ✓✓。"""
+
+    created: bool = Field(description="这次有没有新建题目")
+    """**True 表示这次新建了记录** ✓✓--**False 表示同内容的题此前已经在库里**
+    ✓✓--**重复生成是覆盖，不是追加** ✓✓ ✓✓。"""
+
+
 # --- 学习会话、练习与作答 -------------------------------------------------
 
 

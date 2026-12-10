@@ -186,14 +186,17 @@ class PracticeExerciseRequest:
     """要验证的能力结果（来自目标的能力要求），供模型对齐考什么 ✓。"""
 
 
-@dataclass(frozen=True)
+@dataclass
 class PracticeExerciseGenerationError(Exception):
     """练习生成失败 ✓。
 
-    **失败发生在重试耗尽之后** ✓✓：每一步的失败都已尝试用反馈重试过 ✓。
+    **失败发生在重试耗尽之后** ✓✓：每一步的失败都已尝试用反馈重试过 ✓✓。
 
     **摘要与细节并存**（ADR-0022 ✓✓）：``message`` 是给调用方与日志看的摘要；
-    ``detail`` 是原始错误细节 ✓。
+    ``detail`` 是原始错误细节 ✓✓。
+
+    **它不是 frozen 的** ✗✗--**异常要能挂 ``__traceback__``** ✓✓--**框架接住
+    异常时会给它挂上调用栈** ✓✓--**frozen 会让那一步直接崩** ✗✗ ✓✓。
     """
 
     message: str

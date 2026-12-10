@@ -160,8 +160,8 @@ Agent Learning Coach 是一个面向成年学习者的 AI 学习教练，旨在�
 
 | 页面 | 做什么 |
 | ---- | ------ |
-| `index.html` | 学习台：一屏给出当前学习者、当前目标与课程、闭环六段导轨、下一步、到期复习、刚发生了什么、知识点与薄弱点；登记学习者、建课、建目标、激活 |
-| `diagnosis.html` | 诊断：答题、提交诊断（上下文来自学习台，身份不再问第二遍） |
+| `index.html` | 学习台：一屏给出当前学习者、当前目标与课程、闭环六段导轨、下一步、到期复习、刚发生了什么、知识点与薄弱点；登记学习者、建课、建目标、激活；**目标没排好计划时长出「旅程」区块（诊断 → 排计划两步）** |
+| `diagnosis.html` | 诊断：答题、提交诊断（上下文来自学习台，身份不再问第二遍）；**旅程的次级视图** |
 | `plan.html` | 计划：时间线、版本历史、确认入口（上下文来自学习台，身份不再问第二遍） |
 | `progress.html` | 进度：每个知识点的状态与迁移历史（上下文来自学习台，身份不再问第二遍） |
 | `session.html` | 交互：会话、对话、练习、反馈（上下文来自学习台，身份不再问第二遍） |
@@ -172,9 +172,10 @@ Agent Learning Coach 是一个面向成年学习者的 AI 学习教练，旨在�
 - **界面是 API 的真客户端**——它只用公开端点，所以它能跑通就说明接口能用；
 - **答案不外泄**——练习的响应体里没有正确选项；把答案发给浏览器等于把题抄在客户端；
 - **身份存在 `localStorage`**——密钥只在登记那一刻给一次，浏览器得自己留着它；
-- **界面进 CI**——真浏览器点一遍六个页面，CI 里缺浏览器就红，不能跳；失败的请求（4xx/5xx）算失败，不只是 JS 报错。
+- **界面进 CI**——真浏览器点一遍六个页面，CI 里缺浏览器就红，不能跳；失败的请求（4xx/5xx）算失败，不只是 JS 报错；
+- **六个旧 URL 全部保留、不重定向**——旅程是首页内的一段，诊断页与计划页降为次级视图，不是替代品。
 
-决策依据：[ADR-0062](decisions/0062-learning-ui.md)、[ADR-0063](decisions/0063-learning-interaction.md)、[ADR-0064](decisions/0064-dashboard.md)、[ADR-0076](decisions/0076-ui-in-ci.md)、[ADR-0081](decisions/0081-review-link-and-params.md)、[ADR-0085](decisions/0085-ui-context-and-assets.md)。
+决策依据：[ADR-0062](decisions/0062-learning-ui.md)、[ADR-0063](decisions/0063-learning-interaction.md)、[ADR-0064](decisions/0064-dashboard.md)、[ADR-0076](decisions/0076-ui-in-ci.md)、[ADR-0081](decisions/0081-review-link-and-params.md)、[ADR-0085](decisions/0085-ui-context-and-assets.md)、[ADR-0087](decisions/0087-ui-home-station.md)、[ADR-0088](decisions/0088-ui-context-bar.md)、[ADR-0089](decisions/0089-ui-journey.md)。
 界面改造方案（提案）：[`docs/product/ui-plan.md`](../product/ui-plan.md)。
 
 ## 5. 核心业务流程

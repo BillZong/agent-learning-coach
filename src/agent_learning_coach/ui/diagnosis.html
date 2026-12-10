@@ -99,6 +99,7 @@
         clear,
         el,
         formatTime,
+        GRADING_LABELS,
         hasCredential,
         renderContext,
         renderNoCredential,
@@ -106,6 +107,8 @@
         setCurrentGoal,
         showError,
         showNotice,
+        VERDICT_BY_GRADING,
+        VERDICT_LABELS,
       } from "/ui/assets/app.js";
 
       const message = document.getElementById("message");
@@ -119,11 +122,8 @@
 
       let context = { goal: "", goalStatement: "", learner: "", course: "" };
 
-      // 判定分三层：判官说对不对（grading）、这个点会��会（verdict）。
-      const VERDICT_LABELS = { known: "会", gap: "不会", unknown: "未判定" };
-      const GRADING_LABELS = { correct: "对", incorrect: "错", undecided: "判不了" };
-      // 判官结论 → 这个点会不��。
-      const VERDICT_BY_GRADING = { correct: "known", incorrect: "gap", undecided: "unknown" };
+      // 判定分三层：判官说对不对（grading）、这个点会不会（verdict）。
+      // **词表来自 app.js** ✓✓--**首页的旅程与这一页共用同一份** ✓✓（ADR-0015 ✓✓）。
 
       let goalId = "";
       // 题目与它的输入框放在一起——提交时不用再回头找 DOM。

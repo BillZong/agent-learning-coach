@@ -26,6 +26,9 @@ from agent_learning_coach.core.application.adaptation_task import (
 from agent_learning_coach.core.application.assessment import AssessmentService
 from agent_learning_coach.core.application.authentication import AuthenticationService
 from agent_learning_coach.core.application.dashboard import DashboardService
+from agent_learning_coach.core.application.diagnosis_questions import (
+    DiagnosticQuestionService,
+)
 from agent_learning_coach.core.application.grounding import GroundingPolicy
 from agent_learning_coach.core.application.mastery import (
     EvidenceMasterySource,
@@ -48,6 +51,7 @@ from agent_learning_coach.core.application.tutor import TutorService
 from agent_learning_coach.core.application.weakness import WeaknessService
 from agent_learning_coach.core.application.workflow import LearningWorkflow
 from agent_learning_coach.core.learning.exercise_generation import PracticeExerciseGenerator
+from agent_learning_coach.core.learning.generation import ExerciseGenerator
 from agent_learning_coach.core.llm.protocol import LLMClient
 from agent_learning_coach.core.memory.store import InMemoryMemoryStore
 from agent_learning_coach.core.storage import (
@@ -176,6 +180,9 @@ class Services:
     dashboard: DashboardService
     """**学习看板** ✓✓--**一屏看完进度、掌握度、薄弱点与计划** ✓✓。"""
 
+    diagnosis_questions: DiagnosticQuestionService
+    """**诊断题的生成** ✓✓--**为核心层生成器补上端点** ✓✓（Topic 21 ✓✓）✓✓。"""
+
     authentication: AuthenticationService
     """**认证** ✓✓--**签发与校验凭证** ✓✓（**S-1** ✓✓）✓✓。"""
 
@@ -216,14 +223,15 @@ def build_services(
         # **那是复习服务的活** ✓✓ ✓✓。
         reviews=review_service,
     )
+    registration = RegistrationService(
+        learners=repositories.learners,
+        courses=repositories.courses,
+        goals=repositories.goals,
+        diagnoses=repositories.diagnoses,
+        diagnostic_exercises=repositories.diagnostic_exercises,
+    )
     return Services(
-        registration=RegistrationService(
-            learners=repositories.learners,
-            courses=repositories.courses,
-            goals=repositories.goals,
-            diagnoses=repositories.diagnoses,
-            diagnostic_exercises=repositories.diagnostic_exercises,
-        ),
+        registration=registration,
         workflow=LearningWorkflow(
             goals=repositories.goals,
             progresses=repositories.progresses,
@@ -245,6 +253,11 @@ def build_services(
         practice=PracticeService(
             generator=PracticeExerciseGenerator(client=llm),
             repository=repositories.exercises,
+        ),
+        diagnosis_questions=DiagnosticQuestionService(
+            generator=ExerciseGenerator(client=llm),
+            registration=registration,
+            exercises=repositories.diagnostic_exercises,
         ),
         practice_workflow=PracticeWorkflow(
             submissions=SubmissionService(

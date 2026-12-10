@@ -349,3 +349,28 @@ export function switchLearner() {
   localStorage.removeItem("aglc.goal");
   location.href = "/ui/index.html";
 }
+
+/**诊断判定的三态--**会 / 不会 / 未判定** ✓✓（ADR-0023 ✓✓）。 */
+export const VERDICT_LABELS = {
+  known: "会",
+  gap: "不会",
+  unknown: "未判定",
+};
+/**判官对一次作答的结论--**对 / 错 / 判不了** ✓✓。 */
+export const GRADING_LABELS = {
+  correct: "对",
+  incorrect: "错",
+  undecided: "判不了",
+};
+/**依据里的对错 → 判定 ✓✓--**「判不了」不许折算成对或错** ✓✓（ADR-0023 ✓✓）。 */
+export const VERDICT_BY_GRADING = {
+  correct: "known",
+  incorrect: "gap",
+  undecided: "unknown",
+};
+/**判定 → 依据里的对错 ✓✓--**「会」意味着答对** ✓✓。 */
+export const GRADING_BY_VERDICT = {
+  known: "correct",
+  gap: "incorrect",
+  unknown: "undecided",
+};
