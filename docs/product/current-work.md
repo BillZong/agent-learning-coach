@@ -2,100 +2,74 @@
 
 > 更新：2026-12-10 ｜ 本页是「上一轮做到哪、这一轮做什么」的唯一权威
 
-## 1. 上一轮报告（Day 89 · 任务的归属规则）
+## 1. 上一轮报告（Day 90 · 端点保护范围总表）
 
-上一轮的范围由 §2 定下（2026-12-10，用户指定）：给任务端点定归属规则，再补凭证。**上一轮审出来**：任务端点都不验凭证，而任务里装的是学习者的计划与提案。
+上一轮的范围由 §2 定下（2026-12-10，用户指定）：把**有意留开的端点**列成一张表，并与代码对账。**上一轮审出来**：`POST /goals/{goal_id}/exercises`（登记诊断题）是目标作用域的写入却完全开放——**任何人都能给别人的目标登记诊断题** ✗✗。
 
-交付四项：
+交付五项：
 
-1. **规则住在处理器里**（`core/application/tasks.py`）：`TaskHandler` 协议长出 `owner_of(subject)`；`TaskService.owner_of(kind, subject)` 委派给处理器（未知种类 → 422）。**API 不认识主体的形状** ✓✓--与 ADR-0060 对称 ✓✓。
-2. **自适应处理器实现它**（`core/application/adaptation_task.py`）：它的主体是**目标标识** → 目标的主人（`AdaptationService.owner_of`）。**不给 `Task` 加字段** ✓✓--存储负载是全局版本号 ✓✓--主人每次从主体解析 ✓✓。
-3. **五个端点补凭证**（`api/routers.py`）：`_task_principal` 守卫（先认证 → 载入任务 → 解析主人 → 比对）；`POST /tasks` 在提交前比对主体主人——**不能替别人提交任务** ✗✗（401，**而且不建任务** ✓✓）。
-4. **事件流也带凭证，而凭证只在头里**：`app.js` 新增 `streamEvents`（**`fetch` 读 SSE** ✓✓--`EventSource` 带不了 `Authorization` 头 ✗✗）；计划页的 `EventSource` 换成它。**协议没变** ✓✓（还是 SSE、还是 `Last-Event-ID`）✓✓。
+1. **漏项补上**（`api/routers.py`）：`register_exercise` 加 `_goal_principal` ✓✓；`tests/test_api_auth.py` **+2 条**（没凭证 401 / 别人的目标 401），顺手把 `_diagnosis_id_for` 拆出 `_goal_id_for`（**造数不写两遍** ✓✓）。
+2. **表**（[`docs/architecture/api-protection.md`](../architecture/api-protection.md)）：**39 个端点一行一条**——方法 + 路径 + 作用域 + 凭证 + 为什么/保护方式 + 何时重看。**按代码枚举生成，不手抄** ✓✓。**开放端点只有 9 个**：还没有学习者 3 个（`GET /`、`GET /health`、`POST /learners`）+ 课程层 6 个，**每个都写了理由与「何时重看」** ✓✓。
+3. **对账测试**（`tests/test_api_protection.py`，5 条）：枚举应用**全部**端点（递归 `original_router.routes`）、**从端点函数签名读守卫**（`inspect.signature(..., eval_str=True)` → `Depends.dependency.__name__`）、与表逐行核对——清单一致 2 条、策略一致 1 条、开放端点有理由与重看条件 1 条、**开放端点就是那 9 个** 1 条。**判定从代码读，不是从表里的字读** ✓✓。
+4. **验过对账真的在核** ✓✓：故意把表弄坏三种——加一行代码里没有的端点、把受保护端点改成「开放」、删一行——**三条都红**；复原后全绿。**没验证过的测试等于没有** ✓✓。
+5. **文档**：ADR-0094、主题笔记 90、ADR 索引、主题索引、`docs/README.md` §2/§3、`engineering/domain.md` §4.58。
+
+验收七条（上一轮 §2 定的）逐条对照：
+
+| # | 验收标准 | 结果 |
+| --- | -------- | ---- |
+| 1 | 有一张表：每端点一行 | ✓ 39 行、六列齐全；按代码枚举生成 |
+| 2 | 表与代码对账：清单一致、策略一致 | ✓ `tests/test_api_protection.py` 5 条 |
+| 3 | 「要凭证」的判定从代码读 | ✓ 守卫名取自 `Depends.dependency.__name__` |
+| 4 | 漏项补上 | ✓ `_goal_principal`；鉴权用例 **+2 条**（计划写的是 +1） |
+| 5 | 理由与 ADR-0070 §5 一致；理由与「何时重看」都写 | ✓ 测试守着（缺理由或重看条件就红） |
+| 6 | 文档与索引自洽 | ✓ `tests/test_docs_links.py` 340 passed；索引 94/94、90/90 |
+| 7 | 既有行为不变 | ✓ 其余 29 个受保护端点一行未改；`make ci` EXIT=0 |
 
 数字（2026-12-10 实测）：
 
-| 数字 | 值 |
+| 项 | 数 |
 | --- | --- |
 | 源文件 | 129（**未变**） |
-| 测试文件 | 100（**未变**） |
+| 测试文件 | 101（**+1**） |
 | 领域层模块 | 31（**未变**） |
-| 收集到的用例 | 2247 |
-| 全量本地 | 2203 passed、43 skipped（**含真浏览器**，`AGLC_REQUIRE_BROWSER=1`） |
-| `make ci` | **EXIT=0** |
-| 界面用例 | 35（`tests/test_ui_browser.py`） |
-| 覆盖率 | 94.85%（缺 696 行 / 13531 行） |
-| ADR | 93（索引 93 行） |
-| 主题笔记 | 89（索引 89 行） |
-| HTTP 端点 / router | 37 / 13（**未变**——这一轮只给既有端点加校验） |
+| HTTP 端点 / router | **39** / 13（router 37 + 应用级 2：`GET /`、`GET /health`——**清单第一次把应用级的两个数进来** ✓✓） |
+| 收集到的用例 | 2258 |
+| 全量本地 | 2215 passed、43 skipped |
+| 覆盖率 | 95%（缺 696 行 / 13531 行，与上一轮相同） |
+| ADR | 94（索引 94 行） |
+| 主题笔记 | 90（索引 90 行） |
+| 每日记录 | 86 |
 
-与上一轮（Day 88）报告的差异：
+与上一轮（Day 89）报告的差异：
 
-- **新增 15 条用例**：鉴权 +8、界面 +1（计划页的调整流程）、`tests/test_async_api.py` 的六条任务用例改成带凭证用真目标、两个替身处理器补 `owner_of`（**协议的一部分，替身也得守** ✓✓）。
-- **ADR 92 → 93**、**主题笔记 88 → 89**；**覆盖率分母 13510 → 13531**。
-- 源文件 129、测试文件 100、HTTP 端点 37 / router 13 都没变。
+- **收集到的用例 2247 → 2258（+11）**：鉴权 +2、对账 +5、文档链接 +4（ADR-0094、api-protection.md、主题笔记 90、day-090.md）。
+- **全量本地 2203 → 2215 passed（+12）**、43 skipped 未变。
+- **HTTP 端点 37 → 39**：上一轮只数 router 里的 37 个；**这一轮按应用实际注册的路由枚举**，应用级的 `GET /` 与 `GET /health` 也在内 ✓✓。
+- **测试文件 100 → 101**（`tests/test_api_protection.py`）；**ADR 93 → 94**、**主题笔记 89 → 90**、**每日记录 85 → 86**。
+- 源文件 129、领域层模块 31、覆盖率分母 13531 都没变。
 
-验证（2026-12-10 实测）：
+验证（最后一次改动之后跑的）：
 
-- `pytest tests/test_api_auth.py` → **32 passed**（24 + 本轮 8 条）；
-- `pytest tests/test_async_api.py tests/test_tasks.py tests/test_adaptation_task.py tests/test_adaptation_reviews.py` → **64 passed**；
-- `AGLC_REQUIRE_BROWSER=1 uv run --frozen --group dev --group browser pytest -q tests/test_ui_browser.py` → **35 passed**（无 skip）；
-- `make ci` → **EXIT=0**；`make test-cov` → **94.85%**；
-- `uv run --frozen --group dev python examples/async_task.py` → 三个学习者三把钥匙，全流程走通 ✓✓。
+- `make ci` → **EXIT=0**；**2215 passed、43 skipped**；覆盖率 **95%**（缺 696 行 / 13531 行）
+- `pytest tests/test_api_protection.py` → **5 passed**（三种漂移各验过一次会红）
+- `pytest tests/test_api_auth.py` → **34 passed**（32 + 本轮 2 条）
+- `pytest tests/test_docs_links.py` → **340 passed**
+- `AGLC_REQUIRE_BROWSER=1 … pytest tests/test_ui_browser.py` → **35 passed**（未变，这一轮没动界面）
 
-**验收八条逐条对照**：
+未做：本轮范围内没有欠账。**表里 9 个开放端点的「何时重看」条件都还没到**（多角色 / 邀请制登记 / 谁能改共享材料）——**条件到了才重看，条件没到不预先改** ✓✓。下一轮方向见 §2。
 
-| # | 验收 | 证据 |
-| --- | ---- | ---- |
-| 1 | **规则住在处理器里**（API 不认识主体的形状） | `TaskHandler.owner_of` + `TaskService.owner_of`；八条新用例都经它 |
-| 2 | **五个端点都要凭证** | 八条新用例：提交 / 读 / 事件流 / 叫停 / 确认 × 没凭证 / 别人的 / 自己的 |
-| 3 | **不能替别人提交任务，而且不建任务** | `test_submitting_a_task_for_another_learners_goal_is_401`（**计划版本数前后一样** ✓✓） |
-| 4 | **SSE 也要凭证，凭证只在头里** | `app.js` 的 `streamEvents` + 计划页改造；**401 会记进 `screen.failures`** ✓✓ |
-| 5 | **既有客户端照旧能跑** | `examples/async_task.py` 实跑 + `tests/test_async_api.py` |
-| 6 | **任务机制一点没变**（状态机、幂等键、断线重连、提案漂移） | `test_tasks.py` / `test_adaptation_task.py` / `test_async_api.py`（**逻辑未改** ✓✓） |
-| 7 | **浏览器覆盖这条流** | `test_the_plan_page_adjusts_a_plan_through_the_event_stream`（**今天之前没有** ✓✓） |
-| 8 | **错误要分清**：未知 kind → 422；主体不是目标 → 404 | `test_unknown_task_kind_is_rejected` + `AdaptationService.owner_of` 的 NotFoundError |
+## 2. 这一轮计划（Day 91 起）：待定
 
-未做：**端点清单与代码的对账**还欠着（课程层是**有意留开**的，ADR-0070 §5 ✓✓）；界面欠账见 §2。
+**上一轮（Day 90）已交付**（见 §1）：端点保护范围总表 + 表与代码的对账测试 + 补上的漏项。**六处同类漏项到今天收口**（提交、目标、会话、诊断、任务、登记诊断题）。
 
-## 2. 这一轮计划（Day 90 起）：端点保护范围总表--有意留开的也要写下来
+**这一轮做什么由用户定**。已经核到的事实：
 
-**范围**（2026-12-10 用户指定）：把**有意留开的端点**列成一张表。**上一轮欠下的**：「端点清单与代码的对账还欠着——课程层是有意留开的，**但『有意留开的』没有列成一张表**，下一个人还得重新审一遍」✓✓。
+- 界面：`docs/product/ui-plan.md` **四期全部已交付**（2026-12-08 / 12-09 / 12-10 / 12-10）——**再改界面按 ADR-0086 先出方案**。
+- 安全：端点清单与策略**已有对账测试守着**；表里 9 个开放端点的重看条件都还没到。
+- 欠账台账：[`docs/product/open-issues.md`](open-issues.md)。
 
-### 已经核到的事实（2026-12-10 实测）
-
-**39 个端点，29 个要凭证，10 个开放** ✓✓。开放的那 10 个分三类：
-
-| # | 端点 | 为什么开放 |
-| --- | ---- | ---------- |
-| 1 | `GET /` | 学习台静态页 ✓✓--**还没有学习者** ✗✗ ✓✓ |
-| 2 | `GET /health` | 健康检查 ✓✓--**不碰任何人的数据** ✓✓ ✓✓ |
-| 3 | `POST /learners` | **登记那一刻还没有凭证** ✓✓--**凭证就是它给的** ✓✓ ✓✓ |
-| 4 | `POST /courses` | 课程是共享材料 ✓✓（ADR-0070 §5）✓✓ |
-| 5 | `GET /courses/{course_id}` | 同上 ✓✓ |
-| 6 | `GET /exercises` | 课程范围的练习 ✓✓--**读共享材料** ✓✓ |
-| 7 | `POST /exercises` | 同上（登记练习）✓✓ |
-| 8 | `POST /exercises/generate` | 同上（生成练习）✓✓--**界面只用公开端点** ✓✓（ADR-0079）✓✓ |
-| 9 | `GET /rubrics` | 课程范围的评分标准 ✓✓ |
-| 10 | **`POST /goals/{goal_id}/exercises`** | **← 这条是漏项** ✗✗--**路径里有 goal_id，是目标作用域的写入，却完全开放** ✗✗--**任何人都能给别人的目标登记诊断题** ✗✗ ✓✓ |
-
-**第 10 条是这张表的第一个收获** ✓✓--**把清单摊开，洞就露出来了** ✓✓--**这就是「对账」的价值** ✓✓。
-
-**怎么枚举（留给新会话的命令）** ✓✓--**FastAPI 新版把路由包进 `_IncludedRouter`** ✗✗--**要递归走 `original_router.routes`** ✓✓；**判定「要不要凭证」要读端点函数的签名** ✓✓--**`inspect.signature(route.endpoint, eval_str=True)`** ✓✓（**`eval_str` 必须有**：模块有 `from __future__ import annotations`，注解是字符串 ✗✗）--**再从 `param.annotation.__metadata__` 里取 `Depends.dependency.__name__`** ✓✓（**`param.default` 在 Annotated 风格下是空的** ✗✗）。落在 `_principal` / `_goal_principal` / `_session_principal` / `_task_principal` 四个守卫上，就算「要凭证」 ✓✓。
-
-### 验收标准（七条，全部可观察）
-
-| # | 验收标准 | 怎么验 |
-| --- | -------- | ------ |
-| 1 | **有一张表**：每个端点一行--**方法 + 路径 + 作用域 + 要不要凭证 + 理由 + 何时重看** | `docs/architecture/api-protection.md` |
-| 2 | **表与代码对账**：新增测试枚举应用的**全部**端点，逐一与表核对--**端点清单一致、策略一致**（端点多了少了都红） | `tests/test_api_protection.py` |
-| 3 | **「要凭证」的判定不是靠读文档**--**测试从代码里读**（端点函数的 `Depends` 守卫），**不是靠表里的字** ✗✗ | 同上（守卫名取自代码：`_principal` / `_goal_principal` / `_session_principal` / `_task_principal`） |
-| 4 | **漏项补上**：`POST /goals/{goal_id}/exercises` 加 `_goal_principal`--**目标作用域的写入要凭证** ✓✓（ADR-0070 §5）✓✓ | `tests/test_api_auth.py` +1 条（无凭证 401 / 别人的目标 401） |
-| 5 | **表里的理由与 ADR-0070 §5 一致**：课程层是**有意留开的**，不是漏；**理由与「何时重看」都要写** ✓✓ | 表里每条开放端点都有理由与重看条件 |
-| 6 | **文档与索引自洽**：`docs/README.md` 的目录地图加这一页；ADR-0094 + 主题笔记 90 + 索引 | `tests/test_docs_links.py` |
-| 7 | **既有行为不变**：29 个受保护端点的行为一字不改；`make ci` 全绿 | 全量 |
-
-**硬性配套**：**表是唯一的清单** ✓✓--**代码与表对账靠测试** ✓✓--**不靠人记得** ✓✓（ADR-0080 的老教训 ✓✓）。
+**规矩不变**：**验收标准先定**（上一轮七条）、**界面改造先出方案**（ADR-0086 §4）、**同类漏项主动审计**（Day 87–90 连续六处 ✓✓）。
 
 ## 3. 不要回到老路
 
@@ -132,6 +106,7 @@
 - Day 87 的修复：没有单独的计划文件（一条欠账，范围与验收标准就直接写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - Day 88 的修复：同样没有单独的计划文件（同一类欠账的收尾，范围与验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - Day 89 的定案：同样没有单独的计划文件（范围与验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
+- Day 90 的定案：同样没有单独的计划文件（范围与七条验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - `docs/product/ui-plan.md`：**四期全部已交付**（2026-12-08 / 2026-12-09 / 2026-12-10 / 2026-12-10）——**界面按学习动线重做到此收口**；下一轮若继续改界面，按 ADR-0086 先出方案。
 
 ## 5. 数字怎么现查

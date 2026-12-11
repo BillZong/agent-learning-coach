@@ -112,3 +112,4 @@
 | [0091](0091-submission-authentication.md) | 提交作答要有凭证--补上 ADR-0070 漏掉的那一条 | 已接受 |
 | [0092](0092-learner-scoped-endpoints.md) | 学习者作用域的端点都要凭证--同类漏项一起补齐 | 已接受 |
 | [0093](0093-task-ownership.md) | 任务的归属规则--任务归它的「主体」的主人 | 已接受 |
+| [0094](0094-api-protection-matrix.md) | 端点保护范围总表--有意留开的也要写下来 | 已接受 |

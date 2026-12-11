@@ -807,20 +807,26 @@ async def register_exercise(
     request: Request,
     body: DiagnosticExerciseCreate,
     goal_id: Annotated[str, Path(description="目标标识")],
+    principal: Annotated[LearnerId, Depends(_goal_principal)],
 ) -> DiagnosticExerciseResponse:
     """**给目标加一道诊断题** ✓✓。
 
     **题目是登记进来的** ✓✓--**生成一次就固定** ✓✓（ADR-0021 ✓✓）✓✓。
 
+    **这是往别人的目标里写题** ✓✓--**只认这个目标的主人** ✓✓（ADR-0070 §5 ✓✓，
+    Day 90 补齐 ✓✓：端点清单摊开时发现的漏项 ✓✓）✓✓。
+
     Args:
         request: 当前请求 ✓✓。
         body: 请求体 ✓✓。
         goal_id: 目标标识 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
 
     Returns:
         题目 ✓✓。
 
     Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这个目标的主人** ✓✓。
         NotFoundError: 目标或课程不存在 ✓✓。
         DomainError: 知识点不在这门课里 ✓✓。
     """

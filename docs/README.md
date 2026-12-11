@@ -21,6 +21,7 @@
 | 这个系统是什么、怎么搭的、还欠什么 | [`technical-summary.md`](technical-summary.md) |
 | 分层、依赖方向、每层装什么不装什么 | [`architecture/architecture.md`](architecture/architecture.md) |
 | 某个决定为什么这么选 | [`architecture/decisions/README.md`](architecture/decisions/README.md) |
+| 哪些端点要凭证、哪些有意留开 | [`architecture/api-protection.md`](architecture/api-protection.md)（**表与代码靠测试对账** ✓✓） |
 | 学习领域的规则逐条 | [`engineering/domain.md`](engineering/domain.md) |
 | HTTP 接口怎么用、错误体长什么样 | [`engineering/api.md`](engineering/api.md) |
 | 安全边界与威胁 | [`engineering/threat-model.md`](engineering/threat-model.md)、[`engineering/security.md`](engineering/security.md)、[`product/security-review.md`](product/security-review.md) |
@@ -43,7 +44,7 @@
 
 | 目录 | 是什么 | 什么时候看 |
 | --- | --- | --- |
-| `architecture/` | 架构主线 [`architecture.md`](architecture/architecture.md) + `decisions/`（每条决定一个文件，索引在 [`decisions/README.md`](architecture/decisions/README.md)） | 想知道「为什么这么定」的时候 |
+| `architecture/` | 架构主线 [`architecture.md`](architecture/architecture.md) + 端点保护范围 [`api-protection.md`](architecture/api-protection.md) + `decisions/`（每条决定一个文件，索引在 [`decisions/README.md`](architecture/decisions/README.md)） | 想知道「为什么这么定」的时候 |
 | `engineering/` | 15 篇接入说明，按子系统分 | 想动手改某一层的时候 |
 | `product/` | 产品文档、阶段验收、每周复盘、评估与可靠性报告，外加 [`ui-plan.md`](product/ui-plan.md)、[`current-work.md`](product/current-work.md) | 想知道「做到哪一步、欠什么」的时候 |
 | `learning/topics/` | 主题笔记，一天一篇，模板统一（索引在 [`README.md`](learning/topics/README.md)） | 想看某一天想清楚了什么 |

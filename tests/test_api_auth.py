@@ -530,15 +530,15 @@ def test_listing_another_learners_sessions_is_401(client: TestClient) -> None:
 # --- 读诊断也要凭证（Day 88 续 · ADR-0092）-------------------------------
 
 
-def _diagnosis_id_for(client: TestClient, learner: dict[str, Any]) -> str:
-    """**给某个学习者造一条诊断** ✓✓--**「不会」的判定不需要依据** ✓✓。
+def _goal_id_for(client: TestClient, learner: dict[str, Any]) -> str:
+    """**给某个学习者造一个目标** ✓✓--**课程是公开建的** ✓✓，**目标要用他自己的钥匙** ✓✓。
 
     Args:
         client: 测试客户端 ✓✓。
         learner: 学习者响应体（含 id 与 api_key）✓✓。
 
     Returns:
-        诊断标识 ✓✓。
+        目标标识 ✓✓。
     """
     headers = {"Authorization": f"Bearer {learner['api_key']}"}
     course = client.post(
@@ -558,15 +558,30 @@ def _diagnosis_id_for(client: TestClient, learner: dict[str, Any]) -> str:
             "outcomes": ["能解释作用域"],
         },
     ).json()
+    return str(goal["id"])
+
+
+def _diagnosis_id_for(client: TestClient, learner: dict[str, Any]) -> str:
+    """**给某个学习者造一条诊断** ✓✓--**判定要带依据** ✓✓，所以先登记一道题** ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+        learner: 学习者响应体（含 id 与 api_key）✓✓。
+
+    Returns:
+        诊断标识 ✓✓。
+    """
+    headers = {"Authorization": f"Bearer {learner['api_key']}"}
+    goal_id = _goal_id_for(client, learner)
     # **判定要带依据** ✓✓--**依据就是那道题的作答** ✓✓（ADR-0023 ✓✓）✓✓。
     exercise = client.post(
-        f"{API_PREFIX}/goals/{goal['id']}/exercises",
+        f"{API_PREFIX}/goals/{goal_id}/exercises",
         headers=headers,
         json={"prompt": "变量在外层函数里还能访问到吗？", "point_id": "k1"},
     )
     assert exercise.status_code == 201, exercise.text
     diagnosis = client.post(
-        f"{API_PREFIX}/goals/{goal['id']}/diagnoses",
+        f"{API_PREFIX}/goals/{goal_id}/diagnoses",
         headers=headers,
         json={
             "at": 1_700_000_000.0,
@@ -852,6 +867,53 @@ def test_answering_another_learners_confirmation_is_401(client: TestClient) -> N
         f"{API_PREFIX}/tasks/{task_id}/confirmation",
         headers={"Authorization": f"Bearer {mine['api_key']}"},
         json={"decision": "approve"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+# --- 登记诊断题也要凭证（Day 90 · ADR-0094）------------------------------
+
+
+def test_registering_a_diagnostic_exercise_without_a_credential_is_401(
+    client: TestClient,
+) -> None:
+    """**没有凭证不能往目标里写题** ✓✓--**这是往别人的目标里写东西** ✗✗ ✓✓。
+
+    **端点清单摊开时发现的漏项** ✓✓（ADR-0094 ✓✓）--**之前这一条完全开放** ✗✗ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    goal_id = _goal_id_for(client, learner)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/exercises",
+        json={"prompt": "变量在外层函数里还能访问到吗？", "point_id": "k1"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_registering_a_diagnostic_exercise_for_another_learners_goal_is_401(
+    client: TestClient,
+) -> None:
+    """**拿自己的钥匙不能往别人的目标里写题** ✓✓ ✓✓。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    mine = _register(client, "小林")
+    other = _register(client, "小红")
+    goal_id = _goal_id_for(client, other)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/exercises",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        json={"prompt": "变量在外层函数里还能访问到吗？", "point_id": "k1"},
     )
 
     assert response.status_code == 401
