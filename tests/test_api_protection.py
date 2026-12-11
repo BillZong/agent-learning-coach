@@ -24,7 +24,13 @@ from fastapi.routing import APIRoute
 from agent_learning_coach.api.app import create_app
 
 _TABLE = Path(__file__).resolve().parents[1] / "docs" / "architecture" / "api-protection.md"
-_GUARDS = ("_principal", "_goal_principal", "_session_principal", "_task_principal")
+_GUARDS = (
+    "_principal",
+    "_goal_principal",
+    "_session_principal",
+    "_task_principal",
+    "_ticket_principal",
+)
 _METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH")
 
 

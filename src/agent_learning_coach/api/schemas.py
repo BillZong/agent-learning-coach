@@ -929,6 +929,20 @@ class TaskResponse(BaseModel):
     """**产出物** ✓✓。"""
 
 
+class EventTicketResponse(BaseModel):
+    """**事件流票据** ✓✓——**给 ``EventSource`` 用** ✓✓（ADR-0095 ✓✓）。
+
+    **它不是密钥** ✓✓：**只能用一次、几十秒就过期、只换一条任务的事件流** ✓✓
+    ✓✓。
+    """
+
+    ticket: str = Field(description="**一次性票据**——放进事件流的查询串")
+    """**票面** ✓✓——**不透明字符串** ✓✓ ✓✓。"""
+
+    expires_at: float = Field(description="什么时候过期（epoch 秒）")
+    """**过期时刻** ✓✓——**客户端据此知道还剩多久** ✓✓ ✓✓。"""
+
+
 def task_event_to_response(event: TaskEvent) -> TaskEventResponse:
     """任务事件 → 响应体 ✓✓。
 

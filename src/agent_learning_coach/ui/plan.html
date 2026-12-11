@@ -91,6 +91,7 @@
         showError,
         showNotice,
         streamEvents,
+        TASK_EVENT_KINDS,
         TASK_LABELS,
       } from "/ui/assets/app.js";
 
@@ -291,15 +292,16 @@
       // **带名字的事件不会触发 onmessage** ✗✗，**只监听 onmessage 会一条都收不到**
       // ✗✗ ✓✓。
       /**
-       * 订阅任务事件--**不用 EventSource** ✓✓。
+       * 订阅任务事件--**EventSource + 一次性票据** ✓✓（ADR-0095 ✓✓）。
        *
-       * **EventSource 带不了 Authorization 头** ✗✗--**凭证进不了请求** ✗✗--
-       * **密钥也不能进查询串** ✗✗（ADR-0070 ✓✓）；**自己用 fetch 读流** ✓✓
-       * （`app.js` 的 `streamEvents` ✓✓）✓✓。
+       * **EventSource 带不了 Authorization 头** ✗✗--**所以先用凭证换一张票**
+       * ✓✓（`app.js` 的 `streamEvents` ✓✓），**再用票开流** ✓✓；**密钥本身不进
+       * URL** ✓✓（ADR-0070 ✓✓）✓✓。
+       *
+       * **票只用一次** ✓✓--**要重订就再调一次** ✓✓（点头之后就是这么做的 ✓✓）✓✓。
        */
       function subscribeEvents() {
-        const controller = new AbortController();
-        const url = `${"/api/v1"}/tasks/${encodeURIComponent(taskId)}/events?after=${lastSequence}`;
+        const url = `${"/api/v1"}/tasks/${encodeURIComponent(taskId)}/events`;
         streamEvents(url, async (kind, payload) => {
           lastSequence = payload.sequence;
           eventBox.append(
@@ -313,15 +315,13 @@
             await refreshTask();
           }
           if (kind === "succeeded") {
-            controller.abort();
             await refreshTask();
             await load();
           }
           if (kind === "failed" || kind === "rejected") {
-            controller.abort();
             await refreshTask();
           }
-        }, controller.signal).catch((error) => {
+        }, { after: lastSequence, kinds: TASK_EVENT_KINDS }).catch((error) => {
           // **流断了就是断了** ✗✗--**别把整页弄坏** ✗✗ ✓✓。
           showNotice(message, `事件流断了：${error.message}`, "warn");
         });

@@ -43,6 +43,7 @@ from agent_learning_coach.api.schemas import (
     DiagnosticExerciseGeneratedResponse,
     DiagnosticExerciseResponse,
     DueReviewResponse,
+    EventTicketResponse,
     ExerciseResponse,
     FeedbackResponse,
     GoalCreate,
@@ -85,6 +86,7 @@ from agent_learning_coach.api.schemas import (
     task_to_response,
     verdict_input_to_domain,
 )
+from agent_learning_coach.api.tickets import TicketStore
 from agent_learning_coach.core.application.authentication import UnauthorizedError
 from agent_learning_coach.core.application.tutor import TutorRequest
 from agent_learning_coach.core.application.workflow import NotFoundError
@@ -324,6 +326,22 @@ def _services(request: Request) -> Services:
     """
     services: Services = request.app.state.services
     return services
+
+
+def _tickets(request: Request) -> TicketStore:
+    """**这个应用的票据夹** ✓✓——**事件流的一次性票据** ✓✓（ADR-0095 ✓✓）。
+
+    **它和 ``Services`` 一样挂在应用状态上** ✓✓——**整个进程一份** ✓✓；
+    **它不是应用服务** ✓✓：**票据是传输层的凭据，与领域无关** ✓✓ ✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+
+    Returns:
+        票据夹 ✓✓。
+    """
+    store: TicketStore = request.app.state.tickets
+    return store
 
 
 # --- 学习者 ---------------------------------------------------------------
@@ -1658,24 +1676,74 @@ async def _task_principal(
     return principal
 
 
-async def _ensure_task_exists(
+async def _ticket_principal(
     request: Request,
     task_id: Annotated[str, Path(description="任务标识")],
-) -> None:
-    """**确认任务存在** ✓✓——**不存在就在开流之前报 404** ✓✓。
+    ticket: Annotated[
+        str | None,
+        Query(description="**一次性票据**——用凭证换来的（ADR-0095）"),
+    ] = None,
+) -> LearnerId:
+    """**事件流的守卫** ✓✓——**票据替 ``Authorization`` 头** ✓✓（ADR-0095 ✓✓）。
 
-    **为什么放在依赖里而不是路由体里** ✓✓：**SSE 的路由函数是异步生成器** ✓✓——
-    **它体内的代码要等流开了才跑** ✗✗，**在里面抛错就变成「流到一半炸了」**
-    ✗✗；**依赖在路由之前跑** ✓✓，**错误处理器接得住** ✓✓ ✓✓。
+    **``EventSource`` 带不了头** ✗✗——**所以先用凭证换一张一次性票** ✓✓，
+    **再用票开流** ✓✓；**换票那一步已经验过归属** ✓✓（ADR-0093 ✓✓）✓✓。
+
+    **先验票，再看任务** ✓✓——**票不对的时候连「任务在不在」都不说** ✗✗
+    （**枚举口** ✗✗，ADR-0070 §3 ✓✓）✓✓。
+
+    Args:
+        request: 当前请求 ✓✓。
+        task_id: 路径里的任务标识 ✓✓。
+        ticket: **查询串里的票** ✓✓。
+
+    Returns:
+        换票的人 ✓✓。
+
+    Raises:
+        UnauthorizedError: **没有票、票无效、票过期、票已用过，或不是给这条任务的**
+            ✓✓。
+        NotFoundError: 没有这个任务 ✓✓。
+    """
+    if not ticket:
+        raise UnauthorizedError("缺少票据")
+    learner_id = _tickets(request).redeem(ticket=ticket, task_id=task_id)
+    await _services(request).tasks.load(TaskId(task_id))
+    return learner_id
+
+
+@task_router.post(
+    "/{task_id}/events/ticket",
+    response_model=EventTicketResponse,
+    summary="换一张事件流票据",
+)
+async def mint_event_ticket(
+    request: Request,
+    task_id: Annotated[str, Path(description="任务标识")],
+    principal: Annotated[LearnerId, Depends(_task_principal)],
+) -> EventTicketResponse:
+    """**用凭证换一张一次性票据** ✓✓——**给 ``EventSource`` 用** ✓✓（ADR-0095 ✓✓）。
+
+    **为什么不直接把票放进开流的请求里** ✗✗：**``EventSource`` 带不了
+    ``Authorization`` 头** ✗✗——**这一步带头换票，下一步用票开流** ✓✓ ✓✓。
+
+    **归属照旧** ✓✓：**换票走 ``_task_principal``** ✓✓——**不是这条任务的主人就
+    401** ✗✗（ADR-0093 ✓✓）✓✓。
 
     Args:
         request: 当前请求 ✓✓。
         task_id: 任务标识 ✓✓。
+        principal: 凭证对应的学习者 ✓✓。
+
+    Returns:
+        票面与过期时刻 ✓✓。
 
     Raises:
+        UnauthorizedError: **没有凭证、凭证不对，或不是这条任务的主人** ✓✓。
         NotFoundError: 没有这个任务 ✓✓。
     """
-    await _services(request).tasks.load(TaskId(task_id))
+    grant = _tickets(request).issue(task_id=task_id, learner_id=principal)
+    return EventTicketResponse(ticket=grant.ticket, expires_at=grant.expires_at)
 
 
 @task_router.get(
@@ -1686,14 +1754,18 @@ async def _ensure_task_exists(
 async def stream_task_events(
     request: Request,
     task_id: Annotated[str, Path(description="任务标识")],
+    principal: Annotated[LearnerId, Depends(_ticket_principal)],
     after: Annotated[int, Query(ge=0, description="从第几条之后开始")] = 0,
     last_event_id: Annotated[
         str | None,
         Header(alias="Last-Event-ID", description="客户端已收到的最后一条序号"),
     ] = None,
-    _: Annotated[None, Depends(_task_principal)] = None,
 ) -> AsyncIterator[ServerSentEvent]:
-    """**订阅任务的事件流** ✓✓。
+    """**订阅任务的事件流** ✓✓——**凭票开流** ✓✓（ADR-0095 ✓✓）。
+
+    **``EventSource`` 带不了 ``Authorization`` 头** ✗✗——**所以先 ``POST
+    /tasks/{task_id}/events/ticket`` 换一张一次性票** ✓✓，**再把它放进查询串**
+    ✓✓；**密钥本身始终不进 URL** ✓✓（ADR-0070 ✓✓）✓✓。
 
     **断线重连靠 ``Last-Event-ID``** ✓✓——**客户端带着最后收到的序号回来，服务
     端从那儿接着发** ✓✓；**没有序号就只能说「从头再发一遍」** ✗✗ ✓✓。
@@ -1705,6 +1777,7 @@ async def stream_task_events(
     Args:
         request: 当前请求 ✓✓。
         task_id: 任务标识 ✓✓。
+        principal: **票据换来的学习者** ✓✓（依赖里校验并把票作废 ✓✓）。
         after: 从第几条之后开始 ✓✓。
         last_event_id: 客户端已收到的最后一条序号 ✓✓。
 

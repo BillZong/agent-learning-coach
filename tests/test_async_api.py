@@ -130,9 +130,28 @@ def _events(client: TestClient, task_id: str, *, after: int = 0) -> list[dict[st
     Returns:
         事件列表 ✓✓。
     """
-    response = client.get(f"{API_PREFIX}/tasks/{task_id}/events")
+    ticket = _ticket(client, task_id)
+    response = client.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": ticket, "after": after},
+    )
     assert response.status_code == 200, response.text
     return _parse_sse(response.text)
+
+
+def _ticket(client: TestClient, task_id: str) -> str:
+    """**用凭证换一张事件流票据** ✓✓（ADR-0095 ✓✓）。
+
+    Args:
+        client: 客户端 ✓✓。
+        task_id: 任务标识 ✓✓。
+
+    Returns:
+        票面 ✓✓。
+    """
+    response = client.post(f"{API_PREFIX}/tasks/{task_id}/events/ticket")
+    assert response.status_code == 200, response.text
+    return str(response.json()["ticket"])
 
 
 def _parse_sse(text: str) -> list[dict[str, object]]:
@@ -334,6 +353,7 @@ def test_event_stream_resumes_from_the_last_event_id(client: TestClient) -> None
 
     response = client.get(
         f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": _ticket(client, task_id)},
         headers={"Last-Event-ID": last_id},
     )
 
@@ -361,12 +381,72 @@ def test_event_ids_are_the_sequence_numbers(client: TestClient) -> None:
 
 
 def test_event_stream_for_an_unknown_task_returns_404(client: TestClient) -> None:
-    """**读不存在的任务的事件返回 404** ✓✓。"""
+    """**不存在的任务换不到票** ✓✓——**404 落在换票那一步** ✓✓。"""
     _authenticate(client)
-    response = client.get(f"{API_PREFIX}/tasks/task-nobody/events")
+    response = client.post(f"{API_PREFIX}/tasks/task-nobody/events/ticket")
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+def test_the_event_stream_needs_a_ticket(client: TestClient) -> None:
+    """**没有票开不了流** ✓✓——**票替 Authorization 头** ✓✓（ADR-0095 ✓✓）。"""
+    goal_id = _register_goal(client)
+    submitted = client.post(
+        f"{API_PREFIX}/tasks",
+        json={"kind": "adaptation", "subject": goal_id, "payload": {"reason": "补薄弱点"}},
+    )
+    task_id = submitted.json()["id"]
+
+    response = client.get(f"{API_PREFIX}/tasks/{task_id}/events")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_a_ticket_can_only_be_used_once(client: TestClient) -> None:
+    """**票只能用一次** ✓✓——**第二次就是 401** ✓✓（ADR-0095 ✓✓）。"""
+    goal_id = _register_goal(client)
+    submitted = client.post(
+        f"{API_PREFIX}/tasks",
+        json={"kind": "adaptation", "subject": goal_id, "payload": {"reason": "补薄弱点"}},
+    )
+    task_id = submitted.json()["id"]
+    ticket = _ticket(client, task_id)
+
+    first = client.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": ticket},
+    )
+    second = client.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": ticket},
+    )
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 401
+    assert second.json()["error"]["code"] == "unauthorized"
+
+
+def test_a_ticket_is_bound_to_its_task(client: TestClient) -> None:
+    """**票是给哪条任务的，就只能开哪条任务** ✓✓ ✓✓。"""
+    goal_id = _register_goal(client)
+    first = client.post(
+        f"{API_PREFIX}/tasks",
+        json={"kind": "adaptation", "subject": goal_id, "payload": {"reason": "补薄弱点"}},
+    ).json()["id"]
+    second = client.post(
+        f"{API_PREFIX}/tasks",
+        json={"kind": "adaptation", "subject": goal_id, "payload": {"reason": "再排一次"}},
+    ).json()["id"]
+
+    response = client.get(
+        f"{API_PREFIX}/tasks/{second}/events",
+        params={"ticket": _ticket(client, first)},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
 
 
 # --- 取消 -----------------------------------------------------------------

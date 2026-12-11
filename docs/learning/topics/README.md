@@ -133,3 +133,4 @@
 | 88 | 学习者作用域的端点都要凭证 | [day-88](88-learner-scoped-endpoints.md) |
 | 89 | 任务的归属规则 | [day-89](89-task-ownership.md) |
 | 90 | 端点保护范围总表 | [day-90](90-api-protection-matrix.md) |
+| 91 | 事件流凭票开 | [day-91](91-event-tickets.md) |

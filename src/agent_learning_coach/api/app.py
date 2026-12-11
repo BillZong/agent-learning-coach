@@ -55,6 +55,7 @@ from agent_learning_coach.api.routers import (
     submission_router,
     task_router,
 )
+from agent_learning_coach.api.tickets import TicketStore
 from agent_learning_coach.core.llm.mock import MockLLMClient
 from agent_learning_coach.core.llm.models import LLMRequest, LLMResponse
 from agent_learning_coach.core.llm.protocol import LLMClient
@@ -500,6 +501,9 @@ def create_app_with(
     )
     services: Services = build_services(repositories, llm=llm or _mock_llm())
     app.state.services = services
+    # **事件流的票存在应用里** ✓✓（进程内、一次性、短时 ✓✓）--**它不碰仓储** ✓✓--
+    # **是传输层的凭据，不是应用服务** ✓✓（ADR-0095 ✓✓）✓✓。
+    app.state.tickets = TicketStore()
 
     install_error_handlers(app)
 

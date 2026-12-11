@@ -814,8 +814,13 @@ def test_reading_your_own_task_works(client: TestClient) -> None:
     assert response.json()["id"] == task_id
 
 
-def test_streaming_another_learners_task_events_is_401(client: TestClient) -> None:
-    """**事件流也要凭证** ✓✓--**拿别人的钥匙开别人的流是 401** ✓✓ ✓✓。
+def test_minting_a_ticket_for_another_learners_task_is_401(
+    client: TestClient,
+) -> None:
+    """**换票也要凭证** ✓✓--**拿自己的钥匙换别人任务的票是 401** ✓✓ ✓✓。
+
+    **事件流本身凭票开** ✓✓（ADR-0095 ✓✓）--**所以「是不是这条任务的主人」在
+    换票那一步判** ✓✓（ADR-0093 ✓✓）✓✓。
 
     Args:
         client: 测试客户端 ✓✓。
@@ -824,9 +829,27 @@ def test_streaming_another_learners_task_events_is_401(client: TestClient) -> No
     other = _register(client, "小红")
     task_id = _task_id_for(client, other)
 
+    response = client.post(
+        f"{API_PREFIX}/tasks/{task_id}/events/ticket",
+        headers={"Authorization": f"Bearer {mine['api_key']}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_opening_an_event_stream_without_a_ticket_is_401(client: TestClient) -> None:
+    """**没有票开不了流** ✓✓——**凭证头在这儿不算数** ✓✓（ADR-0095 ✓✓）。
+
+    Args:
+        client: 测试客户端 ✓✓。
+    """
+    learner = _register(client)
+    task_id = _task_id_for(client, learner)
+
     response = client.get(
         f"{API_PREFIX}/tasks/{task_id}/events",
-        headers={"Authorization": f"Bearer {mine['api_key']}"},
+        headers={"Authorization": f"Bearer {learner['api_key']}"},
     )
 
     assert response.status_code == 401

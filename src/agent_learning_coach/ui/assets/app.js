@@ -150,70 +150,98 @@ export function renderFeedback(node, data) {
   }
 }
 
-/**
- * 读一条 SSE 流--**用 fetch 而不是 EventSource** ✓✓。
- *
- * **EventSource 带不了 Authorization 头** ✗✗--**凭证就进不了请求** ✗✗--
- * **把密钥放进查询串也不行** ✗✗（**会进日志、进浏览器历史、进 Referer** ✓✓，
- * ADR-0070 ✓✓）。**fetch 能带头** ✓✓--**所以自己读流** ✓✓ ✓✓。
- *
- * @param {string} url 流地址 ✓✓。
- * @param {(kind: string, payload: any) => unknown} onEvent 每条事件的处理 ✓✓。
- * @param {AbortSignal} [signal] 用来停掉这条流 ✓✓。
- */
-export async function streamEvents(url, onEvent, signal) {
-  const headers = {};
-  const key = currentApiKey();
-  if (key) {
-    headers.Authorization = `Bearer ${key}`;
-  }
-  const response = await fetch(url, { headers, signal });
-  if (!response.ok) {
-    throw new Error(`事件流没有开成（${response.status}）`);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) {
-      break;
-    }
-    // **SSE 的行尾是 CRLF** ✗✗--**统一成 LF 再切帧** ✓✓。
-    buffer += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n");
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary !== -1) {
-      const frame = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      const parsed = parseEventFrame(frame);
-      if (parsed) {
-        await onEvent(parsed.kind, parsed.data);
-      }
-      boundary = buffer.indexOf("\n\n");
-    }
-  }
-}
+/**任务事件的种类--**服务端每条事件都带名字** ✓✓--**客户端按名字听** ✓✓ ✓✓。 */
+export const TASK_EVENT_KINDS = [
+  "queued",
+  "started",
+  "progress",
+  "waiting_confirmation",
+  "confirmed",
+  "rejected",
+  "cancelled",
+  "succeeded",
+  "failed",
+];
 
-/**把一帧 SSE 文本读成「事件种类 + 数据」 ✓✓--**读不懂就当纯文本** ✓✓。 */
-function parseEventFrame(frame) {
-  let kind = "message";
-  const data = [];
-  for (const line of frame.split("\n")) {
-    if (line.startsWith("event:")) {
-      kind = line.slice("event:".length).trim();
-    } else if (line.startsWith("data:")) {
-      data.push(line.slice("data:".length).trim());
+/****到这些种类，服务端就收尾了** ✓✓--**客户端要主动关流** ✓✓（ADR-0095 ✓✓）✓✓。 */
+export const QUIESCENT_EVENT_KINDS = [
+  "waiting_confirmation",
+  "succeeded",
+  "failed",
+  "rejected",
+  "cancelled",
+];
+
+/**
+ * 读一条任务事件流--**EventSource + 一次性票据** ✓✓（ADR-0095 ✓✓）。
+ *
+ * **EventSource 带不了 Authorization 头** ✗✗--**凭证进不了请求** ✗✗--
+ * **把密钥放进查询串也不行** ✗✗（**会进日志、进浏览器历史、进 Referer** ✓✓，
+ * ADR-0070 ✓✓）。**所以先换一张一次性票** ✓✓，**再用票开流** ✓✓--
+ * **密钥本身始终不进 URL** ✓✓ ✓✓。
+ *
+ * **票只用一次** ✓✓--**流结束（或到终态/等人确认）就把连接关掉** ✓✓--
+ * **要重订就再调一次**（会换一张新票 ✓✓）✓✓。
+ *
+ * @param {string} url 事件流地址（不带查询串）✓✓。
+ * @param {(kind: string, payload: any) => unknown} onEvent 每条事件 ✓✓。
+ * @param {{after?: number, kinds?: string[], signal?: AbortSignal}} [options] ✓✓。
+ * @returns {Promise<void>} **流结束就 resolve** ✓✓；**开不成或中途被拒就 reject**
+ *   ✓✓ ✓✓。
+ */
+export async function streamEvents(url, onEvent, options = {}) {
+  const { after = 0, kinds = [], signal } = options;
+  if (signal && signal.aborted) {
+    return;
+  }
+  // **换票要带凭证头** ✓✓--**`api()` 自己会加** ✓✓；**它也会加 `/api/v1`** ✓✓--
+  // **所以路径要先去掉那个前缀** ✗✗（不去就是 `/api/v1/api/v1/...`）✓✓。
+  const path = url.startsWith(API) ? url.slice(API.length) : url;
+  const { ticket } = await api(`${path}/ticket`, { method: "POST" });
+  await new Promise((resolve, reject) => {
+    const source = new EventSource(
+      `${url}?ticket=${encodeURIComponent(ticket)}&after=${after}`,
+    );
+    let settled = false;
+    const settle = (error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      // **关掉就不能再重连** ✓✓--**票已经用掉了** ✗✗ ✓✓。
+      source.close();
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    };
+    if (signal) {
+      signal.addEventListener("abort", () => settle(null));
     }
-  }
-  if (!data.length) {
-    return null;
-  }
-  const text = data.join("\n");
-  try {
-    return { kind, data: JSON.parse(text) };
-  } catch {
-    return { kind, data: text };
-  }
+    for (const kind of kinds) {
+      source.addEventListener(kind, (event) => {
+        let payload = null;
+        try {
+          payload = JSON.parse(event.data);
+        } catch {
+          payload = null;
+        }
+        Promise.resolve(onEvent(kind, payload)).catch((error) => settle(error));
+        if (QUIESCENT_EVENT_KINDS.includes(kind)) {
+          // **服务端到这儿就收尾了** ✓✓--**不关的话浏览器会自动重连** ✗✗--
+          // **而票已经用掉了** ✗✗--**那会是一个 401** ✗✗ ✓✓。
+          settle(null);
+        }
+      });
+    }
+    source.onerror = () => {
+      // **被拒（票无效 / 已用过 / 过期）是 CLOSED** ✓✓--**重连不了** ✓✓--
+      // **那是失败** ✗✗；**连接断了是 CONNECTING** ✓✓--**流到此为止** ✓✓ ✓✓。
+      const refused = source.readyState === EventSource.CLOSED;
+      settle(refused ? new Error("事件流被拒绝了（票据可能已失效）") : null);
+    };
+  });
 }
 
 /**当前的学习者标识。 */

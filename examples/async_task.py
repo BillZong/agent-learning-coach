@@ -195,7 +195,6 @@ def _seed_goal(client: TestClient, name: str) -> tuple[str, str]:
         headers=_auth(api_key),
     )
     return goal_id, api_key
-    return goal_id
 
 
 def main() -> None:
@@ -233,17 +232,31 @@ def main() -> None:
         _show("2. 任务状态", client.get(f"{API_PREFIX}/tasks/{task_id}", headers=_auth(first_key)))
         print(f"（等的是：{waiting.get('confirmation', {}).get('summary')}）")
 
-        # 3. 事件流——从提交到收尾。
-        stream = client.get(f"{API_PREFIX}/tasks/{task_id}/events", headers=_auth(first_key))
-        print("\n--- 3. 事件流（SSE）---")
+        # 3. 事件流——**先换一张一次性票** ✓✓（EventSource 带不了头 ✓✓，
+        # ADR-0095 ✓✓）。
+        ticket = client.post(
+            f"{API_PREFIX}/tasks/{task_id}/events/ticket",
+            headers=_auth(first_key),
+        ).json()["ticket"]
+        stream = client.get(
+            f"{API_PREFIX}/tasks/{task_id}/events",
+            params={"ticket": ticket},
+        )
+        print("\n--- 3. 事件流（SSE，凭票开）---")
         print(stream.text.strip())
 
         # 4. 断线重连——带 Last-Event-ID 回来。
         # SSE 每条事件的最后一行是 "id: <序号>"——那就是游标。
         last_id = stream.text.strip().splitlines()[-1].removeprefix("id: ")
+        # **票只用一次** ✓✓--**重连要再换一张** ✓✓（ADR-0095 ✓✓）。
+        resumed_ticket = client.post(
+            f"{API_PREFIX}/tasks/{task_id}/events/ticket",
+            headers=_auth(first_key),
+        ).json()["ticket"]
         resumed = client.get(
             f"{API_PREFIX}/tasks/{task_id}/events",
-            headers={**_auth(first_key), "Last-Event-ID": last_id},
+            params={"ticket": resumed_ticket},
+            headers={"Last-Event-ID": last_id},
         )
         print("\n--- 4. 断线重连（Last-Event-ID）---")
         print(f"最后收到的序号：{last_id}；重连后收到：{resumed.text.strip()!r}")

@@ -2,74 +2,79 @@
 
 > 更新：2026-12-10 ｜ 本页是「上一轮做到哪、这一轮做什么」的唯一权威
 
-## 1. 上一轮报告（Day 90 · 端点保护范围总表）
+## 1. 上一轮报告（Day 91 · 事件流凭票开）
 
-上一轮的范围由 §2 定下（2026-12-10，用户指定）：把**有意留开的端点**列成一张表，并与代码对账。**上一轮审出来**：`POST /goals/{goal_id}/exercises`（登记诊断题）是目标作用域的写入却完全开放——**任何人都能给别人的目标登记诊断题** ✗✗。
+范围由用户直接指定（2026-12-10）：**任务端点的事件流换成前端票据方案**——**推翻 Day 89 的「fetch 读流」**（ADR-0093 曾把「票据」列在被否方案里）。**验收标准在下面逐条列出。**
 
 交付五项：
 
-1. **漏项补上**（`api/routers.py`）：`register_exercise` 加 `_goal_principal` ✓✓；`tests/test_api_auth.py` **+2 条**（没凭证 401 / 别人的目标 401），顺手把 `_diagnosis_id_for` 拆出 `_goal_id_for`（**造数不写两遍** ✓✓）。
-2. **表**（[`docs/architecture/api-protection.md`](../architecture/api-protection.md)）：**39 个端点一行一条**——方法 + 路径 + 作用域 + 凭证 + 为什么/保护方式 + 何时重看。**按代码枚举生成，不手抄** ✓✓。**开放端点只有 9 个**：还没有学习者 3 个（`GET /`、`GET /health`、`POST /learners`）+ 课程层 6 个，**每个都写了理由与「何时重看」** ✓✓。
-3. **对账测试**（`tests/test_api_protection.py`，5 条）：枚举应用**全部**端点（递归 `original_router.routes`）、**从端点函数签名读守卫**（`inspect.signature(..., eval_str=True)` → `Depends.dependency.__name__`）、与表逐行核对——清单一致 2 条、策略一致 1 条、开放端点有理由与重看条件 1 条、**开放端点就是那 9 个** 1 条。**判定从代码读，不是从表里的字读** ✓✓。
-4. **验过对账真的在核** ✓✓：故意把表弄坏三种——加一行代码里没有的端点、把受保护端点改成「开放」、删一行——**三条都红**；复原后全绿。**没验证过的测试等于没有** ✓✓。
-5. **文档**：ADR-0094、主题笔记 90、ADR 索引、主题索引、`docs/README.md` §2/§3、`engineering/domain.md` §4.58。
+1. **票据夹**（`api/tickets.py`，新）：`TicketStore.issue` / `redeem`——**兑换即作废**（先 pop 再校验 ✓✓）、**60 秒过期** ✓✓、**只换一条任务的事件流** ✓✓、**三种错同一个 401** ✓✓（不建枚举口 ✓✓）；票面 `token_urlsafe(32)`，**不带任何身份信息** ✓✓；签发时顺手清过期票 ✓✓。
+2. **两步端点**：`POST /tasks/{task_id}/events/ticket`（`_task_principal`——**换票那一步照样验归属** ✓✓）+ `GET /tasks/{task_id}/events?ticket=`（`_ticket_principal`——**先验票 401，再看任务 404** ✓✓）。顺手删掉已无人用的 `_ensure_task_exists` ✓✓。
+3. **前端回到 `EventSource`**：`app.js` 的 `streamEvents` 改成「先 `api()` 换票、再 `new EventSource`」；新增 `TASK_EVENT_KINDS` / `QUIESCENT_EVENT_KINDS`；**删掉手写的帧解析** ✓✓。计划页不再用 `AbortController`——到收尾种类由 helper 关流 ✓✓。
+4. **测试**：`tests/test_event_tickets.py`（新，5 条，假时钟 ✓✓）、`tests/test_async_api.py` 改事件流用例 + 3 条新的、`tests/test_api_auth.py` 换成「换票也要凭证」+「没票开不了流」；`docs/architecture/api-protection.md` 多一行、守卫名单 +1——**对账测试继续绿** ✓✓。
+5. **文档**：ADR-0095（含**单进程假设**与「票为什么能进 URL 而密钥不能」✓✓）、ADR-0093 标注被推翻 ✓✓、`api.md` §5、`domain.md` §4.59、`architecture.md` 端点数 36 → 40 ✓✓。
 
-验收七条（上一轮 §2 定的）逐条对照：
+验收八条逐条对照：
 
 | # | 验收标准 | 结果 |
 | --- | -------- | ---- |
-| 1 | 有一张表：每端点一行 | ✓ 39 行、六列齐全；按代码枚举生成 |
-| 2 | 表与代码对账：清单一致、策略一致 | ✓ `tests/test_api_protection.py` 5 条 |
-| 3 | 「要凭证」的判定从代码读 | ✓ 守卫名取自 `Depends.dependency.__name__` |
-| 4 | 漏项补上 | ✓ `_goal_principal`；鉴权用例 **+2 条**（计划写的是 +1） |
-| 5 | 理由与 ADR-0070 §5 一致；理由与「何时重看」都写 | ✓ 测试守着（缺理由或重看条件就红） |
-| 6 | 文档与索引自洽 | ✓ `tests/test_docs_links.py` 340 passed；索引 94/94、90/90 |
-| 7 | 既有行为不变 | ✓ 其余 29 个受保护端点一行未改；`make ci` EXIT=0 |
+| 1 | 事件流凭票开：没票 401、有票 200，`Last-Event-ID` 续传照旧 | ✓ `test_the_event_stream_needs_a_ticket`、`test_event_stream_reports_the_whole_lifecycle`、`test_event_stream_resumes_from_the_last_event_id` |
+| 2 | 换票要凭证：没凭证 / 别人的任务 401，自己的 200 + `{ticket, expires_at}` | ✓ `test_minting_a_ticket_for_another_learners_task_is_401`、`test_minting_a_ticket_for_your_own_task_works`（store 层） |
+| 3 | 票一次性：同一张票第二次 401 | ✓ `test_a_ticket_can_only_be_used_once`（HTTP）+ 单测 |
+| 4 | 票绑定任务：A 的票开 B 的流 401 | ✓ `test_a_ticket_is_bound_to_its_task` |
+| 5 | 票会过期 | ✓ `test_a_ticket_expires`（假时钟，11 秒后） |
+| 6 | 票面不带身份 | ✓ `test_a_ticket_carries_no_identity` |
+| 7 | 前端回到 `EventSource`：计划页调整流程真浏览器走通、**没有失败请求** | ✓ `test_the_plan_page_adjusts_a_plan_through_the_event_stream`（**401 会记进 `screen.failures`** ✓✓） |
+| 8 | 表与对账跟上；`make ci` 全绿；密钥不进 URL | ✓ 40 个端点、事件流那行守卫改成 `_ticket_principal`；`make ci` EXIT=0 |
 
 数字（2026-12-10 实测）：
 
 | 项 | 数 |
 | --- | --- |
-| 源文件 | 129（**未变**） |
-| 测试文件 | 101（**+1**） |
-| 领域层模块 | 31（**未变**） |
-| HTTP 端点 / router | **39** / 13（router 37 + 应用级 2：`GET /`、`GET /health`——**清单第一次把应用级的两个数进来** ✓✓） |
-| 收集到的用例 | 2258 |
-| 全量本地 | 2215 passed、43 skipped |
-| 覆盖率 | 95%（缺 696 行 / 13531 行，与上一轮相同） |
-| ADR | 94（索引 94 行） |
-| 主题笔记 | 90（索引 90 行） |
-| 每日记录 | 86 |
+| 源文件 | 130（**+1**：`api/tickets.py`） |
+| 测试文件 | 102（**+1**：`tests/test_event_tickets.py`） |
+| 领域层模块 | 31（**未变**——票据是传输层，不进领域层 ✓✓） |
+| HTTP 端点 / router | **40** / 13（**+1**：换票端点） |
+| 收集到的用例 | 2270 |
+| 全量本地 | 2227 passed、43 skipped |
+| 覆盖率 | 95%（缺 696 行 / 13596 行；分母 +65：票据夹与两条端点） |
+| ADR | 95（索引 95 行） |
+| 主题笔记 | 91（索引 91 行） |
+| 每日记录 | 87 |
 
-与上一轮（Day 89）报告的差异：
+与上一轮（Day 90）报告的差异：
 
-- **收集到的用例 2247 → 2258（+11）**：鉴权 +2、对账 +5、文档链接 +4（ADR-0094、api-protection.md、主题笔记 90、day-090.md）。
-- **全量本地 2203 → 2215 passed（+12）**、43 skipped 未变。
-- **HTTP 端点 37 → 39**：上一轮只数 router 里的 37 个；**这一轮按应用实际注册的路由枚举**，应用级的 `GET /` 与 `GET /health` 也在内 ✓✓。
-- **测试文件 100 → 101**（`tests/test_api_protection.py`）；**ADR 93 → 94**、**主题笔记 89 → 90**、**每日记录 85 → 86**。
-- 源文件 129、领域层模块 31、覆盖率分母 13531 都没变。
+- **收集到的用例 2258 → 2270（+12）**：票据单测 +5、异步接口 +3、鉴权 +1、文档链接 +3（ADR-0095、主题笔记 91、day-091.md）。
+- **全量本地 2215 → 2227 passed（+12）**、43 skipped 未变。
+- **源文件 129 → 130**、**测试文件 101 → 102**、**HTTP 端点 39 → 40**、**ADR 94 → 95**、**主题笔记 90 → 91**、**每日记录 86 → 87**。
+- 领域层模块 31、router 13 未变。
 
 验证（最后一次改动之后跑的）：
 
-- `make ci` → **EXIT=0**；**2215 passed、43 skipped**；覆盖率 **95%**（缺 696 行 / 13531 行）
-- `pytest tests/test_api_protection.py` → **5 passed**（三种漂移各验过一次会红）
-- `pytest tests/test_api_auth.py` → **34 passed**（32 + 本轮 2 条）
-- `pytest tests/test_docs_links.py` → **340 passed**
-- `AGLC_REQUIRE_BROWSER=1 … pytest tests/test_ui_browser.py` → **35 passed**（未变，这一轮没动界面）
+- `make ci` → **EXIT=0**；**2227 passed、43 skipped**；覆盖率 **95%**
+- `pytest tests/test_event_tickets.py` → **5 passed**
+- `pytest tests/test_async_api.py tests/test_api_auth.py tests/test_event_tickets.py` → **59 passed**
+- `AGLC_REQUIRE_BROWSER=1 … pytest tests/test_ui_browser.py` → **35 passed**
+- `uv run --frozen --group dev pytest tests/test_docs_links.py` → **342 passed**
+- `examples/async_task.py` 实跑 → 换票 → 开流 → 重连（再换票）全通
 
-未做：本轮范围内没有欠账。**表里 9 个开放端点的「何时重看」条件都还没到**（多角色 / 邀请制登记 / 谁能改共享材料）——**条件到了才重看，条件没到不预先改** ✓✓。下一轮方向见 §2。
+未做（**明确写下来的边界**）：
 
-## 2. 这一轮计划（Day 91 起）：待定
+- **票存在进程内**——**多 worker 部署要换方案**（ADR-0095 §单进程假设 ✓✓）；部署是一个 uvicorn 进程，所以现在成立 ✓✓。
+- **「哪些事件种类算收尾」写了两处**（`app.js` 的 `QUIESCENT_EVENT_KINDS` 与任务类型的 `is_quiescent`）——**少关一次会 401，会被浏览器用例抓到** ✓✓；ADR 记了这笔账 ✓✓。
+- **没有自动重连**：断了就结束，要重订就再换一张票 ✓✓（ADR-0095 §3 ✓✓）。
 
-**上一轮（Day 90）已交付**（见 §1）：端点保护范围总表 + 表与代码的对账测试 + 补上的漏项。**六处同类漏项到今天收口**（提交、目标、会话、诊断、任务、登记诊断题）。
+## 2. 这一轮计划（Day 92 起）：待定
+
+**上一轮（Day 91）已交付**（见 §1）：事件流凭票开——**一次性、60 秒、一条任务**的票 + 原生 `EventSource`。
 
 **这一轮做什么由用户定**。已经核到的事实：
 
-- 界面：`docs/product/ui-plan.md` **四期全部已交付**（2026-12-08 / 12-09 / 12-10 / 12-10）——**再改界面按 ADR-0086 先出方案**。
-- 安全：端点清单与策略**已有对账测试守着**；表里 9 个开放端点的重看条件都还没到。
+- 界面：`docs/product/ui-plan.md` **四期全部已交付**——**再改界面按 ADR-0086 先出方案**。
+- 安全：端点清单与策略**有对账测试守着**（ADR-0094）；事件流凭票开（ADR-0095）；**票是进程内的**——多 worker 要先决定换哪条路（共享存储 / 无状态签名票）。
 - 欠账台账：[`docs/product/open-issues.md`](open-issues.md)。
 
-**规矩不变**：**验收标准先定**（上一轮七条）、**界面改造先出方案**（ADR-0086 §4）、**同类漏项主动审计**（Day 87–90 连续六处 ✓✓）。
+**规矩不变**：**验收标准先定**、**界面改造先出方案**（ADR-0086 §4）、**同类漏项主动审计**（Day 87–90 连续六处 ✓✓）、**被推翻的决定要在旧 ADR 里标出来**（Day 91 ✓✓）。
 
 ## 3. 不要回到老路
 
@@ -107,6 +112,7 @@
 - Day 88 的修复：同样没有单独的计划文件（同一类欠账的收尾，范围与验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - Day 89 的定案：同样没有单独的计划文件（范围与验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - Day 90 的定案：同样没有单独的计划文件（范围与七条验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
+- Day 91 的定案：范围由用户直接指定（票据方案），**验收八条写在 §1 并逐条对照**；没有单独的计划文件。
 - `docs/product/ui-plan.md`：**四期全部已交付**（2026-12-08 / 2026-12-09 / 2026-12-10 / 2026-12-10）——**界面按学习动线重做到此收口**；下一轮若继续改界面，按 ADR-0086 先出方案。
 
 ## 5. 数字怎么现查

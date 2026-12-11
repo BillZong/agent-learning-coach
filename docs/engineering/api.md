@@ -42,7 +42,7 @@
 | **会话** ✓✓ | `/sessions` ✓✓ | `POST` 开 ✓✓、`GET /{id}` 读 ✓✓、`GET ?learner_id=&course_id=` 列 ✓✓、`POST /{id}/messages` 问一句 ✓✓ |
 | **看板** ✓✓ | `/dashboard` ✓✓ | `GET ?learner_id=&course_id=&goal_id=&now=` ✓✓--**一屏拿齐** ✓✓ ✓✓ |
 | **复习** ✓✓ | `/reviews` ✓✓ | `POST` 记复习 ✓✓、`GET /due` 该复习哪些点 ✓✓--**`now` 必填** ✓✓ ✓✓ |
-| **异步任务** ✓✓ | `/tasks` ✓✓ | `POST` 提交 ✓✓、`GET /{id}` 查 ✓✓、`POST /{id}/cancel` 取消 ✓✓、`POST /{id}/confirmation` 回答确认 ✓✓、`GET /{id}/events` 事件（SSE ✓✓）✓✓ |
+| **异步任务** ✓✓ | `/tasks` ✓✓ | `POST` 提交 ✓✓、`GET /{id}` 查 ✓✓、`POST /{id}/cancel` 取消 ✓✓、`POST /{id}/confirmation` 回答确认 ✓✓、`POST /{id}/events/ticket` 换一张事件流票 ✓✓、`GET /{id}/events?ticket=` 事件（SSE ✓✓）✓✓ |
 
 **幂等** ✓✓--**`POST /tasks` 接受 `Idempotency-Key` 请求头** ✓✓--**同一个键重发不会
 产生第二个任务** ✓✓ ✓✓（ADR-0067 ✓✓）✓✓。
@@ -168,14 +168,27 @@ curl -X POST http://127.0.0.1:8000/api/v1/submissions \\
 
 ## 5. 流式
 
-**任务的进度走 SSE** ✓✓：
+**任务的进度走 SSE** ✓✓——**但事件流凭票开，不凭 `Authorization` 头** ✓✓（ADR-0095 ✓✓）。
+
+**为什么要票** ✓✓：**浏览器原生的 `EventSource` 发不了自定义请求头** ✗✗——**而密钥
+不能进查询串** ✗✗（ADR-0070 ✓✓）✓✓。
 
 ```bash
-curl -N http://127.0.0.1:8000/api/v1/tasks/task-1/events
+# 1. 用凭证换一张一次性票（60 秒、只能用一次）。
+curl -X POST -H "Authorization: Bearer $KEY" \
+  http://127.0.0.1:8000/api/v1/tasks/task-1/events/ticket
+
+# 2. 拿票开流。
+curl -N "http://127.0.0.1:8000/api/v1/tasks/task-1/events?ticket=$TICKET"
 ```
+
+**票不是密钥** ✓✓：**只能用一次** ✓✓、**60 秒过期** ✓✓、**只换这一条任务的事件流**
+✓✓——**漏进日志也换不出别的东西** ✓✓ ✓✓。
 
 **流挂到「没有外部输入就不会再变」为止** ✓✓--**终态** ✓✓、**`waiting_confirmation`**
 ✓✓--**它会挂几个小时等人点头** ✗✗，**所以不该一直挂着** ✗✗ ✓✓。
+
+**断线重连** ✓✓--**带 `Last-Event-ID` 接上** ✓✓；**票已经用掉了，要再换一张** ✓✓ ✓✓。
 
 **确认入口** ✓✓--**`POST /tasks/{id}/confirmation`** ✓✓--**这是学习者控制计划的
 唯一入口** ✓✓（ADR-0059 ✓✓）✓✓。
