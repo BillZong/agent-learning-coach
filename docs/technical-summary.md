@@ -1,6 +1,6 @@
 # 项目技术总结
 
-> 日期：2026-12-10（Day 94 ✓✓）｜ 范围：Day 1–94 ✓✓｜ 状态：**Phase 5 收口** ✓✓
+> 日期：2026-12-10（Day 95 ✓✓）｜ 范围：Day 1–95 ✓✓｜ 状态：**Phase 5 收口** ✓✓
 >
 > 本文里的数字在 2026-12-10 重算过；每条数字的现查命令在 [`docs/README.md`](README.md) §4。
 
@@ -43,7 +43,7 @@
 **为什么这么分** ✓✓--**规则变了要改一处** ✓✓--**改一处就是改领域层** ✓✓--
 **「判断在应用层」** ✗✗--**ADR-0015** ✓✓ ✓✓。
 
-**证据** ✓✓：**130 个源文件** ✓✓，**102 个测试文件** ✓✓，**2256 条用例** ✓✓，
+**证据** ✓✓：**130 个源文件** ✓✓，**102 个测试文件** ✓✓，**2258 条用例** ✓✓，
 **覆盖率 95%** ✓✓ ✓✓。
 
 ## 3. 学习闭环的七段
@@ -109,7 +109,7 @@
 | **身份只问一次** ✓✓ | **其余五页的身份输入换成只读上下文条** ✓✓ | **上下文从地址参数与学习台来；没凭证就不发请求** ✓✓--**不新增端点** ✗✗ ✓✓（ADR-0088 ✓✓）✓✓ |
 | **行为有验收** ✓✓ | **评估数据集 + 三个评估脚本** ✗✗ | **5 个 Agent 套件 + 学习侧 + 可靠性** ✓✓ ✓✓ |
 | **决策可回溯** ✓✓ | **每个决定一条 ADR** ✗✗ | **98 条 ADR** ✓✓--**每条写「为什么这么选」** ✓✓ ✓✓ |
-| **学习过程可回看** ✓✓ | **每天一个问题、一份笔记** ✓✓ | **94 篇主题笔记 + 90 篇每日记录** ✓✓--**每日记录只在本地** ✗✗ ✓✓ |
+| **学习过程可回看** ✓✓ | **每天一个问题、一份笔记** ✓✓ | **95 篇主题笔记 + 91 篇每日记录** ✓✓--**每日记录只在本地** ✗✗ ✓✓ |
 
 **CI 五个作业** ✓✓--**Lint & Format、Typecheck、Test、Build、Docker** ✓✓--**Test
 里含真实 PostgreSQL 与真实浏览器** ✓✓ ✓✓。
@@ -187,7 +187,7 @@ export AGLC_TEST_DSN="host=localhost port=5432 user=aglc password=aglc dbname=ra
 | **效果与可靠性怎么量的** | [`学习评估`](product/learning-evaluation-report.md) ✓✓、[`可靠性`](product/reliability-report.md) ✓✓、[`Agent 评估`](product/agent-evaluation-report.md) ✓✓ ✓✓ |
 | **每个阶段收口时的结论** | [`docs/product/phase-*`](product/) ✓✓--**六份验收报告** ✓✓ ✓✓ |
 | **还欠着什么** | [`欠账优先级`](product/backlog-priority.md) ✓✓ + [`遗留问题台账`](product/open-issues.md) ✓✓ ✓✓ |
-| **每天的问题与反思** | [`docs/learning/`](learning/) ✓✓--**94 篇主题笔记** ✓✓ ✓✓ |
+| **每天的问题与反思** | [`docs/learning/`](learning/) ✓✓--**95 篇主题笔记** ✓✓ ✓✓ |
 | **四篇知识输出** | [`docs/articles/`](articles/) ✓✓--**运行时、可靠性、记忆与检索、评估与可观测性** ✓✓ ✓✓ |
 | **怎么演示** | [`演示指南`](product/demo-guide.md) ✓✓ ✓✓ |
 | **界面怎么改（四期已交付）** | [`界面方案`](product/ui-plan.md) ✓✓ + [ADR-0087](architecture/decisions/0087-ui-home-station.md) ✓✓ + [ADR-0088](architecture/decisions/0088-ui-context-bar.md) ✓✓ + [ADR-0089](architecture/decisions/0089-ui-journey.md) ✓✓ + [ADR-0090](architecture/decisions/0090-ui-journey-practice.md) ✓✓ |
