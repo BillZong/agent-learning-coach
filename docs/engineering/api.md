@@ -195,6 +195,19 @@ curl -N "http://127.0.0.1:8000/api/v1/tasks/task-1/events?ticket=$TICKET"
 **流挂到「没有外部输入就不会再变」为止** ✓✓--**终态** ✓✓、**`waiting_confirmation`**
 ✓✓--**它会挂几个小时等人点头** ✗✗，**所以不该一直挂着** ✗✗ ✓✓。
 
+**轮换密钥** ✓✓（ADR-0097 ✓✓）：
+
+| 变量 | 作用 |
+| ---- | ---- |
+| `AGLC_TICKET_SECRET` | **当前密钥**--**签票用它** ✓✓ |
+| `AGLC_TICKET_SECRET_PREVIOUS` | **正在退役的旧密钥**--**只验不签** ✓✓ |
+| `AGLC_TICKET_SECRET_PREVIOUS_GRACE` | **旧密钥的宽限期（秒）**--**默认 60** ✓✓ |
+
+**三步** ✓✓：①**新钥进 `AGLC_TICKET_SECRET`、旧钥进 `..._PREVIOUS`** ✓✓；
+②**滚动重启所有 worker** ✓✓--**宽限期要盖住整个滚动过程** ✓✓；③**宽限期过了把旧钥
+从环境里删掉再重启一次** ✓✓--**`/health` 的 `ticket_rotation` 会说 `previous-expired`**
+✓✓--**提醒你该删了** ✓✓ ✓✓。
+
 **断线重连** ✓✓--**带 `Last-Event-ID` 接上** ✓✓；**票已经用掉了，要再换一张** ✓✓ ✓✓。
 
 **确认入口** ✓✓--**`POST /tasks/{id}/confirmation`** ✓✓--**这是学习者控制计划的

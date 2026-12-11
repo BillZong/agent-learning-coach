@@ -752,6 +752,7 @@ def test_health_check_reports_ok(client: TestClient) -> None:
         "status": "ok",
         "storage": "memory",
         "ticket_secret": "per-process",
+        "ticket_rotation": "none",
     }
 
 

@@ -115,3 +115,4 @@
 | [0094](0094-api-protection-matrix.md) | 端点保护范围总表--有意留开的也要写下来 | 已接受 |
 | [0095](0095-event-tickets.md) | 事件流凭票开--把 `EventSource` 还回来 | 已接受 |
 | [0096](0096-stateless-tickets.md) | 票据改成无状态签名票--多 worker 也能用 | 已接受 |
+| [0097](0097-ticket-rotation.md) | 票据密钥的轮换--换一把，旧的在宽限期内还认 | 已接受 |

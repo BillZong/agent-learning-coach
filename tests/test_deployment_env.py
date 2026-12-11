@@ -22,6 +22,8 @@ from agent_learning_coach.api.app import (
     STORAGE_MEMORY,
     STORAGE_POSTGRES,
     TICKET_SECRET_ENV,
+    TICKET_SECRET_PREVIOUS_ENV,
+    TICKET_SECRET_PREVIOUS_GRACE_ENV,
     create_app_from_env,
 )
 
@@ -96,6 +98,52 @@ def test_a_ticket_secret_in_the_environment_is_shared(
 def test_a_short_ticket_secret_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     """**太短的密钥等于没有密钥** ✗✗--**开工就报错，别等到线上** ✗✗ ✓✓。"""
     monkeypatch.setenv(TICKET_SECRET_ENV, "short")
+
+    with pytest.raises(ValueError):
+        create_app_from_env()
+
+
+def test_a_previous_secret_means_a_rotation_is_going_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**给了旧密钥就是在轮换** ✓✓--**`/health` 要说得出** ✓✓ ✓✓。
+
+    **旧密钥还在宽限期内** ✓✓--**在途的票不会因为换密钥而作废** ✓✓ ✓✓。
+    """
+    monkeypatch.setenv(TICKET_SECRET_ENV, "the-new-ticket-secret-32-bytes!!")
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_ENV, "the-old-ticket-secret-32-bytes!!")
+
+    with TestClient(create_app_from_env()) as client:
+        body = client.get("/health").json()
+
+    assert body["ticket_rotation"] == "previous-active"
+
+
+def test_a_previous_secret_past_its_grace_is_expired(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**宽限期过了就说「过期」** ✓✓--**该把环境变量里的旧密钥删了** ✓✓ ✓✓。
+
+    **宽限期是 0 秒** ✓✓--**测试不用等** ✓✓ ✓✓。
+    """
+    monkeypatch.setenv(TICKET_SECRET_ENV, "the-new-ticket-secret-32-bytes!!")
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_ENV, "the-old-ticket-secret-32-bytes!!")
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_GRACE_ENV, "0")
+
+    with TestClient(create_app_from_env()) as client:
+        body = client.get("/health").json()
+
+    assert body["ticket_rotation"] == "previous-expired"
+
+
+def test_a_previous_secret_without_a_current_one_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**给了旧密钥却没给当前密钥** ✗✗--**那不是轮换，是没配** ✗✗--**开工就报错**
+    ✗✗ ✓✓。
+    """
+    monkeypatch.delenv(TICKET_SECRET_ENV, raising=False)
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_ENV, "the-old-ticket-secret-32-bytes!!")
 
     with pytest.raises(ValueError):
         create_app_from_env()

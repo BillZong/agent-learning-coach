@@ -22,6 +22,11 @@ ADR-0070 §3 ✓✓）✓✓。
 **密钥从哪来** ✓✓：环境变量 ``AGLC_TICKET_SECRET`` ✓✓--**所有 worker 用同一个**
 ✓✓；**不给就每个进程自己随机一把** ✗✗（**单进程开发与演示够用** ✓✓，**多 worker
 就不行** ✗✗--**`/health` 会说清是哪种** ✓✓，见 ADR-0096 ✓✓）✓✓。
+
+**轮换** ✓✓（ADR-0097 ✓✓）：**新票永远用当前密钥签** ✓✓，**验票时当前密钥与「正在
+退役的旧密钥」都认** ✓✓--**在途的票（最多 60 秒）不会因为换密钥而作废** ✓✓ ✓✓。
+**旧密钥有宽限期** ✓✓--**过了宽限期就不再认** ✓✓--**换两次之间的间隔要大于宽限期**
+✓✓，**否则中间那把密钥签的票会立刻作废** ✓✓ ✓✓。
 """
 
 from __future__ import annotations
@@ -84,14 +89,23 @@ class TicketSigner:
         self,
         *,
         secret: bytes,
+        previous_secret: bytes | None = None,
+        previous_grace_seconds: float | None = None,
         ttl_seconds: float = _DEFAULT_TTL_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
         if len(secret) < _MIN_SECRET_BYTES:
             raise ValueError(f"票据密钥太短——至少 {_MIN_SECRET_BYTES} 个字节")
+        if previous_secret is not None and len(previous_secret) < _MIN_SECRET_BYTES:
+            raise ValueError(f"旧票据密钥太短——至少 {_MIN_SECRET_BYTES} 个字节")
         self._secret = secret
         self._ttl = ttl_seconds
         self._clock = clock
+        self._previous = previous_secret
+        # **宽限期从本进程开起来算** ✓✓--**每个 worker 各自算** ✓✓--**滚动重启时
+        # 每个 worker 都还认旧密钥** ✓✓ ✓✓。
+        grace = ttl_seconds if previous_grace_seconds is None else previous_grace_seconds
+        self._previous_expires_at = None if previous_secret is None else self._clock() + grace
 
     def issue(self, *, task_id: str, learner_id: LearnerId) -> TicketGrant:
         """**签一张票** ✓✓--**调用方必须已经验过归属** ✓✓。
@@ -137,7 +151,7 @@ class TicketSigner:
         body, _, signature = ticket.partition(".")
         if not body or not signature:
             raise UnauthorizedError("票据无效")
-        if not hmac.compare_digest(signature, _encode(_sign(self._secret, body))):
+        if not self._matches(signature, body):
             raise UnauthorizedError("票据无效")
         payload = _read_payload(body)
         expires_at = payload.get("e")
@@ -146,6 +160,40 @@ class TicketSigner:
         if payload.get("t") != task_id:
             raise UnauthorizedError("票据不是给这条任务的")
         return LearnerId(str(payload.get("l")))
+
+    def _matches(self, signature: str, body: str) -> bool:
+        """**这个签名对不对** ✓✓--**当前密钥先试，再试正在退役的旧密钥** ✓✓。
+
+        **新票永远用当前密钥签** ✓✓--**所以验票时当前密钥命中最多** ✓✓ ✓✓。
+
+        Args:
+            signature: 票上的签名 ✓✓。
+            body: 票上的载荷 ✓✓。
+
+        Returns:
+            对上了就是真票 ✓✓。
+        """
+        if hmac.compare_digest(signature, _encode(_sign(self._secret, body))):
+            return True
+        if self._previous is None or self._previous_expires_at is None:
+            return False
+        if self._clock() >= self._previous_expires_at:
+            return False
+        return hmac.compare_digest(signature, _encode(_sign(self._previous, body)))
+
+    def rotation_state(self) -> str:
+        """**轮换现在是什么状态** ✓✓--**给 `/health` 看的** ✓✓ ✓✓。
+
+        Returns:
+            ``none``（没在轮换）✓✓、``previous-active``（旧密钥还在宽限期内）
+            ✓✓、``previous-expired``（宽限期过了--**该把环境变量里的旧密钥删了**）
+            ✓✓ ✓✓。
+        """
+        if self._previous is None or self._previous_expires_at is None:
+            return "none"
+        return (
+            "previous-active" if self._clock() < self._previous_expires_at else "previous-expired"
+        )
 
 
 def _sign(secret: bytes, body: str) -> bytes:

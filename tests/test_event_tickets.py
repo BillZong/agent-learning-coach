@@ -23,20 +23,25 @@ _SECRET = b"a-shared-ticket-secret-32-bytes!!"
 _LEARNER = LearnerId("learner-1")
 
 
-def _signer(secret: bytes = _SECRET, now: list[float] | None = None) -> TicketSigner:
+def _signer(
+    secret: bytes = _SECRET,
+    now: list[float] | None = None,
+    previous_secret: bytes | None = None,
+) -> TicketSigner:
     """**造一个签名器** ✓✓。
 
     Args:
         secret: 共享密钥 ✓✓。
         now: 可变的「现在」 ✓✓--**不给就用真时钟** ✓✓。
+        previous_secret: **正在退役的旧密钥** ✓✓--**轮换时给** ✓✓ ✓✓。
 
     Returns:
         签名器 ✓✓。
     """
     clock = (lambda: now[0]) if now is not None else None
     if clock is None:
-        return TicketSigner(secret=secret)
-    return TicketSigner(secret=secret, clock=clock)
+        return TicketSigner(secret=secret, previous_secret=previous_secret)
+    return TicketSigner(secret=secret, previous_secret=previous_secret, clock=clock)
 
 
 def test_two_signers_with_the_same_secret_accept_each_other() -> None:
@@ -129,6 +134,96 @@ def test_a_ticket_can_be_used_more_than_once() -> None:
 
     assert signer.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
     assert signer.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
+
+
+# --- 轮换（Day 93 · ADR-0097）-----------------------------------------------
+
+_OLD_SECRET = b"the-old-ticket-secret-32-bytes!!"
+_NEW_SECRET = b"the-new-ticket-secret-32-bytes!!"
+
+
+def test_a_ticket_signed_with_the_old_secret_still_works_during_the_grace() -> None:
+    """**换密钥不废掉在途的票** ✓✓--**旧密钥签的票在宽限期内照样认** ✓✓ ✓✓。
+
+    **这正是轮换要买的东西** ✓✓--**滚动重启时，先重启的 worker 签的票，后重启的
+    worker 也要认** ✓✓ ✓✓。
+    """
+    old = _signer(secret=_OLD_SECRET)
+    new = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET)
+
+    grant = old.issue(task_id="task-1", learner_id=_LEARNER)
+
+    assert new.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
+
+
+def test_new_tickets_are_signed_with_the_current_secret() -> None:
+    """**新票永远用当前密钥签** ✓✓--**旧密钥不认新票** ✓✓ ✓✓。
+
+    **不然轮换就白做了** ✗✗--**旧密钥会一直有签发权** ✗✗ ✓✓。
+    """
+    old = _signer(secret=_OLD_SECRET)
+    new = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET)
+
+    grant = new.issue(task_id="task-1", learner_id=_LEARNER)
+
+    with pytest.raises(UnauthorizedError):
+        old.redeem(ticket=grant.ticket, task_id="task-1")
+
+
+def test_the_old_secret_stops_working_after_the_grace() -> None:
+    """**宽限期过了就不再认旧密钥** ✓✓--**旧密钥有保质期** ✓✓ ✓✓。
+
+    **默认宽限期就是票据的寿命** ✓✓（60 秒）——**够在途的票用完** ✓✓。
+    """
+    now = [1000.0]
+    old = _signer(secret=_OLD_SECRET, now=now)
+    new = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET, now=now)
+    grant = old.issue(task_id="task-1", learner_id=_LEARNER)
+
+    now[0] += 61.0
+
+    with pytest.raises(UnauthorizedError):
+        new.redeem(ticket=grant.ticket, task_id="task-1")
+
+
+def test_the_rotation_state_is_visible() -> None:
+    """**轮换状态看得见** ✓✓--**给 `/health` 用的** ✓✓ ✓✓。"""
+    now = [1000.0]
+    plain = _signer(now=now)
+    rotating = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET, now=now)
+
+    assert plain.rotation_state() == "none"
+    assert rotating.rotation_state() == "previous-active"
+
+    now[0] += 61.0
+    assert rotating.rotation_state() == "previous-expired"
+
+
+def test_a_ticket_from_before_the_rotation_opens_on_the_rotated_worker() -> None:
+    """**旧 worker 签的票，新 worker 认** ✓✓--**轮换的端到端证据** ✓✓ ✓✓。
+
+    **两个应用共用一套仓储** ✓✓--**数据是共享的** ✓✓；**新应用拿着当前密钥与正在
+    退役的旧密钥** ✓✓ ✓✓。
+    """
+    repositories = _repositories()
+    old_worker = TestClient(create_app_with(repositories, ticket_secret=_OLD_SECRET))
+    new_worker = TestClient(
+        create_app_with(
+            repositories,
+            ticket_secret=_NEW_SECRET,
+            previous_secret=_OLD_SECRET,
+        )
+    )
+    _task_id, task_id = _task_for(old_worker)
+
+    ticket = old_worker.post(f"{API_PREFIX}/tasks/{task_id}/events/ticket").json()["ticket"]
+    response = new_worker.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": ticket},
+    )
+
+    assert response.status_code == 200, response.text
+    assert "event: queued" in response.text
 
 
 # --- HTTP 层：两个 worker 互认 -------------------------------------------------

@@ -89,6 +89,11 @@ STORAGE_POSTGRES = "postgres"
 
 DATABASE_DSN_ENV = "AGLC_DATABASE_DSN"
 TICKET_SECRET_ENV = "AGLC_TICKET_SECRET"  # noqa: S105 -- 这是环境变量名，不是密钥
+TICKET_SECRET_PREVIOUS_ENV = "AGLC_TICKET_SECRET_PREVIOUS"  # noqa: S105 -- 环境变量名
+"""**正在退役的旧票据密钥** ✓✓--**轮换时给** ✓✓--**宽限期内照样认** ✓✓ ✓✓。"""
+
+TICKET_SECRET_PREVIOUS_GRACE_ENV = "AGLC_TICKET_SECRET_PREVIOUS_GRACE"  # noqa: S105 -- 环境变量名
+"""**旧密钥的宽限期（秒）** ✓✓--**不给就用票据自己的寿命** ✓✓ ✓✓。"""
 """**票据密钥的环境变量名** ✓✓--**多 worker 必须给同一个** ✓✓--**不给就每个
 进程自己随机一把** ✗✗（**单进程够用，多 worker 不行** ✗✗--**`/health` 会说清
 是哪种** ✓✓）✓✓。"""
@@ -478,6 +483,8 @@ def create_app_with(
     llm: LLMClient | None = None,
     lifespan: Lifespan[FastAPI] | None = None,
     ticket_secret: bytes | None = None,
+    previous_secret: bytes | None = None,
+    previous_grace_seconds: float | None = None,
     storage: str = STORAGE_MEMORY,
 ) -> FastAPI:
     """用给定的仓储造一个应用 ✓✓。
@@ -509,8 +516,16 @@ def create_app_with(
     app.state.services = services
     # **事件流的票是无状态签名票** ✓✓（ADR-0096 ✓✓）--**多 worker 用同一把密钥**
     # ✓✓--**不给密钥就每个进程自己一把** ✗✗（**`/health` 会说清** ✓✓）✓✓。
+    if previous_secret is not None and ticket_secret is None:
+        # **没给当前密钥就给旧密钥** ✗✗--**那不是轮换，是没配** ✗✗--**开工就报错**
+        # ✗✗ ✓✓。
+        raise ValueError("给了旧密钥就得给当前密钥--轮换是换一把，不是多一把")
     secret = ticket_secret if ticket_secret is not None else secrets.token_bytes(32)
-    app.state.tickets = TicketSigner(secret=secret)
+    app.state.tickets = TicketSigner(
+        secret=secret,
+        previous_secret=previous_secret,
+        previous_grace_seconds=previous_grace_seconds,
+    )
     app.state.ticket_secret_shared = ticket_secret is not None
 
     install_error_handlers(app)
@@ -557,7 +572,12 @@ def create_app_with(
             状态与存储位置 ✓✓。
         """
         mode = "shared" if app.state.ticket_secret_shared else "per-process"
-        return {"status": "ok", "storage": storage, "ticket_secret": mode}
+        return {
+            "status": "ok",
+            "storage": storage,
+            "ticket_secret": mode,
+            "ticket_rotation": app.state.tickets.rotation_state(),
+        }
 
     return app
 
@@ -569,6 +589,8 @@ def create_app_with_postgres(
     llm: LLMClient | None = None,
     schema: str | None = None,
     ticket_secret: bytes | None = None,
+    previous_secret: bytes | None = None,
+    previous_grace_seconds: float | None = None,
 ) -> FastAPI:
     """用 PostgreSQL 造一个应用 ✓✓--**数据活过进程重启** ✓✓。
 
@@ -616,6 +638,8 @@ def create_app_with_postgres(
         lifespan=_lifespan,
         storage=STORAGE_POSTGRES,
         ticket_secret=ticket_secret,
+        previous_secret=previous_secret,
+        previous_grace_seconds=previous_grace_seconds,
     )
 
 
@@ -623,6 +647,8 @@ def create_app(
     *,
     title: str = "AI 学习教练 API",
     ticket_secret: bytes | None = None,
+    previous_secret: bytes | None = None,
+    previous_grace_seconds: float | None = None,
 ) -> FastAPI:
     """用内存仓储造一个应用 ✓✓——**开箱即用** ✓✓。
 
@@ -636,7 +662,13 @@ def create_app(
     Returns:
         应用 ✓✓。
     """
-    return create_app_with(_memory_repositories(), title=title, ticket_secret=ticket_secret)
+    return create_app_with(
+        _memory_repositories(),
+        title=title,
+        ticket_secret=ticket_secret,
+        previous_secret=previous_secret,
+        previous_grace_seconds=previous_grace_seconds,
+    )
 
 
 def create_app_from_env(*, title: str = "AI 学习教练 API") -> FastAPI:
@@ -660,9 +692,24 @@ def create_app_from_env(*, title: str = "AI 学习教练 API") -> FastAPI:
     dsn = os.environ.get(DATABASE_DSN_ENV, "").strip()
     secret = os.environ.get(TICKET_SECRET_ENV, "").strip()
     ticket_secret = secret.encode("utf-8") if secret else None
+    previous = os.environ.get(TICKET_SECRET_PREVIOUS_ENV, "").strip()
+    previous_secret = previous.encode("utf-8") if previous else None
+    grace = os.environ.get(TICKET_SECRET_PREVIOUS_GRACE_ENV, "").strip()
+    previous_grace_seconds = float(grace) if grace else None
     if not dsn:
-        return create_app(title=title, ticket_secret=ticket_secret)
-    return create_app_with_postgres(dsn, title=title, ticket_secret=ticket_secret)
+        return create_app(
+            title=title,
+            ticket_secret=ticket_secret,
+            previous_secret=previous_secret,
+            previous_grace_seconds=previous_grace_seconds,
+        )
+    return create_app_with_postgres(
+        dsn,
+        title=title,
+        ticket_secret=ticket_secret,
+        previous_secret=previous_secret,
+        previous_grace_seconds=previous_grace_seconds,
+    )
 
 
 __all__ = [
@@ -671,6 +718,8 @@ __all__ = [
     "STORAGE_MEMORY",
     "STORAGE_POSTGRES",
     "TICKET_SECRET_ENV",
+    "TICKET_SECRET_PREVIOUS_ENV",
+    "TICKET_SECRET_PREVIOUS_GRACE_ENV",
     "UI_DIR",
     "UI_PREFIX",
     "create_app",
