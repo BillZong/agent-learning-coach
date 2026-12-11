@@ -23,10 +23,13 @@ ADR-0070 §3 ✓✓）✓✓。
 ✓✓；**不给就每个进程自己随机一把** ✗✗（**单进程开发与演示够用** ✓✓，**多 worker
 就不行** ✗✗--**`/health` 会说清是哪种** ✓✓，见 ADR-0096 ✓✓）✓✓。
 
-**轮换** ✓✓（ADR-0097 ✓✓）：**新票永远用当前密钥签** ✓✓，**验票时当前密钥与「正在
-退役的旧密钥」都认** ✓✓--**在途的票（最多 60 秒）不会因为换密钥而作废** ✓✓ ✓✓。
-**旧密钥有宽限期** ✓✓--**过了宽限期就不再认** ✓✓--**换两次之间的间隔要大于宽限期**
-✓✓，**否则中间那把密钥签的票会立刻作废** ✓✓ ✓✓。
+**轮换** ✓✓（ADR-0097 ✓✓、ADR-0098 ✓✓）：**新票永远用当前密钥签** ✓✓，**验票时当前
+密钥与「正在退役的旧密钥」都认** ✓✓--**在途的票（最多 60 秒）不会因为换密钥而
+作废** ✓✓ ✓✓。
+
+**旧密钥的死期是绝对时刻** ✓✓（ADR-0098 ✓✓）--**写在配置里** ✓✓--**所以它到点就死，
+**重启也复活不了** ✓✓✓✓--**「记得把旧密钥从环境里删掉」那一步不再是安全步骤**
+✗✗--**那是清理** ✓✓ ✓✓。**过了死期，进程顺手把旧密钥从内存里忘掉** ✓✓ ✓✓。
 """
 
 from __future__ import annotations
@@ -90,7 +93,7 @@ class TicketSigner:
         *,
         secret: bytes,
         previous_secret: bytes | None = None,
-        previous_grace_seconds: float | None = None,
+        previous_expires_at: float | None = None,
         ttl_seconds: float = _DEFAULT_TTL_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -98,14 +101,17 @@ class TicketSigner:
             raise ValueError(f"票据密钥太短——至少 {_MIN_SECRET_BYTES} 个字节")
         if previous_secret is not None and len(previous_secret) < _MIN_SECRET_BYTES:
             raise ValueError(f"旧票据密钥太短——至少 {_MIN_SECRET_BYTES} 个字节")
+        if previous_secret is not None and previous_expires_at is None:
+            # **给了旧密钥却不说它什么时候死** ✗✗--**那它就一直有效** ✗✗--
+            # **开工就报错** ✗✗ ✓✓（ADR-0098 ✓✓）✓✓。
+            raise ValueError("给了旧密钥就得说它什么时候作废--否则它永远有效")
         self._secret = secret
         self._ttl = ttl_seconds
         self._clock = clock
         self._previous = previous_secret
-        # **宽限期从本进程开起来算** ✓✓--**每个 worker 各自算** ✓✓--**滚动重启时
-        # 每个 worker 都还认旧密钥** ✓✓ ✓✓。
-        grace = ttl_seconds if previous_grace_seconds is None else previous_grace_seconds
-        self._previous_expires_at = None if previous_secret is None else self._clock() + grace
+        # **死期是绝对时刻** ✓✓--**写在配置里** ✓✓--**每个 worker 都按同一个时刻
+        # 收手** ✓✓--**重启也不会让它复活** ✓✓ ✓✓（ADR-0098 ✓✓）✓✓。
+        self._previous_expires_at = previous_expires_at
 
     def issue(self, *, task_id: str, learner_id: LearnerId) -> TicketGrant:
         """**签一张票** ✓✓--**调用方必须已经验过归属** ✓✓。
@@ -178,6 +184,9 @@ class TicketSigner:
         if self._previous is None or self._previous_expires_at is None:
             return False
         if self._clock() >= self._previous_expires_at:
+            # **到点了** ✓✓--**顺手把旧密钥从内存里忘掉** ✓✓--**它再也不会被认**
+            # ✓✓--**这就是「自动删掉」** ✓✓ ✓✓。
+            self._previous = None
             return False
         return hmac.compare_digest(signature, _encode(_sign(self._previous, body)))
 
@@ -185,11 +194,11 @@ class TicketSigner:
         """**轮换现在是什么状态** ✓✓--**给 `/health` 看的** ✓✓ ✓✓。
 
         Returns:
-            ``none``（没在轮换）✓✓、``previous-active``（旧密钥还在宽限期内）
-            ✓✓、``previous-expired``（宽限期过了--**该把环境变量里的旧密钥删了**）
-            ✓✓ ✓✓。
+            ``none``（没在轮换）✓✓、``previous-active``（旧密钥还在它的死期之前）
+            ✓✓、``previous-expired``（**已经死了**--**它不会再被认，重启也不行**
+            ✓✓--**环境变量里那一份是清理，不是安全步骤** ✓✓）✓✓ ✓✓。
         """
-        if self._previous is None or self._previous_expires_at is None:
+        if self._previous_expires_at is None:
             return "none"
         return (
             "previous-active" if self._clock() < self._previous_expires_at else "previous-expired"

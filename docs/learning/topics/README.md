@@ -136,3 +136,4 @@
 | 91 | 事件流凭票开 | [day-91](91-event-tickets.md) |
 | 92 | 票据改成无状态签名票 | [day-92](92-stateless-tickets.md) |
 | 93 | 票据密钥的轮换 | [day-93](93-ticket-rotation.md) |
+| 94 | 旧密钥到点自动作废 | [day-94](94-ticket-expiry.md) |

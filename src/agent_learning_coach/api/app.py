@@ -92,8 +92,9 @@ TICKET_SECRET_ENV = "AGLC_TICKET_SECRET"  # noqa: S105 -- 这是环境变量名�
 TICKET_SECRET_PREVIOUS_ENV = "AGLC_TICKET_SECRET_PREVIOUS"  # noqa: S105 -- 环境变量名
 """**正在退役的旧票据密钥** ✓✓--**轮换时给** ✓✓--**宽限期内照样认** ✓✓ ✓✓。"""
 
-TICKET_SECRET_PREVIOUS_GRACE_ENV = "AGLC_TICKET_SECRET_PREVIOUS_GRACE"  # noqa: S105 -- 环境变量名
-"""**旧密钥的宽限期（秒）** ✓✓--**不给就用票据自己的寿命** ✓✓ ✓✓。"""
+TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV = "AGLC_TICKET_SECRET_PREVIOUS_EXPIRES_AT"  # noqa: S105 -- 环境变量名
+"""**旧密钥的死期（epoch 秒）** ✓✓--**绝对时刻** ✓✓--**到点就死，重启也复活不了**
+✓✓--**不给就不给旧密钥** ✓✓--**给了旧密钥却没给死期 → 开工报错** ✓✓ ✓✓。"""
 """**票据密钥的环境变量名** ✓✓--**多 worker 必须给同一个** ✓✓--**不给就每个
 进程自己随机一把** ✗✗（**单进程够用，多 worker 不行** ✗✗--**`/health` 会说清
 是哪种** ✓✓）✓✓。"""
@@ -484,7 +485,7 @@ def create_app_with(
     lifespan: Lifespan[FastAPI] | None = None,
     ticket_secret: bytes | None = None,
     previous_secret: bytes | None = None,
-    previous_grace_seconds: float | None = None,
+    previous_expires_at: float | None = None,
     storage: str = STORAGE_MEMORY,
 ) -> FastAPI:
     """用给定的仓储造一个应用 ✓✓。
@@ -524,7 +525,7 @@ def create_app_with(
     app.state.tickets = TicketSigner(
         secret=secret,
         previous_secret=previous_secret,
-        previous_grace_seconds=previous_grace_seconds,
+        previous_expires_at=previous_expires_at,
     )
     app.state.ticket_secret_shared = ticket_secret is not None
 
@@ -590,7 +591,7 @@ def create_app_with_postgres(
     schema: str | None = None,
     ticket_secret: bytes | None = None,
     previous_secret: bytes | None = None,
-    previous_grace_seconds: float | None = None,
+    previous_expires_at: float | None = None,
 ) -> FastAPI:
     """用 PostgreSQL 造一个应用 ✓✓--**数据活过进程重启** ✓✓。
 
@@ -639,7 +640,7 @@ def create_app_with_postgres(
         storage=STORAGE_POSTGRES,
         ticket_secret=ticket_secret,
         previous_secret=previous_secret,
-        previous_grace_seconds=previous_grace_seconds,
+        previous_expires_at=previous_expires_at,
     )
 
 
@@ -648,7 +649,7 @@ def create_app(
     title: str = "AI 学习教练 API",
     ticket_secret: bytes | None = None,
     previous_secret: bytes | None = None,
-    previous_grace_seconds: float | None = None,
+    previous_expires_at: float | None = None,
 ) -> FastAPI:
     """用内存仓储造一个应用 ✓✓——**开箱即用** ✓✓。
 
@@ -667,7 +668,7 @@ def create_app(
         title=title,
         ticket_secret=ticket_secret,
         previous_secret=previous_secret,
-        previous_grace_seconds=previous_grace_seconds,
+        previous_expires_at=previous_expires_at,
     )
 
 
@@ -694,21 +695,21 @@ def create_app_from_env(*, title: str = "AI 学习教练 API") -> FastAPI:
     ticket_secret = secret.encode("utf-8") if secret else None
     previous = os.environ.get(TICKET_SECRET_PREVIOUS_ENV, "").strip()
     previous_secret = previous.encode("utf-8") if previous else None
-    grace = os.environ.get(TICKET_SECRET_PREVIOUS_GRACE_ENV, "").strip()
-    previous_grace_seconds = float(grace) if grace else None
+    expires = os.environ.get(TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV, "").strip()
+    previous_expires_at = float(expires) if expires else None
     if not dsn:
         return create_app(
             title=title,
             ticket_secret=ticket_secret,
             previous_secret=previous_secret,
-            previous_grace_seconds=previous_grace_seconds,
+            previous_expires_at=previous_expires_at,
         )
     return create_app_with_postgres(
         dsn,
         title=title,
         ticket_secret=ticket_secret,
         previous_secret=previous_secret,
-        previous_grace_seconds=previous_grace_seconds,
+        previous_expires_at=previous_expires_at,
     )
 
 
@@ -719,7 +720,7 @@ __all__ = [
     "STORAGE_POSTGRES",
     "TICKET_SECRET_ENV",
     "TICKET_SECRET_PREVIOUS_ENV",
-    "TICKET_SECRET_PREVIOUS_GRACE_ENV",
+    "TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV",
     "UI_DIR",
     "UI_PREFIX",
     "create_app",

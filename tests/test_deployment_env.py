@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,7 +25,7 @@ from agent_learning_coach.api.app import (
     STORAGE_POSTGRES,
     TICKET_SECRET_ENV,
     TICKET_SECRET_PREVIOUS_ENV,
-    TICKET_SECRET_PREVIOUS_GRACE_ENV,
+    TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV,
     create_app_from_env,
 )
 
@@ -108,10 +110,11 @@ def test_a_previous_secret_means_a_rotation_is_going_on(
 ) -> None:
     """**给了旧密钥就是在轮换** ✓✓--**`/health` 要说得出** ✓✓ ✓✓。
 
-    **旧密钥还在宽限期内** ✓✓--**在途的票不会因为换密钥而作废** ✓✓ ✓✓。
+    **旧密钥还没到死期** ✓✓--**在途的票不会因为换密钥而作废** ✓✓ ✓✓。
     """
     monkeypatch.setenv(TICKET_SECRET_ENV, "the-new-ticket-secret-32-bytes!!")
     monkeypatch.setenv(TICKET_SECRET_PREVIOUS_ENV, "the-old-ticket-secret-32-bytes!!")
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV, str(time.time() + 300))
 
     with TestClient(create_app_from_env()) as client:
         body = client.get("/health").json()
@@ -119,21 +122,37 @@ def test_a_previous_secret_means_a_rotation_is_going_on(
     assert body["ticket_rotation"] == "previous-active"
 
 
-def test_a_previous_secret_past_its_grace_is_expired(
+def test_a_previous_secret_past_its_deadline_is_expired(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """**宽限期过了就说「过期」** ✓✓--**该把环境变量里的旧密钥删了** ✓✓ ✓✓。
+    """**死期过了就说「过期」** ✓✓--**它不会再被认，重启也不行** ✓✓ ✓✓。
 
-    **宽限期是 0 秒** ✓✓--**测试不用等** ✓✓ ✓✓。
+    **死期是配置里的一个绝对时刻** ✓✓--**测试不用等** ✓✓--**给一个过去的时刻**
+    ✓✓ ✓✓。
     """
     monkeypatch.setenv(TICKET_SECRET_ENV, "the-new-ticket-secret-32-bytes!!")
     monkeypatch.setenv(TICKET_SECRET_PREVIOUS_ENV, "the-old-ticket-secret-32-bytes!!")
-    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_GRACE_ENV, "0")
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV, str(time.time() - 1))
 
     with TestClient(create_app_from_env()) as client:
         body = client.get("/health").json()
 
     assert body["ticket_rotation"] == "previous-expired"
+
+
+def test_a_previous_secret_without_a_deadline_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**给了旧密钥却不说它什么时候死** ✗✗--**开工就报错** ✗✗ ✓✓。
+
+    **否则它就一直有效** ✗✗--**那不叫轮换，叫留后门** ✗✗ ✓✓。
+    """
+    monkeypatch.setenv(TICKET_SECRET_ENV, "the-new-ticket-secret-32-bytes!!")
+    monkeypatch.setenv(TICKET_SECRET_PREVIOUS_ENV, "the-old-ticket-secret-32-bytes!!")
+    monkeypatch.delenv(TICKET_SECRET_PREVIOUS_EXPIRES_AT_ENV, raising=False)
+
+    with pytest.raises(ValueError):
+        create_app_from_env()
 
 
 def test_a_previous_secret_without_a_current_one_is_refused(

@@ -201,12 +201,18 @@ curl -N "http://127.0.0.1:8000/api/v1/tasks/task-1/events?ticket=$TICKET"
 | ---- | ---- |
 | `AGLC_TICKET_SECRET` | **当前密钥**--**签票用它** ✓✓ |
 | `AGLC_TICKET_SECRET_PREVIOUS` | **正在退役的旧密钥**--**只验不签** ✓✓ |
-| `AGLC_TICKET_SECRET_PREVIOUS_GRACE` | **旧密钥的宽限期（秒）**--**默认 60** ✓✓ |
+| `AGLC_TICKET_SECRET_PREVIOUS_EXPIRES_AT` | **旧密钥的死期（epoch 秒）**--**绝对时刻** ✓✓ |
 
-**三步** ✓✓：①**新钥进 `AGLC_TICKET_SECRET`、旧钥进 `..._PREVIOUS`** ✓✓；
-②**滚动重启所有 worker** ✓✓--**宽限期要盖住整个滚动过程** ✓✓；③**宽限期过了把旧钥
-从环境里删掉再重启一次** ✓✓--**`/health` 的 `ticket_rotation` 会说 `previous-expired`**
-✓✓--**提醒你该删了** ✓✓ ✓✓。
+**三步** ✓✓：①**新钥进 `AGLC_TICKET_SECRET`、旧钥进 `..._PREVIOUS`、死期写进
+`..._EXPIRES_AT`** ✓✓（**死期算出来填进去**：`date -d '+5 min' +%s` ✓✓）；②**滚动重启
+所有 worker** ✓✓；③**到期之后旧密钥自动作废** ✓✓--**不用再重启、不用再删** ✓✓--**环境
+变量里那份旧钥留着也无害** ✓✓（**它已经死了** ✓✓），**顺手清掉是清理** ✓✓ ✓✓。
+
+**死期是绝对时刻** ✓✓（ADR-0098 ✓✓）--**重启也复活不了旧密钥** ✓✓✓✓--**忘了删不会
+变成后门** ✓✓。**给了旧密钥却没给死期 → 开工报错** ✓✓（**否则它永远有效** ✗✗）✓✓。
+
+`/health` 的 `ticket_rotation` ✓✓：`none` ✓✓、`previous-active`（还没到死期）✓✓、
+`previous-expired`（**已经死了**）✓✓ ✓✓。
 
 **断线重连** ✓✓--**带 `Last-Event-ID` 接上** ✓✓；**票已经用掉了，要再换一张** ✓✓ ✓✓。
 

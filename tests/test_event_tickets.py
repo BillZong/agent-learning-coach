@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -27,6 +29,7 @@ def _signer(
     secret: bytes = _SECRET,
     now: list[float] | None = None,
     previous_secret: bytes | None = None,
+    previous_expires_at: float | None = None,
 ) -> TicketSigner:
     """**造一个签名器** ✓✓。
 
@@ -34,14 +37,25 @@ def _signer(
         secret: 共享密钥 ✓✓。
         now: 可变的「现在」 ✓✓--**不给就用真时钟** ✓✓。
         previous_secret: **正在退役的旧密钥** ✓✓--**轮换时给** ✓✓ ✓✓。
+        previous_expires_at: **旧密钥的死期（绝对时刻）** ✓✓--**不给就没有旧密钥**
+            ✓✓ ✓✓。
 
     Returns:
         签名器 ✓✓。
     """
     clock = (lambda: now[0]) if now is not None else None
     if clock is None:
-        return TicketSigner(secret=secret, previous_secret=previous_secret)
-    return TicketSigner(secret=secret, previous_secret=previous_secret, clock=clock)
+        return TicketSigner(
+            secret=secret,
+            previous_secret=previous_secret,
+            previous_expires_at=previous_expires_at,
+        )
+    return TicketSigner(
+        secret=secret,
+        previous_secret=previous_secret,
+        previous_expires_at=previous_expires_at,
+        clock=clock,
+    )
 
 
 def test_two_signers_with_the_same_secret_accept_each_other() -> None:
@@ -149,7 +163,11 @@ def test_a_ticket_signed_with_the_old_secret_still_works_during_the_grace() -> N
     worker 也要认** ✓✓ ✓✓。
     """
     old = _signer(secret=_OLD_SECRET)
-    new = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET)
+    new = _signer(
+        secret=_NEW_SECRET,
+        previous_secret=_OLD_SECRET,
+        previous_expires_at=time.time() + 300,
+    )
 
     grant = old.issue(task_id="task-1", learner_id=_LEARNER)
 
@@ -162,7 +180,11 @@ def test_new_tickets_are_signed_with_the_current_secret() -> None:
     **不然轮换就白做了** ✗✗--**旧密钥会一直有签发权** ✗✗ ✓✓。
     """
     old = _signer(secret=_OLD_SECRET)
-    new = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET)
+    new = _signer(
+        secret=_NEW_SECRET,
+        previous_secret=_OLD_SECRET,
+        previous_expires_at=time.time() + 300,
+    )
 
     grant = new.issue(task_id="task-1", learner_id=_LEARNER)
 
@@ -177,7 +199,12 @@ def test_the_old_secret_stops_working_after_the_grace() -> None:
     """
     now = [1000.0]
     old = _signer(secret=_OLD_SECRET, now=now)
-    new = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET, now=now)
+    new = _signer(
+        secret=_NEW_SECRET,
+        previous_secret=_OLD_SECRET,
+        previous_expires_at=1060.0,
+        now=now,
+    )
     grant = old.issue(task_id="task-1", learner_id=_LEARNER)
 
     now[0] += 61.0
@@ -190,13 +217,49 @@ def test_the_rotation_state_is_visible() -> None:
     """**轮换状态看得见** ✓✓--**给 `/health` 用的** ✓✓ ✓✓。"""
     now = [1000.0]
     plain = _signer(now=now)
-    rotating = _signer(secret=_NEW_SECRET, previous_secret=_OLD_SECRET, now=now)
+    rotating = _signer(
+        secret=_NEW_SECRET,
+        previous_secret=_OLD_SECRET,
+        previous_expires_at=1060.0,
+        now=now,
+    )
 
     assert plain.rotation_state() == "none"
     assert rotating.rotation_state() == "previous-active"
 
     now[0] += 61.0
     assert rotating.rotation_state() == "previous-expired"
+
+
+def test_a_restart_cannot_revive_the_old_secret() -> None:
+    """**重启也不会让旧密钥复活** ✓✓--**死期写在配置里** ✓✓ ✓✓。
+
+    **这正是「自动删掉」的那一步** ✓✓--**以前要靠人删环境变量再重启** ✗✗，
+    **忘了就等于永久后门** ✗✗；**现在死期是配置里的一个时刻** ✓✓--**到了就死**
+    ✓✓--**重启读到的还是同一个死期** ✓✓ ✓✓。
+    """
+    old = _signer(secret=_OLD_SECRET)
+    grant = old.issue(task_id="task-1", learner_id=_LEARNER)
+
+    # **新进程：配置里旧密钥还在，但死期已经过了** ✓✓。
+    restarted = _signer(
+        secret=_NEW_SECRET,
+        previous_secret=_OLD_SECRET,
+        previous_expires_at=1000.0,
+        now=[1000.0],
+    )
+
+    with pytest.raises(UnauthorizedError):
+        restarted.redeem(ticket=grant.ticket, task_id="task-1")
+
+
+def test_a_previous_secret_without_a_deadline_is_refused() -> None:
+    """**给了旧密钥却不说它什么时候死** ✗✗--**开工就报错** ✗✗ ✓✓。
+
+    **否则它就一直有效** ✗✗--**那不叫轮换，叫留后门** ✗✗ ✓✓。
+    """
+    with pytest.raises(ValueError):
+        TicketSigner(secret=_NEW_SECRET, previous_secret=_OLD_SECRET)
 
 
 def test_a_ticket_from_before_the_rotation_opens_on_the_rotated_worker() -> None:
@@ -212,6 +275,7 @@ def test_a_ticket_from_before_the_rotation_opens_on_the_rotated_worker() -> None
             repositories,
             ticket_secret=_NEW_SECRET,
             previous_secret=_OLD_SECRET,
+            previous_expires_at=time.time() + 300,
         )
     )
     _task_id, task_id = _task_for(old_worker)
