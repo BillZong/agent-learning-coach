@@ -222,6 +222,33 @@
         );
       }
 
+      /**
+       * **时间维度的一句话** ✓✓--**不画图** ✓✓（ADR-0064：只用两种徽标 ✓✓）。
+       *
+       * **它说的是事实** ✓✓--**练了几次、最近什么时候、跟上次比是高了低了**
+       * ✓✓--**没有曲线，也没有推测** ✓✓ ✓✓。
+       */
+      function historyText(point) {
+        const samples = point.mastery_history || [];
+        if (!samples.length) {
+          return "—";
+        }
+        const last = samples[samples.length - 1];
+        const parts = [`练了 ${samples.length} 次`, `最近 ${formatTime(last.at)}`];
+        if (samples.length > 1) {
+          const before = samples[samples.length - 2];
+          const delta = (last.mastery || 0) - (before.mastery || 0);
+          if (delta > 0.001) {
+            parts.push("比上次高了");
+          } else if (delta < -0.001) {
+            parts.push("比上次低了");
+          } else {
+            parts.push("跟上次一样");
+          }
+        }
+        return parts.join(" · ");
+      }
+
       function renderPoints(points) {
         clear(pointsBox);
         pointsMeta.textContent = "";
@@ -237,6 +264,7 @@
               el("th", { text: "知识点" }),
               el("th", { text: "状态" }),
               el("th", { text: "掌握度" }),
+              el("th", { text: "时间维度" }),
               el("th", { text: "依据" }),
             ]),
           ]),
@@ -265,6 +293,7 @@
               ),
               el("td", {}, tags),
               el("td", { text: masteryText(point) }),
+              el("td", { class: "muted small", text: historyText(point) }),
               el("td", { class: "muted small", text: point.evidence.length ? point.evidence.join("、") : "—" }),
             ]),
           );

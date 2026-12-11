@@ -139,3 +139,4 @@
 | 94 | 旧密钥到点自动作废 | [day-94](94-ticket-expiry.md) |
 | 95 | 票据这一串的账怎么结清 | [day-95](95-ticket-ledger.md) |
 | 96 | 台账怎么过一遍 | [day-96](96-ledger-audit.md) |
+| 97 | 看板的时间维度 | [day-97](97-dashboard-time-dimension.md) |

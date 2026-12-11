@@ -360,6 +360,56 @@ def _seed_review(base: str, learner_id: str, api_key: str, *, at: float) -> str:
     return course_id
 
 
+def _seed_attempts(
+    base: str,
+    learner_id: str,
+    api_key: str,
+    course_id: str,
+    *,
+    at: float,
+) -> None:
+    """**造两次作答** ✓✓--**先错后对** ✓✓--**两次之间有先后** ✓✓。
+
+    **两次作答就是两份证据** ✓✓--**看板的时间维度从它们来** ✓✓ ✓✓。
+
+    Args:
+        base: 服务根地址 ✓✓。
+        learner_id: 学习者标识 ✓✓。
+        api_key: 明文凭证 ✓✓。
+        course_id: 课程标识 ✓✓。
+        at: 第一次作答的时刻 ✓✓。
+    """
+    headers = {"Authorization": f"Bearer {api_key}"}
+    with httpx.Client(base_url=f"{base}/api/v1", timeout=30) as client:
+        exercise = client.post(
+            "/exercises",
+            json={
+                "course_id": course_id,
+                "type": "choice",
+                "prompt": "函数内的变量在函数外能访问到吗？",
+                "difficulty": "basic",
+                "point_ids": ["k1"],
+                "choices": [{"id": "a", "text": "能"}, {"id": "b", "text": "不能"}],
+                "correct_choices": ["b"],
+            },
+        )
+        exercise.raise_for_status()
+        exercise_id = str(exercise.json()["id"])
+        for choice, moment in (("a", at), ("b", at + 60)):
+            response = client.post(
+                "/submissions",
+                headers=headers,
+                json={
+                    "learner_id": learner_id,
+                    "exercise_id": exercise_id,
+                    "kind": "choices",
+                    "choices": [choice],
+                    "at": moment,
+                },
+            )
+            response.raise_for_status()
+
+
 def _seed_station(base: str, learner_id: str, api_key: str, *, at: float) -> tuple[str, str]:
     """**造一个「学了一半」的学习台** ✓✓--**k1 已学会且复习到期，k2 还没学** ✓✓。
 
@@ -662,6 +712,43 @@ def test_the_session_page_can_generate_an_exercise(screen: Screen, base_url: str
 
 
 # --- 看板 -----------------------------------------------------------------
+
+
+def test_the_board_shows_the_time_dimension(screen: Screen, base_url: str) -> None:
+    """**看板有时间维度** ✓✓--**一句话，不画图** ✓✓（ADR-0064 ✓✓）。
+
+    **它说的是事实** ✓✓--**练了几次、最近什么时候、跟上次比是高了低了** ✓✓--
+    **没有曲线，也没有推测** ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    course_id, _goal_id = _seed_station(
+        base_url,
+        learner_id,
+        api_key,
+        at=time.time() - 14 * 86400,
+    )
+    _seed_attempts(
+        base_url,
+        learner_id,
+        api_key,
+        course_id,
+        at=time.time() - 86400,
+    )
+
+    _open_with_context(page, base_url, "dashboard.html")
+    page.wait_for_selector("#points .item-title")
+
+    row = page.locator("#points tbody tr", has=page.locator(".item-title")).first
+    text = row.inner_text()
+    assert "练了 2 次" in text, text
+    assert "比上次高了" in text, text
+
+    assert screen.failures == []
 
 
 def test_the_board_shows_the_reviews_that_are_due(screen: Screen, base_url: str) -> None:

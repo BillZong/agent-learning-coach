@@ -625,11 +625,31 @@ class DashboardNextStepResponse(BaseModel):
     unit_kind: str = Field(default="learn", description="单元的种类：learn / review")
 
 
+class DashboardMasterySampleResponse(BaseModel):
+    """**掌握度曲线上的一个样本** ✓✓--**时间维度** ✓✓。
+
+    **它是「截至那一刻」的估计** ✓✓--**不是变化量** ✓✓ ✓✓。
+    """
+
+    at: float = Field(description="那一刻（epoch 秒）")
+    """**那一刻** ✓✓。"""
+
+    mastery: float | None = Field(default=None, description="那一刻的掌握度")
+    """**掌握度** ✓✓--**「不知道」是空，不是 0** ✓✓（ADR-0023 ✓✓）✓✓。"""
+
+    certainty: float | None = Field(default=None, description="那一刻的确信度")
+    """**确信度** ✓✓--**没有估计时是空** ✓✓ ✓✓。"""
+
+
 class DashboardPointResponse(BaseModel):
     """一个知识点在看板上的响应体 ✓✓。
 
     **``mastery`` 与 ``certainty`` 可以是空** ✓✓--**没有证据就没有估计** ✓✓，
     **「不知道」不是 0** ✓✓（ADR-0023 ✓✓）✓✓。
+
+    **``mastery_history`` 是时间维度** ✓✓--**没有证据时是空的** ✓✓--**空列表既
+    可能表示「没有证据」，也表示「这一段没给」** ✗✗--**所以它是可选的** ✓✓
+    ✓✓。
     """
 
     point_id: str
@@ -642,6 +662,11 @@ class DashboardPointResponse(BaseModel):
     urgency: float | None = None
     blocked_by: list[str] = Field(default_factory=list)
     blocking: list[str] = Field(default_factory=list)
+    mastery_history: list[DashboardMasterySampleResponse] = Field(
+        default_factory=list,
+        description="**掌握度曲线**——截至那一刻的估计",
+    )
+    """**时间维度** ✓✓--**按时刻升序** ✓✓ ✓✓。"""
 
 
 class WeaknessResponse(BaseModel):
@@ -742,6 +767,14 @@ def dashboard_to_response(view: DashboardView) -> DashboardResponse:
                 urgency=item.urgency,
                 blocked_by=[str(value) for value in item.blocked_by],
                 blocking=[str(value) for value in item.blocking],
+                mastery_history=[
+                    DashboardMasterySampleResponse(
+                        at=sample.at,
+                        mastery=sample.mastery,
+                        certainty=sample.certainty,
+                    )
+                    for sample in item.history
+                ],
             )
             for item in view.points
         ],

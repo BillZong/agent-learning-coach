@@ -31,8 +31,10 @@ from agent_learning_coach.core.learning.domain import (
 from agent_learning_coach.core.learning.evidence import AssessmentEvidence
 from agent_learning_coach.core.learning.mastery import (
     EstimatedMastery,
+    MasterySample,
     difficulty_reliability,
     estimate_mastery,
+    mastery_history,
 )
 from agent_learning_coach.core.learning.progress import LearningState, state_label
 from agent_learning_coach.core.storage.protocols import (
@@ -167,6 +169,48 @@ class MasteryEstimateSource(Protocol):
 
         Returns:
             估计元组，按传入顺序 ✓✓；**没有证据的点不返回** ✓✓。
+        """
+        ...
+
+
+@dataclass(frozen=True)
+class MasteryHistory:
+    """**一个知识点的掌握度曲线** ✓✓--**时间维度上的那一串** ✓✓。
+
+    **没有证据时样本是空的** ✓✓--**「不知道」不是一条零线** ✗✗（ADR-0023 ✓✓）
+    ✓✓。
+    """
+
+    point_id: KnowledgePointId
+    """知识点 ✓✓。"""
+
+    samples: tuple[MasterySample, ...] = ()
+    """按时刻升序的样本 ✓✓；**没有证据时是空** ✓✓ ✓✓。"""
+
+
+class MasteryHistorySource(Protocol):
+    """**掌握度曲线的来源** ✓✓--**窄端口** ✓✓。
+
+    **不给就没有时间维度** ✓✓--**看板不自己算曲线** ✗✗--**那是掌握度模型的活**
+    ✓✓（**领域层是纯函数** ✓✓）✓✓ ✓✓。
+    """
+
+    async def history(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[MasteryHistory, ...]:
+        """取掌握度曲线 ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+            points: 关心的知识点 ✓✓。
+
+        Returns:
+            曲线元组，按传入顺序 ✓✓；**没有证据的点不返回** ✓✓。
         """
         ...
 
@@ -346,6 +390,44 @@ class EvidenceMasterySource:
                 estimate_mastery(evidences, reliability_by_exercise=reliability),
             )
         return tuple(estimates)
+
+    async def history(
+        self,
+        *,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        points: tuple[KnowledgePointId, ...],
+    ) -> tuple[MasteryHistory, ...]:
+        """取掌握度曲线 ✓✓--**从证据现算** ✓✓。
+
+        **和 ``estimates`` 同一套口径** ✓✓--**曲线的最后一个样本就是当前估计**
+        ✓✓--**两处不会打架** ✓✓ ✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+            points: 关心的知识点 ✓✓。
+
+        Returns:
+            曲线元组，按传入顺序 ✓✓；**没有证据的点不返回** ✓✓。
+        """
+        if not points:
+            return ()
+
+        histories: list[MasteryHistory] = []
+        for point_id in points:
+            stored = await self.evidence.list_for_point(learner_id, course_id, point_id)
+            evidences = tuple(item.value for item in stored)
+            if not evidences:
+                continue
+            reliability = await self._reliability(evidences)
+            histories.append(
+                MasteryHistory(
+                    point_id=point_id,
+                    samples=mastery_history(evidences, reliability_by_exercise=reliability),
+                )
+            )
+        return tuple(histories)
 
     async def _reliability(
         self,

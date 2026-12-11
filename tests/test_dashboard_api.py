@@ -339,6 +339,57 @@ def test_evidence_gives_a_mastery_estimate(client: TestClient) -> None:
     assert point["evidence"]
 
 
+def test_the_board_carries_the_mastery_history(client: TestClient) -> None:
+    """**看板带时间维度** ✓✓--**每一步都是「截至那一刻」的估计** ✓✓ ✓✓。
+
+    **曲线的最后一个样本就是当前估计** ✓✓--**两处不会打架** ✓✓ ✓✓。
+    """
+    learner_id, course_id = _course(client)
+    exercise_id = _exercise(client, course_id, "k1")
+    client.post(
+        f"{API_PREFIX}/submissions",
+        json={
+            "learner_id": learner_id,
+            "exercise_id": exercise_id,
+            "kind": "choices",
+            "choices": ["a"],
+            "at": AT + 1,
+        },
+    )
+    client.post(
+        f"{API_PREFIX}/submissions",
+        json={
+            "learner_id": learner_id,
+            "exercise_id": exercise_id,
+            "kind": "choices",
+            "choices": ["b"],
+            "at": AT + 2,
+        },
+    )
+
+    board = _dashboard(client, learner_id, course_id)
+
+    point = next(item for item in board["points"] if item["point_id"] == "k1")
+    history = point["mastery_history"]
+    assert [sample["at"] for sample in history] == [AT + 1, AT + 2]
+    assert history[-1]["mastery"] == point["mastery"]
+    # **后来答对了 → 曲线往上走** ✓✓ ✓✓。
+    assert history[-1]["mastery"] > history[0]["mastery"]
+
+
+def test_a_point_without_evidence_has_no_history(client: TestClient) -> None:
+    """**没有证据就没有曲线** ✓✓--**空列表不是「掌握度是 0」** ✗✗（ADR-0023 ✓✓）
+    ✓✓。
+    """
+    learner_id, course_id = _course(client)
+
+    board = _dashboard(client, learner_id, course_id)
+
+    point = next(item for item in board["points"] if item["point_id"] == "k1")
+    assert point["mastery"] is None
+    assert point["mastery_history"] == []
+
+
 # --- 下一步 ---------------------------------------------------------------
 
 

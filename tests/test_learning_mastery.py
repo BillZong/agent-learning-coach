@@ -31,7 +31,11 @@ from agent_learning_coach.core.learning.exercise import (
     ExerciseChoice,
     KnowledgeMapping,
 )
-from agent_learning_coach.core.learning.mastery import EstimatedMastery, estimate_mastery
+from agent_learning_coach.core.learning.mastery import (
+    EstimatedMastery,
+    estimate_mastery,
+    mastery_history,
+)
 from agent_learning_coach.core.learning.progress import (
     LearningProgress,
     PointProgress,
@@ -427,3 +431,47 @@ def test_the_exercise_is_untouched_by_the_mastery_model() -> None:
     )
 
     assert exercise.point_ids == (CLOSURE,)
+
+
+# --- 掌握度曲线（时间维度）-------------------------------------------------
+
+
+def test_the_history_is_a_curve_of_estimates() -> None:
+    """**曲线每一步都是「截至那一刻」的估计** ✓✓--**不是变化量** ✓✓ ✓✓。
+
+    **同一批证据永远得到同一条曲线** ✓✓--**纯函数** ✓✓（领域层不读时钟 ✓✓）
+    ✓✓。
+    """
+    evidence = (
+        _evidence(0.0, at=100.0, evidence_id="ev-1"),
+        _evidence(1.0, at=200.0, evidence_id="ev-2"),
+    )
+
+    history = mastery_history(evidence)
+
+    assert [sample.at for sample in history] == [100.0, 200.0]
+    assert history[0].mastery == estimate_mastery(evidence[:1]).mastery
+    assert history[-1].mastery == estimate_mastery(evidence).mastery
+    # **先差后好 → 曲线往上走** ✓✓ ✓✓。
+    assert history[0].mastery is not None
+    assert history[-1].mastery is not None
+    assert history[-1].mastery > history[0].mastery
+
+
+def test_the_history_sorts_by_time() -> None:
+    """**曲线按时刻排** ✓✓--**证据给乱了也要排对** ✓✓ ✓✓。"""
+    evidence = (
+        _evidence(1.0, at=200.0, evidence_id="ev-2"),
+        _evidence(0.0, at=100.0, evidence_id="ev-1"),
+    )
+
+    history = mastery_history(evidence)
+
+    assert [sample.at for sample in history] == [100.0, 200.0]
+
+
+def test_without_evidence_the_history_is_empty() -> None:
+    """**没有证据就没有曲线** ✓✓--**「不知道」不是一条零线** ✗✗（ADR-0023 ✓✓）
+    ✓✓。
+    """
+    assert mastery_history(()) == ()

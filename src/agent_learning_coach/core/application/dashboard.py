@@ -34,7 +34,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from agent_learning_coach.core.application.mastery import MasteryRecord, MasterySource
+from agent_learning_coach.core.application.mastery import (
+    MasteryHistorySource,
+    MasteryRecord,
+    MasterySource,
+)
 from agent_learning_coach.core.application.review import DueReviewSource
 from agent_learning_coach.core.application.weakness import WeaknessService
 from agent_learning_coach.core.application.workflow import NotFoundError
@@ -44,6 +48,7 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     LearnerId,
 )
+from agent_learning_coach.core.learning.mastery import MasterySample
 from agent_learning_coach.core.learning.planning import next_unit
 from agent_learning_coach.core.learning.progress import LearningProgress, LearningState
 from agent_learning_coach.core.learning.review import ReviewTask
@@ -151,6 +156,15 @@ class DashboardPoint:
     blocking: tuple[KnowledgePointId, ...] = ()
     """它卡住了哪些点 ✓✓--**补好它能解锁什么** ✓✓ ✓✓。"""
 
+    history: tuple[MasterySample, ...] = ()
+    """**掌握度曲线** ✓✓--**时间维度** ✓✓。
+
+    **每一步都是「截至那一刻」的估计** ✓✓--**没有证据时是空的** ✓✓--**「不知道」
+    不是一条零线** ✗✗（ADR-0023 ✓✓）✓✓。
+
+    **它是解读不是事实** ✓✓--**同一批证据永远得到同一条曲线** ✓✓（纯函数 ✓✓）✓✓。
+    """
+
 
 @dataclass(frozen=True)
 class DashboardView:
@@ -224,6 +238,12 @@ class DashboardService:
     plans: PlanVersionRepository | None = None
     """计划版本仓储 ✓✓（可选 ✓✓）--**没有它就没有计划段** ✓✓ ✓✓。"""
 
+    history: MasteryHistorySource | None = None
+    """**掌握度曲线的来源** ✓✓（可选 ✓✓）--**不给就没有时间维度** ✓✓。
+
+    **窄端口** ✓✓--**看板不自己算曲线** ✗✗--**那是掌握度模型的活** ✓✓ ✓✓。
+    """
+
     reviews: DueReviewSource | None = None
     """**到期复习的来源** ✓✓--**窄端口** ✓✓--**跟自适应问的是同一个问题**
     ✓✓（**端口让它们问同一个问题** ✓✓）✓✓。
@@ -289,12 +309,15 @@ class DashboardService:
         )
         weak_by_point = {item.point_id: item for item in found}
 
+        histories = await self._history(learner_id, course_id, point_ids)
+
         points = tuple(
             _to_dashboard_point(
                 point_id=point_id,
                 title=titles.get(point_id, str(point_id)),
                 record=by_point.get(point_id),
                 weakness=weak_by_point.get(point_id),
+                history=histories.get(point_id, ()),
             )
             for point_id in point_ids
         )
@@ -322,6 +345,36 @@ class DashboardService:
             due_reviews=due_reviews,
             reviews_at=reviews_at,
         )
+
+    async def _history(
+        self,
+        learner_id: LearnerId,
+        course_id: CourseId,
+        point_ids: tuple[KnowledgePointId, ...],
+    ) -> dict[KnowledgePointId, tuple[MasterySample, ...]]:
+        """**取掌握度曲线** ✓✓--**没有来源就什么都没有** ✓✓ ✓✓。
+
+        **没有来源不是「曲线是空的」** ✗✗--**是「没有这一段」** ✓✓--**接口上它
+        仍然是一个空列表** ✓✓--**读的人分不出「没给曲线」与「没有证据」** ✗✗--
+        **所以要么给来源，要么不给** ✗✗--**这里选了后者** ✓✓（**看板的其它可选段
+        也是这么做的** ✓✓）✓✓。
+
+        Args:
+            learner_id: 学习者标识 ✓✓。
+            course_id: 课程标识 ✓✓。
+            point_ids: 关心的知识点 ✓✓。
+
+        Returns:
+            知识点 → 曲线 ✓✓。
+        """
+        if self.history is None or not point_ids:
+            return {}
+        found = await self.history.history(
+            learner_id=learner_id,
+            course_id=course_id,
+            points=point_ids,
+        )
+        return {item.point_id: item.samples for item in found}
 
     async def _check_goal(self, goal_id: GoalId | None) -> None:
         """目标不存在要说清楚 ✓✓。
@@ -448,6 +501,7 @@ def _to_dashboard_point(
     title: str,
     record: MasteryRecord | None,
     weakness: Weakness | None,
+    history: tuple[MasterySample, ...] = (),
 ) -> DashboardPoint:
     """把掌握记录与薄弱点合成一行 ✓✓。
 
@@ -458,6 +512,7 @@ def _to_dashboard_point(
         title: 知识点名称 ✓✓。
         record: 掌握记录 ✓✓；没有时为空 ✓✓。
         weakness: 薄弱点 ✓✓；不是薄弱点时为空 ✓✓。
+        history: **掌握度曲线** ✓✓；没有时为空 ✓✓。
 
     Returns:
         看板的一行 ✓✓。
@@ -473,6 +528,7 @@ def _to_dashboard_point(
         urgency=None if weakness is None else weakness.urgency,
         blocked_by=() if weakness is None else weakness.blocked_by,
         blocking=() if weakness is None else weakness.blocking,
+        history=history,
     )
 
 

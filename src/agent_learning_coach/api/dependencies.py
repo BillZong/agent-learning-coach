@@ -299,6 +299,9 @@ def build_services(
             courses=repositories.courses,
             goals=repositories.goals,
             plans=repositories.plans,
+            # **掌握度曲线也问同一个来源** ✓✓--**它与当前估计同一套口径** ✓✓--
+            # **曲线的最后一个样本就是当前估计** ✓✓ ✓✓。
+            history=evidence_mastery,
             # **「哪些点该复习了」从复习服务问** ✓✓--**看板自己不存复习历史**
             # ✗✗--**那是复习服务的活** ✓✓--**跟自适应问的是同一个端口** ✓✓ ✓✓。
             reviews=review_service,

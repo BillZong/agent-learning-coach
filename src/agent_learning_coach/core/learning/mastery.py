@@ -280,8 +280,73 @@ def estimate_mastery(
     )
 
 
+@dataclass(frozen=True)
+class MasterySample:
+    """**截至某一刻的掌握度** ✓✓--**时间维度上的一个点** ✓✓。
+
+    **它不是一个变化量** ✓✓--**是「那一刻我掌握到多少」** ✓✓--**所以两个样本
+    可以直接比** ✓✓ ✓✓。
+    """
+
+    at: float
+    """那一刻 ✓✓--**纳入这条估计的最后一条证据的时刻** ✓✓。"""
+
+    mastery: float | None
+    """那一刻的掌握度估计 ✓✓；**「不知道」是空，不是 0** ✓✓（ADR-0023 ✓✓）✓✓。"""
+
+    certainty: float | None = None
+    """那一刻的确信度 ✓✓；**没有估计时是空** ✓✓ ✓✓。"""
+
+
+def mastery_history(
+    evidence: tuple[AssessmentEvidence, ...],
+    *,
+    reliability_by_exercise: dict[str, float] | None = None,
+) -> tuple[MasterySample, ...]:
+    """**把证据排成一条掌握度曲线** ✓✓。
+
+    **每一步都是「截至那一刻」的估计** ✓✓--**前缀估计** ✓✓--**不是「那一刻变了
+    多少」** ✗✗--**两个样本能直接比** ✓✓ ✓✓。
+
+    **纯函数** ✓✓--**同一批证据永远得到同一条曲线** ✓✓（领域层不读时钟 ✓✓，
+    ADR-0053 ✓✓）✓✓。
+
+    **没有证据就是空** ✓✓--**「不知道」不是一条零线** ✗✗（ADR-0023 ✓✓）✓✓。
+
+    Args:
+        evidence: **同一个知识点**上的全部证据 ✓✓。
+        reliability_by_exercise: 每道题的证据可靠度 ✓✓（与
+            ``estimate_mastery`` 同一个口径 ✓✓）✓✓。
+
+    Returns:
+        按时刻升序的样本 ✓✓--**一条证据一个样本** ✓✓ ✓✓。
+
+    Raises:
+        DomainError: 证据里有重复标识，或不是同一个知识点 ✓✓。
+    """
+    if not evidence:
+        return ()
+    ordered = sorted(evidence, key=lambda item: (item.at, item.id))
+    samples: list[MasterySample] = []
+    for index in range(1, len(ordered) + 1):
+        estimate = estimate_mastery(
+            tuple(ordered[:index]),
+            reliability_by_exercise=reliability_by_exercise,
+        )
+        samples.append(
+            MasterySample(
+                at=estimate.updated_at,
+                mastery=estimate.mastery,
+                certainty=estimate.certainty,
+            )
+        )
+    return tuple(samples)
+
+
 __all__ = [
     "EstimatedMastery",
+    "MasterySample",
     "difficulty_reliability",
     "estimate_mastery",
+    "mastery_history",
 ]
