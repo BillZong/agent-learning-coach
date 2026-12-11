@@ -741,11 +741,18 @@ def test_health_check_reports_ok(client: TestClient) -> None:
 
     **「在内存里」和「在数据库里」不是同一个承诺** ✗╗ ✗╗ ✗╗ ✗╗--**运维该一眼看
     出来** ✗╗ ✗╗ ✗╗ ✗╗ ✓✓（**Day 80** ✓✓）✓✓。
+
+    **票据密钥也一样** ✓✓--**「共享密钥」和「每个进程自己一把」不是同一个承诺**
+    ✗╗ ✗╗--**多 worker 要看得见这个差别** ✓✓（**Day 92** ✓✓，ADR-0096 ✓✓）✓✓。
     """
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "storage": "memory"}
+    assert response.json() == {
+        "status": "ok",
+        "storage": "memory",
+        "ticket_secret": "per-process",
+    }
 
 
 def test_openapi_document_is_generated(client: TestClient) -> None:

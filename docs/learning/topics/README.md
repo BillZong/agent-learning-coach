@@ -134,3 +134,4 @@
 | 89 | 任务的归属规则 | [day-89](89-task-ownership.md) |
 | 90 | 端点保护范围总表 | [day-90](90-api-protection-matrix.md) |
 | 91 | 事件流凭票开 | [day-91](91-event-tickets.md) |
+| 92 | 票据改成无状态签名票 | [day-92](92-stateless-tickets.md) |

@@ -59,8 +59,8 @@ inspect.signature(route.endpoint, eval_str=True)
 | GET | `/tasks/{task_id}` | 任务 | 要（`_task_principal`） | 任务的主体主人（ADR-0093） | — |
 | POST | `/tasks/{task_id}/cancel` | 任务 | 要（`_task_principal`） | 任务的主体主人（ADR-0093） | — |
 | POST | `/tasks/{task_id}/confirmation` | 任务 | 要（`_task_principal`） | 任务的主体主人（ADR-0093） | — |
-| GET | `/tasks/{task_id}/events` | 任务 | 要（`_ticket_principal`） | **事件流凭票开**（ADR-0095）——票用凭证换、一次性、60 秒过期 | — |
-| POST | `/tasks/{task_id}/events/ticket` | 任务 | 要（`_task_principal`） | 换一张一次性票据（凭票开流，ADR-0095） | — |
+| GET | `/tasks/{task_id}/events` | 任务 | 要（`_ticket_principal`） | **事件流凭票开**（ADR-0096）——票用凭证换、**无状态签名**、60 秒过期 | — |
+| POST | `/tasks/{task_id}/events/ticket` | 任务 | 要（`_task_principal`） | 换一张签名票据（凭票开流，ADR-0096） | — |
 
 ## 三类「开放」
 

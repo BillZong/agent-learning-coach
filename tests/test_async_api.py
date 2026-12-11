@@ -404,8 +404,12 @@ def test_the_event_stream_needs_a_ticket(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "unauthorized"
 
 
-def test_a_ticket_can_only_be_used_once(client: TestClient) -> None:
-    """**票只能用一次** ✓✓——**第二次就是 401** ✓✓（ADR-0095 ✓✓）。"""
+def test_a_ticket_can_be_used_more_than_once(client: TestClient) -> None:
+    """**无状态的代价：同一张票在过期前能再用** ✗✗——**这是明说的取舍** ✓✓。
+
+    **防重放要有共享状态** ✗✗——**那就回到单进程假设** ✗✗；**换来的是多 worker**
+    ✓✓（ADR-0096 ✓✓）——**窗口 60 秒、权限只有一条任务的事件流** ✓✓ ✓✓。
+    """
     goal_id = _register_goal(client)
     submitted = client.post(
         f"{API_PREFIX}/tasks",
@@ -424,8 +428,7 @@ def test_a_ticket_can_only_be_used_once(client: TestClient) -> None:
     )
 
     assert first.status_code == 200, first.text
-    assert second.status_code == 401
-    assert second.json()["error"]["code"] == "unauthorized"
+    assert second.status_code == 200, second.text
 
 
 def test_a_ticket_is_bound_to_its_task(client: TestClient) -> None:

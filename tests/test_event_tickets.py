@@ -1,83 +1,223 @@
-"""**事件流票据的单元测试** ✓✓（Day 91 · ADR-0095）。
+"""**事件流的无状态签名票** ✓✓（Day 92 · ADR-0096）。
 
-**为什么单独测这个** ✓✓：**票据的三条性质在 HTTP 层很难测全** ✗✗——
-**过期要等 60 秒** ✗✗、**清理要等到下次签发** ✗✗——**给票据夹一个假时钟就能
-把它们钉住** ✓✓ ✓✓。
+**为什么测它** ✓✓：**无状态的核心承诺是「多 worker 互认」** ✗✗--**那要在两个
+进程之间验** ✓✓--**两个签名器用同一把密钥** ✓✓ ✓✓。
+
+**还要钉住代价** ✓✓：**无状态就防不住重放** ✗✗--**同一张票在过期前能再用**
+✗✗--**这是用户换来的** ✓✓，**测试要把它写死** ✓✓ ✓✓。
 """
 
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
-from agent_learning_coach.api.tickets import TicketStore
+from agent_learning_coach.api.app import API_PREFIX, _memory_repositories, create_app_with
+from agent_learning_coach.api.dependencies import Repositories
+from agent_learning_coach.api.tickets import TicketSigner
 from agent_learning_coach.core.application.authentication import UnauthorizedError
 from agent_learning_coach.core.learning.domain import LearnerId
+from support import authenticate
 
+_SECRET = b"a-shared-ticket-secret-32-bytes!!"
 _LEARNER = LearnerId("learner-1")
 
 
-def _store(now: list[float], *, ttl_seconds: float = 60.0) -> TicketStore:
-    """**用假时钟造一个票据夹** ✓✓——**不读真实时间** ✓✓。
+def _signer(secret: bytes = _SECRET, now: list[float] | None = None) -> TicketSigner:
+    """**造一个签名器** ✓✓。
 
     Args:
-        now: 一个可变的「现在」✓✓——**测试自己推它** ✓✓。
-        ttl_seconds: 票据活多久 ✓✓。
+        secret: 共享密钥 ✓✓。
+        now: 可变的「现在」 ✓✓--**不给就用真时钟** ✓✓。
 
     Returns:
-        票据夹 ✓✓。
+        签名器 ✓✓。
     """
-    return TicketStore(ttl_seconds=ttl_seconds, clock=lambda: now[0])
+    clock = (lambda: now[0]) if now is not None else None
+    if clock is None:
+        return TicketSigner(secret=secret)
+    return TicketSigner(secret=secret, clock=clock)
 
 
-def test_a_ticket_can_be_redeemed_once() -> None:
-    """**票只能用一次** ✓✓--**第二次是 401** ✓✓（ADR-0095 ✓✓）。"""
-    now = [1000.0]
-    store = _store(now)
-    grant = store.issue(task_id="task-1", learner_id=_LEARNER)
+def test_two_signers_with_the_same_secret_accept_each_other() -> None:
+    """**同一把密钥的两个签名器互认** ✓✓--**这就是多 worker** ✓✓ ✓✓。
 
-    assert store.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
+    **A 签的票，B 要认得出** ✓✓--**无状态的意义就在这一条** ✓✓ ✓✓。
+    """
+    worker_a = _signer()
+    worker_b = _signer()
+
+    grant = worker_a.issue(task_id="task-1", learner_id=_LEARNER)
+
+    assert worker_b.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
+
+
+def test_signers_with_different_secrets_reject_each_other() -> None:
+    """**密钥不同就不认** ✓✓--**没有共享密钥就没有多 worker** ✗✗ ✓✓。"""
+    worker_a = _signer(secret=b"worker-a-secret-aaaaaaaaaaaaaa")
+    worker_b = _signer(secret=b"worker-b-secret-bbbbbbbbbbbbbb")
+
+    grant = worker_a.issue(task_id="task-1", learner_id=_LEARNER)
+
     with pytest.raises(UnauthorizedError):
-        store.redeem(ticket=grant.ticket, task_id="task-1")
+        worker_b.redeem(ticket=grant.ticket, task_id="task-1")
 
 
-def test_a_ticket_expires() -> None:
-    """**过期的票换不了** ✓✓--**过期是它自己的时间，不是别的东西** ✓✓。"""
-    now = [1000.0]
-    store = _store(now, ttl_seconds=10.0)
-    grant = store.issue(task_id="task-1", learner_id=_LEARNER)
-
-    now[0] += 11.0
+def test_a_tampered_payload_is_refused() -> None:
+    """**改了载荷就验不过** ✗✗--**签名盖住的是载荷** ✗✗ ✓✓。"""
+    signer = _signer()
+    grant = signer.issue(task_id="task-1", learner_id=_LEARNER)
+    body, _, signature = grant.ticket.partition(".")
 
     with pytest.raises(UnauthorizedError):
-        store.redeem(ticket=grant.ticket, task_id="task-1")
+        signer.redeem(ticket=f"{body}x.{signature}", task_id="task-1")
+
+
+def test_a_tampered_signature_is_refused() -> None:
+    """**改了签名就验不过** ✗✗ ✓✓。"""
+    signer = _signer()
+    grant = signer.issue(task_id="task-1", learner_id=_LEARNER)
+    body, _, signature = grant.ticket.partition(".")
+
+    with pytest.raises(UnauthorizedError):
+        signer.redeem(ticket=f"{body}.{signature}x", task_id="task-1")
+
+
+def test_an_expired_ticket_is_refused() -> None:
+    """**过期的票换不了** ✓✓--**过期是它自己的时间** ✓✓。"""
+    now = [1000.0]
+    signer = _signer(now=now)
+    grant = signer.issue(task_id="task-1", learner_id=_LEARNER)
+
+    now[0] += 61.0
+
+    with pytest.raises(UnauthorizedError):
+        signer.redeem(ticket=grant.ticket, task_id="task-1")
 
 
 def test_a_ticket_only_opens_its_own_task() -> None:
     """**票是给哪条任务的，就只能开哪条任务** ✓✓ ✓✓。"""
-    now = [1000.0]
-    store = _store(now)
-    grant = store.issue(task_id="task-1", learner_id=_LEARNER)
+    signer = _signer()
+    grant = signer.issue(task_id="task-1", learner_id=_LEARNER)
 
     with pytest.raises(UnauthorizedError):
-        store.redeem(ticket=grant.ticket, task_id="task-2")
-    # **换错任务也算用过了** ✓✓--**一张票只有一次机会** ✓✓。
-    with pytest.raises(UnauthorizedError):
-        store.redeem(ticket=grant.ticket, task_id="task-1")
+        signer.redeem(ticket=grant.ticket, task_id="task-2")
 
 
 def test_an_unknown_ticket_is_refused() -> None:
-    """**编一张票换不了流** ✓✓--**三种错同一个答案** ✓✓（不建枚举口 ✓✓）。"""
-    store = _store([1000.0])
+    """**编一张票换不了流** ✓✓--**错的样子都同一个答案** ✓✓ ✓✓。"""
+    signer = _signer()
 
     with pytest.raises(UnauthorizedError):
-        store.redeem(ticket="not-a-ticket", task_id="task-1")
+        signer.redeem(ticket="not-a-ticket", task_id="task-1")
 
 
-def test_a_ticket_carries_no_identity() -> None:
-    """**票面不带任何信息** ✓✓——**它就是一张随机串** ✓✓ ✓✓。"""
-    store = _store([1000.0])
-    grant = store.issue(task_id="task-1", learner_id=_LEARNER)
+def test_a_short_secret_is_refused() -> None:
+    """**太短的密钥等于没有密钥** ✗✗--**开工就报错** ✗✗ ✓✓。"""
+    with pytest.raises(ValueError):
+        TicketSigner(secret=b"short")
 
-    assert "learner-1" not in grant.ticket
-    assert "task-1" not in grant.ticket
-    assert len(grant.ticket) >= 32
+
+def test_a_ticket_can_be_used_more_than_once() -> None:
+    """**无状态的代价：同一张票在过期前能再用** ✗✗--**这是明说的取舍** ✓✓。
+
+    **防重放要有共享状态** ✗✗--**那就回到了 ADR-0095 的单进程假设** ✗✗；
+    **换来的多 worker** ✓✓--**窗口 60 秒、权限一条任务的事件流** ✓✓ ✓✓。
+    """
+    signer = _signer()
+    grant = signer.issue(task_id="task-1", learner_id=_LEARNER)
+
+    assert signer.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
+    assert signer.redeem(ticket=grant.ticket, task_id="task-1") == _LEARNER
+
+
+# --- HTTP 层：两个 worker 互认 -------------------------------------------------
+
+
+def _repositories() -> Repositories:
+    """**造一套内存仓储** ✓✓--**两个 worker 共用它** ✓✓（**共享数据** ✓✓）。
+
+    Returns:
+        仓储盒子 ✓✓。
+    """
+    return _memory_repositories()
+
+
+def _task_for(client: TestClient) -> tuple[str, str]:
+    """**造一个学习者、课程、目标与任务** ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+
+    Returns:
+        学习者标识与任务标识 ✓✓。
+    """
+    learner = client.post(f"{API_PREFIX}/learners", json={"name": "小林"}).json()
+    authenticate(client, str(learner["api_key"]))
+    course = client.post(
+        f"{API_PREFIX}/courses",
+        json={
+            "title": "Python 基础",
+            "points": [{"id": "k1", "title": "变量", "summary": "会写变量"}],
+        },
+    ).json()
+    goal = client.post(
+        f"{API_PREFIX}/goals",
+        json={
+            "learner_id": learner["id"],
+            "course_id": course["id"],
+            "statement": "掌握变量",
+            "outcomes": ["能解释变量"],
+        },
+    ).json()
+    task = client.post(
+        f"{API_PREFIX}/tasks",
+        json={
+            "kind": "adaptation",
+            "subject": goal["id"],
+            "payload": {"reason": "补薄弱点", "time_commitments_changed": True},
+        },
+    ).json()
+    return str(learner["id"]), str(task["id"])
+
+
+def test_a_ticket_minted_by_one_worker_opens_the_stream_on_another() -> None:
+    """**A 换的票，B 能开流** ✓✓--**多 worker 的端到端证据** ✓✓ ✓✓。
+
+    **两个应用共用一套仓储** ✓✓--**数据是共享的** ✓✓，**只有票据签名器各有一份**
+    ✓✓--**密钥一样** ✓✓ ✓✓。
+    """
+    repositories = _repositories()
+    worker_a = TestClient(create_app_with(repositories, ticket_secret=_SECRET))
+    worker_b = TestClient(create_app_with(repositories, ticket_secret=_SECRET))
+    _task_id, task_id = _task_for(worker_a)
+
+    ticket = worker_a.post(f"{API_PREFIX}/tasks/{task_id}/events/ticket").json()["ticket"]
+    response = worker_b.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": ticket},
+    )
+
+    assert response.status_code == 200, response.text
+    assert "event: queued" in response.text
+
+
+def test_a_worker_with_another_secret_refuses_the_ticket() -> None:
+    """**密钥不同就不认** ✗✗--**没有共享密钥就没有多 worker** ✗✗ ✓✓。"""
+    repositories = _repositories()
+    worker_a = TestClient(
+        create_app_with(repositories, ticket_secret=b"worker-a-secret-aaaaaaaaaaaaaa")
+    )
+    worker_b = TestClient(
+        create_app_with(repositories, ticket_secret=b"worker-b-secret-bbbbbbbbbbbbbb")
+    )
+    _task_id, task_id = _task_for(worker_a)
+
+    ticket = worker_a.post(f"{API_PREFIX}/tasks/{task_id}/events/ticket").json()["ticket"]
+    response = worker_b.get(
+        f"{API_PREFIX}/tasks/{task_id}/events",
+        params={"ticket": ticket},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"

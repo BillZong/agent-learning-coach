@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -55,7 +56,7 @@ from agent_learning_coach.api.routers import (
     submission_router,
     task_router,
 )
-from agent_learning_coach.api.tickets import TicketStore
+from agent_learning_coach.api.tickets import TicketSigner
 from agent_learning_coach.core.llm.mock import MockLLMClient
 from agent_learning_coach.core.llm.models import LLMRequest, LLMResponse
 from agent_learning_coach.core.llm.protocol import LLMClient
@@ -87,6 +88,10 @@ STORAGE_POSTGRES = "postgres"
 """**数据在 PostgreSQL 里** ✓✓--**活过进程重启** ✓✓ ✓✓。"""
 
 DATABASE_DSN_ENV = "AGLC_DATABASE_DSN"
+TICKET_SECRET_ENV = "AGLC_TICKET_SECRET"  # noqa: S105 -- 这是环境变量名，不是密钥
+"""**票据密钥的环境变量名** ✓✓--**多 worker 必须给同一个** ✓✓--**不给就每个
+进程自己随机一把** ✗✗（**单进程够用，多 worker 不行** ✗✗--**`/health` 会说清
+是哪种** ✓✓）✓✓。"""
 """**数据库连接串的环境变量名** ✓✓--**给了就用 PostgreSQL** ✓✓--**不给就用内存**
 ✓✓ ✓✓。"""
 
@@ -472,6 +477,7 @@ def create_app_with(
     title: str = "AI 学习教练 API",
     llm: LLMClient | None = None,
     lifespan: Lifespan[FastAPI] | None = None,
+    ticket_secret: bytes | None = None,
     storage: str = STORAGE_MEMORY,
 ) -> FastAPI:
     """用给定的仓储造一个应用 ✓✓。
@@ -501,9 +507,11 @@ def create_app_with(
     )
     services: Services = build_services(repositories, llm=llm or _mock_llm())
     app.state.services = services
-    # **事件流的票存在应用里** ✓✓（进程内、一次性、短时 ✓✓）--**它不碰仓储** ✓✓--
-    # **是传输层的凭据，不是应用服务** ✓✓（ADR-0095 ✓✓）✓✓。
-    app.state.tickets = TicketStore()
+    # **事件流的票是无状态签名票** ✓✓（ADR-0096 ✓✓）--**多 worker 用同一把密钥**
+    # ✓✓--**不给密钥就每个进程自己一把** ✗✗（**`/health` 会说清** ✓✓）✓✓。
+    secret = ticket_secret if ticket_secret is not None else secrets.token_bytes(32)
+    app.state.tickets = TicketSigner(secret=secret)
+    app.state.ticket_secret_shared = ticket_secret is not None
 
     install_error_handlers(app)
 
@@ -548,7 +556,8 @@ def create_app_with(
         Returns:
             状态与存储位置 ✓✓。
         """
-        return {"status": "ok", "storage": storage}
+        mode = "shared" if app.state.ticket_secret_shared else "per-process"
+        return {"status": "ok", "storage": storage, "ticket_secret": mode}
 
     return app
 
@@ -559,6 +568,7 @@ def create_app_with_postgres(
     title: str = "AI 学习教练 API",
     llm: LLMClient | None = None,
     schema: str | None = None,
+    ticket_secret: bytes | None = None,
 ) -> FastAPI:
     """用 PostgreSQL 造一个应用 ✓✓--**数据活过进程重启** ✓✓。
 
@@ -605,10 +615,15 @@ def create_app_with_postgres(
         llm=llm,
         lifespan=_lifespan,
         storage=STORAGE_POSTGRES,
+        ticket_secret=ticket_secret,
     )
 
 
-def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:
+def create_app(
+    *,
+    title: str = "AI 学习教练 API",
+    ticket_secret: bytes | None = None,
+) -> FastAPI:
     """用内存仓储造一个应用 ✓✓——**开箱即用** ✓✓。
 
     **它适合测试与演示** ✓✓--**但数据活不过进程重启** ✗✗ ✗✗--**要留住数据就用
@@ -621,7 +636,7 @@ def create_app(*, title: str = "AI 学习教练 API") -> FastAPI:
     Returns:
         应用 ✓✓。
     """
-    return create_app_with(_memory_repositories(), title=title)
+    return create_app_with(_memory_repositories(), title=title, ticket_secret=ticket_secret)
 
 
 def create_app_from_env(*, title: str = "AI 学习教练 API") -> FastAPI:
@@ -643,9 +658,11 @@ def create_app_from_env(*, title: str = "AI 学习教练 API") -> FastAPI:
         应用 ✓✓。
     """
     dsn = os.environ.get(DATABASE_DSN_ENV, "").strip()
+    secret = os.environ.get(TICKET_SECRET_ENV, "").strip()
+    ticket_secret = secret.encode("utf-8") if secret else None
     if not dsn:
-        return create_app(title=title)
-    return create_app_with_postgres(dsn, title=title)
+        return create_app(title=title, ticket_secret=ticket_secret)
+    return create_app_with_postgres(dsn, title=title, ticket_secret=ticket_secret)
 
 
 __all__ = [
@@ -653,6 +670,7 @@ __all__ = [
     "DATABASE_DSN_ENV",
     "STORAGE_MEMORY",
     "STORAGE_POSTGRES",
+    "TICKET_SECRET_ENV",
     "UI_DIR",
     "UI_PREFIX",
     "create_app",

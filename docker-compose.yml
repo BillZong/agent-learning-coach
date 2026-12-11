@@ -35,6 +35,10 @@ services:
       # **连的是 compose 里的那个数据库** ✓✓--**容器之间用服务名** ✓✓--**不是
       # localhost** ✗✗ ✗✗ ✓✓。
       AGLC_DATABASE_DSN: "host=db port=5432 user=aglc password=aglc dbname=rag"
+      # **要跑多个 worker 就给一把共享的票据密钥** ✓✓--**事件流的票是无状态签名
+      # 票** ✓✓（ADR-0096 ✓✓）--**没有它，worker 之间互不认票** ✗✗--**单进程不
+      # 给也行** ✓✓--**`/health` 会说清是哪种** ✓✓ ✓✓。
+      # AGLC_TICKET_SECRET: "换成你自己的长密钥"
     depends_on:
       # **等数据库就绪再起** ✓✓--**不等就是启动时连不上** ✗✗ ✗✗--**健康检查说
       # 好了才算** ✓✓ ✓✓。

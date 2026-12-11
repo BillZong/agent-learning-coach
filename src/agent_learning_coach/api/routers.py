@@ -86,7 +86,7 @@ from agent_learning_coach.api.schemas import (
     task_to_response,
     verdict_input_to_domain,
 )
-from agent_learning_coach.api.tickets import TicketStore
+from agent_learning_coach.api.tickets import TicketSigner
 from agent_learning_coach.core.application.authentication import UnauthorizedError
 from agent_learning_coach.core.application.tutor import TutorRequest
 from agent_learning_coach.core.application.workflow import NotFoundError
@@ -328,20 +328,23 @@ def _services(request: Request) -> Services:
     return services
 
 
-def _tickets(request: Request) -> TicketStore:
-    """**这个应用的票据夹** ✓✓——**事件流的一次性票据** ✓✓（ADR-0095 ✓✓）。
+def _tickets(request: Request) -> TicketSigner:
+    """**这个应用的票据签名器** ✓✓——**事件流的无状态票** ✓✓（ADR-0096 ✓✓）。
 
     **它和 ``Services`` 一样挂在应用状态上** ✓✓——**整个进程一份** ✓✓；
     **它不是应用服务** ✓✓：**票据是传输层的凭据，与领域无关** ✓✓ ✓✓。
+
+    **它不存任何东西** ✓✓--**无状态** ✓✓--**多 worker 各有一份也能互认** ✓✓
+    （**前提是共享密钥** ✓✓）✓✓ ✓✓。
 
     Args:
         request: 当前请求 ✓✓。
 
     Returns:
-        票据夹 ✓✓。
+        签名器 ✓✓。
     """
-    store: TicketStore = request.app.state.tickets
-    return store
+    signer: TicketSigner = request.app.state.tickets
+    return signer
 
 
 # --- 学习者 ---------------------------------------------------------------

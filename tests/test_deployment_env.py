@@ -21,6 +21,7 @@ from agent_learning_coach.api.app import (
     DATABASE_DSN_ENV,
     STORAGE_MEMORY,
     STORAGE_POSTGRES,
+    TICKET_SECRET_ENV,
     create_app_from_env,
 )
 
@@ -59,3 +60,42 @@ def test_the_connection_string_is_the_only_switch(monkeypatch: pytest.MonkeyPatc
         body = client.get("/health").json()
 
     assert body["storage"] == STORAGE_MEMORY
+
+
+# --- 票据密钥（Day 92 · ADR-0096）--------------------------------------------
+
+
+def test_without_a_ticket_secret_each_process_signs_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**没给密钥就是每个进程自己一把** ✓✓——**多 worker 不行** ✗✗ ✓✓。
+
+    **「在内存里」与「在数据库里」不是同一个承诺** ✗✗——**「共享密钥」与「进程内
+    密钥」也不是** ✗✗--**运维该一眼看出来** ✓✓ ✓✓。
+    """
+    monkeypatch.delenv(TICKET_SECRET_ENV, raising=False)
+
+    with TestClient(create_app_from_env()) as client:
+        body = client.get("/health").json()
+
+    assert body["ticket_secret"] == "per-process"  # noqa: S105 -- 这是模式名，不是密钥
+
+
+def test_a_ticket_secret_in_the_environment_is_shared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**给了密钥就是共享的** ✓✓--**多 worker 用同一把** ✓✓ ✓✓。"""
+    monkeypatch.setenv(TICKET_SECRET_ENV, "a-shared-ticket-secret-32-bytes!!")
+
+    with TestClient(create_app_from_env()) as client:
+        body = client.get("/health").json()
+
+    assert body["ticket_secret"] == "shared"  # noqa: S105 -- 这是模式名，不是密钥
+
+
+def test_a_short_ticket_secret_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """**太短的密钥等于没有密钥** ✗✗--**开工就报错，别等到线上** ✗✗ ✓✓。"""
+    monkeypatch.setenv(TICKET_SECRET_ENV, "short")
+
+    with pytest.raises(ValueError):
+        create_app_from_env()

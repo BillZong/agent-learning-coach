@@ -2,79 +2,78 @@
 
 > 更新：2026-12-10 ｜ 本页是「上一轮做到哪、这一轮做什么」的唯一权威
 
-## 1. 上一轮报告（Day 91 · 事件流凭票开）
+## 1. 上一轮报告（Day 92 · 票据改成无状态签名票）
 
-范围由用户直接指定（2026-12-10）：**任务端点的事件流换成前端票据方案**——**推翻 Day 89 的「fetch 读流」**（ADR-0093 曾把「票据」列在被否方案里）。**验收标准在下面逐条列出。**
+范围由用户直接指定（2026-12-10）：**把票据改成无状态签名票，多 worker 也能用**——**推翻 Day 91 的「进程内一次性票」**（ADR-0095 已标注被改写 ✓✓）。
 
 交付五项：
 
-1. **票据夹**（`api/tickets.py`，新）：`TicketStore.issue` / `redeem`——**兑换即作废**（先 pop 再校验 ✓✓）、**60 秒过期** ✓✓、**只换一条任务的事件流** ✓✓、**三种错同一个 401** ✓✓（不建枚举口 ✓✓）；票面 `token_urlsafe(32)`，**不带任何身份信息** ✓✓；签发时顺手清过期票 ✓✓。
-2. **两步端点**：`POST /tasks/{task_id}/events/ticket`（`_task_principal`——**换票那一步照样验归属** ✓✓）+ `GET /tasks/{task_id}/events?ticket=`（`_ticket_principal`——**先验票 401，再看任务 404** ✓✓）。顺手删掉已无人用的 `_ensure_task_exists` ✓✓。
-3. **前端回到 `EventSource`**：`app.js` 的 `streamEvents` 改成「先 `api()` 换票、再 `new EventSource`」；新增 `TASK_EVENT_KINDS` / `QUIESCENT_EVENT_KINDS`；**删掉手写的帧解析** ✓✓。计划页不再用 `AbortController`——到收尾种类由 helper 关流 ✓✓。
-4. **测试**：`tests/test_event_tickets.py`（新，5 条，假时钟 ✓✓）、`tests/test_async_api.py` 改事件流用例 + 3 条新的、`tests/test_api_auth.py` 换成「换票也要凭证」+「没票开不了流」；`docs/architecture/api-protection.md` 多一行、守卫名单 +1——**对账测试继续绿** ✓✓。
-5. **文档**：ADR-0095（含**单进程假设**与「票为什么能进 URL 而密钥不能」✓✓）、ADR-0093 标注被推翻 ✓✓、`api.md` §5、`domain.md` §4.59、`architecture.md` 端点数 36 → 40 ✓✓。
+1. **票据夹重写**（`api/tickets.py`）：`TicketStore`（进程内字典）→ `TicketSigner`——**载荷 JSON + HMAC-SHA256 签名**，票形如 `<base64url 载荷>.<base64url 签名>` ✓✓；**它不存任何东西** ✓✓--**哪个 worker 都能验** ✓✓ ✓✓。
+2. **验票只看四件事**：签名（`hmac.compare_digest` ✓✓）、载荷读得出来 ✓✓、过没过期（60 秒）✓✓、是不是给这条任务的 ✓✓--**四种错同一个 401** ✓✓（不建枚举口 ✓✓）✓✓。
+3. **共享密钥**：`AGLC_TICKET_SECRET` 环境变量 ✓✓--**所有 worker 同一把** ✓✓；**不给就每进程随机一把** ✗✗（单进程够用 ✓✓）；**密钥短于 16 字节就开工报错** ✓✓；**`/health` 多报 `ticket_secret`** ✓✓（`shared` / `per-process` ✓✓）✓✓。
+4. **契约与前端不变** ✓✓--**还是「先换票、再开流」** ✓✓--**前端一行没改** ✓✓ ✓✓；端点数与守卫没变 ✓✓--**保护范围表与对账测试继续绿** ✓✓。
+5. **文档**：ADR-0096（含**取舍与代价** ✓✓）、ADR-0095 标注被改写 ✓✓、主题笔记 92、`api.md` §5、`domain.md` §4.60、README 与 compose 的部署说明 ✓✓。
 
 验收八条逐条对照：
 
 | # | 验收标准 | 结果 |
 | --- | -------- | ---- |
-| 1 | 事件流凭票开：没票 401、有票 200，`Last-Event-ID` 续传照旧 | ✓ `test_the_event_stream_needs_a_ticket`、`test_event_stream_reports_the_whole_lifecycle`、`test_event_stream_resumes_from_the_last_event_id` |
-| 2 | 换票要凭证：没凭证 / 别人的任务 401，自己的 200 + `{ticket, expires_at}` | ✓ `test_minting_a_ticket_for_another_learners_task_is_401`、`test_minting_a_ticket_for_your_own_task_works`（store 层） |
-| 3 | 票一次性：同一张票第二次 401 | ✓ `test_a_ticket_can_only_be_used_once`（HTTP）+ 单测 |
-| 4 | 票绑定任务：A 的票开 B 的流 401 | ✓ `test_a_ticket_is_bound_to_its_task` |
-| 5 | 票会过期 | ✓ `test_a_ticket_expires`（假时钟，11 秒后） |
-| 6 | 票面不带身份 | ✓ `test_a_ticket_carries_no_identity` |
-| 7 | 前端回到 `EventSource`：计划页调整流程真浏览器走通、**没有失败请求** | ✓ `test_the_plan_page_adjusts_a_plan_through_the_event_stream`（**401 会记进 `screen.failures`** ✓✓） |
-| 8 | 表与对账跟上；`make ci` 全绿；密钥不进 URL | ✓ 40 个端点、事件流那行守卫改成 `_ticket_principal`；`make ci` EXIT=0 |
+| 1 | **多 worker 互认** | ✓ 两个同密钥的签名器认彼此的票（单测）+ **两个应用共用仓储：A 换票、B 开流** ✓✓（端到端） |
+| 2 | 密钥不同不认 | ✓ 单测 + HTTP 层各一条 → 401 |
+| 3 | 篡改载荷 / 篡改签名 | ✓ 各一条 → 401 |
+| 4 | 过期 | ✓ 假时钟 61 秒后 → 401 |
+| 5 | 换错任务 | ✓ → 401 |
+| 6 | 共享密钥与可见性 | ✓ `AGLC_TICKET_SECRET` → `/health` 说 `shared`；不给 → `per-process`；短密钥 → 开工报错 |
+| 7 | 契约与表不变 | ✓ 前端零改动；40 个端点、守卫没变；`test_api_protection.py` 绿 |
+| 8 | **代价写明并钉死** | ✓ 「同一张票在 60 秒内能再用」写进 ADR 与测试 ✓✓；ADR-0095 标注被改写 ✓✓ |
 
 数字（2026-12-10 实测）：
 
 | 项 | 数 |
 | --- | --- |
-| 源文件 | 130（**+1**：`api/tickets.py`） |
-| 测试文件 | 102（**+1**：`tests/test_event_tickets.py`） |
-| 领域层模块 | 31（**未变**——票据是传输层，不进领域层 ✓✓） |
-| HTTP 端点 / router | **40** / 13（**+1**：换票端点） |
-| 收集到的用例 | 2270 |
-| 全量本地 | 2227 passed、43 skipped |
-| 覆盖率 | 95%（缺 696 行 / 13596 行；分母 +65：票据夹与两条端点） |
-| ADR | 95（索引 95 行） |
-| 主题笔记 | 91（索引 91 行） |
-| 每日记录 | 87 |
+| 源文件 | 130（**未变**——票据夹是重写，不是新增 ✓✓） |
+| 测试文件 | 102（**未变**） |
+| 领域层模块 | 31（**未变**） |
+| HTTP 端点 / router | **40** / 13（**未变**） |
+| 收集到的用例 | 2282 |
+| 全量本地 | 2239 passed、43 skipped |
+| 覆盖率 | 95%（缺 698 行 / 13622 行；分母 +26、缺行 +2：签名票那几行 ✓✓） |
+| ADR | 96（索引 96 行） |
+| 主题笔记 | 92（索引 92 行） |
+| 每日记录 | 88 |
 
-与上一轮（Day 90）报告的差异：
+与上一轮（Day 91）报告的差异：
 
-- **收集到的用例 2258 → 2270（+12）**：票据单测 +5、异步接口 +3、鉴权 +1、文档链接 +3（ADR-0095、主题笔记 91、day-091.md）。
-- **全量本地 2215 → 2227 passed（+12）**、43 skipped 未变。
-- **源文件 129 → 130**、**测试文件 101 → 102**、**HTTP 端点 39 → 40**、**ADR 94 → 95**、**主题笔记 90 → 91**、**每日记录 86 → 87**。
-- 领域层模块 31、router 13 未变。
+- **收集到的用例 2270 → 2282（+12）**：票据测试重写（5 → 11，**+6**）、部署环境 **+3**、文档链接 **+3**（ADR-0096、主题笔记 92、day-092.md）。
+- **全量本地 2227 → 2239 passed（+12）**、43 skipped 未变。
+- **ADR 95 → 96**、**主题笔记 91 → 92**、**每日记录 87 → 88**。
+- 源文件 129→**130**（上一轮新增票据夹）、测试文件、领域层模块、HTTP 端点、router 都没变 ✓✓。
 
 验证（最后一次改动之后跑的）：
 
-- `make ci` → **EXIT=0**；**2227 passed、43 skipped**；覆盖率 **95%**
-- `pytest tests/test_event_tickets.py` → **5 passed**
-- `pytest tests/test_async_api.py tests/test_api_auth.py tests/test_event_tickets.py` → **59 passed**
-- `AGLC_REQUIRE_BROWSER=1 … pytest tests/test_ui_browser.py` → **35 passed**
-- `uv run --frozen --group dev pytest tests/test_docs_links.py` → **342 passed**
-- `examples/async_task.py` 实跑 → 换票 → 开流 → 重连（再换票）全通
+- `make ci` → **EXIT=0**；**2239 passed、43 skipped**；覆盖率 **95%**
+- `pytest tests/test_event_tickets.py` → **11 passed**（含两个多 worker 用例 ✓✓）
+- `pytest tests/test_async_api.py tests/test_api_auth.py tests/test_deployment_env.py tests/test_api.py` → 全绿 ✓✓
+- `pytest tests/test_api_protection.py tests/test_docs_links.py` → 全绿 ✓✓
 
 未做（**明确写下来的边界**）：
 
-- **票存在进程内**——**多 worker 部署要换方案**（ADR-0095 §单进程假设 ✓✓）；部署是一个 uvicorn 进程，所以现在成立 ✓✓。
-- **「哪些事件种类算收尾」写了两处**（`app.js` 的 `QUIESCENT_EVENT_KINDS` 与任务类型的 `is_quiescent`）——**少关一次会 401，会被浏览器用例抓到** ✓✓；ADR 记了这笔账 ✓✓。
-- **没有自动重连**：断了就结束，要重订就再换一张票 ✓✓（ADR-0095 §3 ✓✓）。
+- **防不住重放** ✗✗--**同一张票在 60 秒内能反复开流** ✗✗--**这是明说的取舍** ✓✓（范围只有一条任务的事件流、票里没有密钥 ✓✓）。
+- **密钥没有轮换机制** ✗✗--**换密钥就是让在途的票全废** ✓✓--**影响窗口 60 秒** ✓✓。
+- **不给密钥时 `/health` 只说、不拦** ✗✗--**拦会让「忘了配」变成「起不来」** ✗✗--**可见比拦好** ✓✓ ✓✓。
 
-## 2. 这一轮计划（Day 92 起）：待定
+## 2. 这一轮计划（Day 93 起）：待定
 
-**上一轮（Day 91）已交付**（见 §1）：事件流凭票开——**一次性、60 秒、一条任务**的票 + 原生 `EventSource`。
+**上一轮（Day 92）已交付**（见 §1）：**无状态签名票** ✓✓--**多 worker 不用共享存储** ✓✓。
 
 **这一轮做什么由用户定**。已经核到的事实：
 
 - 界面：`docs/product/ui-plan.md` **四期全部已交付**——**再改界面按 ADR-0086 先出方案**。
-- 安全：端点清单与策略**有对账测试守着**（ADR-0094）；事件流凭票开（ADR-0095）；**票是进程内的**——多 worker 要先决定换哪条路（共享存储 / 无状态签名票）。
+- 安全：端点清单与策略**有对账测试守着**（ADR-0094）；事件流凭票开（ADR-0095 / ADR-0096）；**票据不再有单进程限制** ✓✓。
+- 部署：`AGLC_TICKET_SECRET` **要自己管** ✗✗（**没有轮换机制** ✗✗；**多 worker 必须同一把** ✗✗）✓✓。
 - 欠账台账：[`docs/product/open-issues.md`](open-issues.md)。
 
-**规矩不变**：**验收标准先定**、**界面改造先出方案**（ADR-0086 §4）、**同类漏项主动审计**（Day 87–90 连续六处 ✓✓）、**被推翻的决定要在旧 ADR 里标出来**（Day 91 ✓✓）。
+**规矩不变**：**验收标准先定**、**界面改造先出方案**（ADR-0086 §4）、**同类漏项主动审计**（Day 87–90 连续六处 ✓✓）、**被推翻的决定要在旧 ADR 里标出来**（Day 91 与 Day 92 各一次 ✓✓）。
 
 ## 3. 不要回到老路
 
@@ -113,6 +112,7 @@
 - Day 89 的定案：同样没有单独的计划文件（范围与验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - Day 90 的定案：同样没有单独的计划文件（范围与七条验收标准写在 §2→§1）；**验收标准已逐条对照**（见 §1）。
 - Day 91 的定案：范围由用户直接指定（票据方案），**验收八条写在 §1 并逐条对照**；没有单独的计划文件。
+- Day 92 的定案：范围由用户直接指定（无状态签名票），**验收八条写在 §1 并逐条对照**；没有单独的计划文件。
 - `docs/product/ui-plan.md`：**四期全部已交付**（2026-12-08 / 2026-12-09 / 2026-12-10 / 2026-12-10）——**界面按学习动线重做到此收口**；下一轮若继续改界面，按 ADR-0086 先出方案。
 
 ## 5. 数字怎么现查

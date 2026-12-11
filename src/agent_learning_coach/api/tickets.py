@@ -1,24 +1,36 @@
-"""事件流的一次性票据——**给 ``EventSource`` 用的** ✓✓（ADR-0095 ✓✓）。
+"""事件流的**无状态签名票**——**多 worker 也能用** ✓✓（ADR-0096 ✓✓）。
 
-**为什么需要票据** ✓✓：**``EventSource`` 带不了 ``Authorization`` 头** ✗✗——
-**而密钥不能进查询串** ✗✗（会进日志、进历史、进 Referer，ADR-0070 ✓✓）✓✓。
+**为什么改成无状态** ✓✓：**有状态的票只在签发它的那个进程里能用** ✗✗——
+**多个 worker 时，一张票开到另一个 worker 就是 401** ✗✗（ADR-0095 §单进程假设
+✗✗）✓✓。**无状态的票自己带着证据** ✓✓--**哪个 worker 都能验** ✓✓ ✓✓。
 
-**所以分两步** ✓✓：
+**票长什么样** ✓✓：
 
-1. **用凭证换一张票** ✓✓（``POST /tasks/{task_id}/events/ticket`` ✓✓）——
-   这一步带 ``Authorization`` 头 ✓✓，也照样验归属 ✓✓（ADR-0093 ✓✓）；
-2. **用票开流** ✓✓（``GET /tasks/{task_id}/events?ticket=...`` ✓✓）——
-   ``EventSource`` 能发这个 URL ✓✓。
+    <载荷的 base64url>.<签名的 base64url>
 
-**票不是密钥** ✓✓：**只能用一次** ✓✓、**几十秒就过期** ✓✓、**只换一条任务的事件流**
-✓✓——**漏进日志也换不出别的东西** ✓✓ ✓✓。
+**载荷**是 JSON ✓✓--**任务标识、换票的人、过期时刻、一段随机数** ✓✓；
+**签名是 HMAC-SHA256** ✓✓--**密钥不进票** ✗✗--**只有共享密钥能签** ✓✓ ✓✓。
 
-**票存在进程内** ✓✓——**没有跨进程共享** ✗✗：多个 worker 时，一张票只有在签发它的
-那个进程里能用 ✗✗（**部署是一个进程** ✓✓，见 ADR-0095 §单进程假设 ✓✓）✓✓。
+**验票只看四件事** ✓✓：**签名对不对** ✓✓、**过没过期** ✓✓、**是不是给这条任务的**
+✓✓、**格式对不对** ✓✓--**四件事错了一样都是同一个 401** ✓✓（**不建枚举口** ✗✗，
+ADR-0070 §3 ✓✓）✓✓。
+
+**代价**：**无状态就防不住重放** ✗✗——**同一张票在过期前可以再用** ✗✗。
+**换来的**是**多 worker 不用共享存储** ✓✓、**进程重启也不失效** ✓✓（**密钥还在就
+还能验** ✓✓）✓✓。**窗口压到 60 秒、权限收窄到一条任务的事件流** ✓✓ ✓✓。
+
+**密钥从哪来** ✓✓：环境变量 ``AGLC_TICKET_SECRET`` ✓✓--**所有 worker 用同一个**
+✓✓；**不给就每个进程自己随机一把** ✗✗（**单进程开发与演示够用** ✓✓，**多 worker
+就不行** ✗✗--**`/health` 会说清是哪种** ✓✓，见 ADR-0096 ✓✓）✓✓。
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
+import hmac
+import json
 import secrets
 import time
 from collections.abc import Callable
@@ -30,65 +42,59 @@ from agent_learning_coach.core.learning.domain import LearnerId
 _DEFAULT_TTL_SECONDS = 60.0
 """**票据活多久** ✓✓——**换完马上就用** ✓✓，60 秒是给慢网络留的余量 ✓✓ ✓✓。"""
 
+_MIN_SECRET_BYTES = 16
+"""**密钥至少要这么长** ✓✓--**太短的密钥等于没有密钥** ✗✗ ✓✓。"""
+
 
 @dataclass(frozen=True)
 class TicketGrant:
-    """**一张刚发出去的票** ✓✓。
+    """**一张刚签出去的票** ✓✓。
 
     **``expires_at`` 是绝对时刻** ✓✓（epoch 秒 ✓✓）——**客户端可以据此知道还剩多久**
     ✓✓ ✓✓。
     """
 
     ticket: str
-    """票面 ✓✓——**不透明字符串** ✓✓，**不含任何信息** ✓✓。"""
+    """票面 ✓✓--**载荷 + 签名** ✓✓，**不含密钥** ✗✗ ✓✓。"""
 
     expires_at: float
     """什么时候过期（epoch 秒）✓✓。"""
 
 
-@dataclass(frozen=True)
-class _Grant:
-    """**票背后的记录** ✓✓——**它在内存里，不在库里** ✓✓。"""
+class TicketSigner:
+    """**用共享密钥签名的票据** ✓✓--**无状态** ✓✓，**哪个 worker 都能验** ✓✓ ✓✓。
 
-    task_id: str
-    """这张票换哪条任务的事件流 ✓✓。"""
+    **它不存任何东西** ✓✓--**签发不写、验票不删** ✓✓--**所以它不需要共享存储**
+    ✓✓，**进程重启也不影响** ✓✓ ✓✓。
 
-    learner_id: LearnerId
-    """**谁换的票** ✓✓——**签发时已经验过一次归属** ✓✓ ✓✓。"""
+    **签名用 HMAC-SHA256** ✓✓--**比较用 ``compare_digest``** ✓✓--**不比较就是给
+    计时侧信道开门** ✗✗ ✓✓。
 
-    expires_at: float
-    """过期时刻 ✓✓。"""
+    Args:
+        secret: **共享密钥** ✓✓--**所有 worker 必须是同一把** ✓✓ ✓✓。
+        ttl_seconds: 票据活多久 ✓✓。
+        clock: **读时钟** ✓✓--**测试可以给假时钟** ✓✓（**票据是传输层的东西，
+            领域层不读时钟的约定在这里不适用** ✓✓）✓✓。
 
-
-class TicketStore:
-    """**进程内的一次性票据** ✓✓。
-
-    **为什么不做成签名的无状态票** ✗✗：**一次性要状态** ✗✗——**无状态票能被重放**
-    ✗✗；**一张几十秒的票存内存里，比引入签名密钥与密钥轮换便宜得多** ✓✓ ✓✓。
-
-    **为什么要清过期票** ✓✓：**不清就是内存泄漏** ✗✗——**签发时顺手清一遍** ✓✓
-    （**票的量很小，O(n) 扫一遍够用** ✓✓）✓✓。
+    Raises:
+        ValueError: **密钥太短** ✓✓--**开工就报错，别等到线上** ✗✗ ✓✓。
     """
 
     def __init__(
         self,
         *,
+        secret: bytes,
         ttl_seconds: float = _DEFAULT_TTL_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        """初始化票据夹 ✓✓。
-
-        Args:
-            ttl_seconds: 票据活多久 ✓✓。
-            clock: **读时钟** ✓✓——**测试可以给假时钟** ✓✓（**领域层不读时钟的
-                约定在这里不适用：票据是传输层的东西** ✓✓）✓✓。
-        """
+        if len(secret) < _MIN_SECRET_BYTES:
+            raise ValueError(f"票据密钥太短——至少 {_MIN_SECRET_BYTES} 个字节")
+        self._secret = secret
         self._ttl = ttl_seconds
         self._clock = clock
-        self._grants: dict[str, _Grant] = {}
 
     def issue(self, *, task_id: str, learner_id: LearnerId) -> TicketGrant:
-        """**签发一张票** ✓✓——**调用方必须已经验过归属** ✓✓。
+        """**签一张票** ✓✓--**调用方必须已经验过归属** ✓✓。
 
         Args:
             task_id: 这张票换哪条任务的事件流 ✓✓。
@@ -98,22 +104,25 @@ class TicketStore:
             票面与过期时刻 ✓✓。
         """
         now = self._clock()
-        self._prune(now)
-        ticket = secrets.token_urlsafe(32)
         expires_at = now + self._ttl
-        self._grants[ticket] = _Grant(
-            task_id=task_id,
-            learner_id=learner_id,
-            expires_at=expires_at,
-        )
-        return TicketGrant(ticket=ticket, expires_at=expires_at)
+        payload = {
+            "t": task_id,
+            "l": str(learner_id),
+            "e": int(expires_at),
+            "n": secrets.token_urlsafe(8),
+        }
+        body = _encode(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
+        signature = _encode(_sign(self._secret, body))
+        return TicketGrant(ticket=f"{body}.{signature}", expires_at=expires_at)
 
     def redeem(self, *, ticket: str, task_id: str) -> LearnerId:
-        """**用掉一张票** ✓✓——**无论成不成，这张票都作废** ✓✓。
+        """**验一张票** ✓✓--**验不过就是 401** ✓✓。
 
-        **先取出来再从字典里删** ✓✓：**重复提交同一张票一定是 401** ✓✓（**一次性**
-        ✓✓）；**过期也是 401** ✓✓；**票是给别的任务的也是 401** ✓✓——**三种情况
-        同一个答案，不分开** ✓✓（**分开就是枚举口** ✗✗，ADR-0070 §3 ✓✓）✓✓。
+        **四件事错了一样都是同一个答案** ✓✓--**签名不对、过期了、格式坏了、
+        不是给这条任务的** ✓✓--**分开就是枚举口** ✗✗（ADR-0070 §3 ✓✓）✓✓。
+
+        **验过的票仍然能用** ✗✗--**无状态就防不住重放** ✗✗--**窗口是 60 秒，
+        权限只有一条任务的事件流** ✓✓（ADR-0096 ✓✓）✓✓。
 
         Args:
             ticket: 票面 ✓✓。
@@ -123,21 +132,79 @@ class TicketStore:
             换票的人 ✓✓。
 
         Raises:
-            UnauthorizedError: **票无效、过期、已用过，或不是给这条任务的** ✓✓。
+            UnauthorizedError: **票无效、过期，或不是给这条任务的** ✓✓。
         """
-        grant = self._grants.pop(ticket, None)
-        if grant is None or grant.expires_at <= self._clock():
+        body, _, signature = ticket.partition(".")
+        if not body or not signature:
+            raise UnauthorizedError("票据无效")
+        if not hmac.compare_digest(signature, _encode(_sign(self._secret, body))):
+            raise UnauthorizedError("票据无效")
+        payload = _read_payload(body)
+        expires_at = payload.get("e")
+        if not isinstance(expires_at, (int, float)) or expires_at <= self._clock():
             raise UnauthorizedError("票据无效或已过期")
-        if grant.task_id != task_id:
+        if payload.get("t") != task_id:
             raise UnauthorizedError("票据不是给这条任务的")
-        return grant.learner_id
+        return LearnerId(str(payload.get("l")))
 
-    def _prune(self, now: float) -> None:
-        """**清掉过期票** ✓✓。
 
-        Args:
-            now: 现在的时刻 ✓✓。
-        """
-        expired = [key for key, grant in self._grants.items() if grant.expires_at <= now]
-        for key in expired:
-            del self._grants[key]
+def _sign(secret: bytes, body: str) -> bytes:
+    """**给载荷签名** ✓✓。
+
+    Args:
+        secret: 共享密钥 ✓✓。
+        body: 载荷的 base64url ✓✓。
+
+    Returns:
+        签名 ✓✓。
+    """
+    return hmac.new(secret, body.encode("ascii"), hashlib.sha256).digest()
+
+
+def _encode(raw: bytes) -> str:
+    """**base64url 且去掉补位** ✓✓--**URL 里不用转义** ✓✓ ✓✓。
+
+    Args:
+        raw: 原始字节 ✓✓。
+
+    Returns:
+        base64url 文本 ✓✓。
+    """
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _decode(text: str) -> bytes:
+    """**把 base64url 还原成字节** ✓✓。
+
+    Args:
+        text: base64url 文本 ✓✓。
+
+    Returns:
+        原始字节 ✓✓。
+
+    Raises:
+        binascii.Error: **不是合法的 base64url** ✗✗ ✓✓。
+    """
+    padding = "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(text + padding)
+
+
+def _read_payload(body: str) -> dict[str, object]:
+    """**读出载荷** ✓✓--**读不出来就是无效票** ✗✗ ✓✓。
+
+    Args:
+        body: 载荷的 base64url ✓✓。
+
+    Returns:
+        载荷 ✓✓。
+
+    Raises:
+        UnauthorizedError: **载荷坏了** ✗✗ ✓✓。
+    """
+    try:
+        payload = json.loads(_decode(body))
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        raise UnauthorizedError("票据无效") from None
+    if not isinstance(payload, dict):
+        raise UnauthorizedError("票据无效")
+    return payload

@@ -114,3 +114,4 @@
 | [0093](0093-task-ownership.md) | 任务的归属规则--任务归它的「主体」的主人 | 已接受 |
 | [0094](0094-api-protection-matrix.md) | 端点保护范围总表--有意留开的也要写下来 | 已接受 |
 | [0095](0095-event-tickets.md) | 事件流凭票开--把 `EventSource` 还回来 | 已接受 |
+| [0096](0096-stateless-tickets.md) | 票据改成无状态签名票--多 worker 也能用 | 已接受 |
