@@ -811,6 +811,101 @@ def test_the_due_reviews_link_to_the_session_for_that_point(
     assert course_id in page.locator("#context-course").inner_text()
 
 
+def test_the_diagnosis_page_shows_what_it_could_not_judge(
+    screen: Screen,
+    base_url: str,
+) -> None:
+    """**诊断页把降级显示出来** ✓✓--**「这次没测到什么」要看得见** ✓✓ ✓✓。
+
+    **有映射缺失的证据时** ✓✓，诊断页要说「N 道题没对上考点」✗✗（P1-E ✓✓）；
+    **没有降级时不出现** ✓✓ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    headers = {"Authorization": f"Bearer {api_key}"}
+    with httpx.Client(base_url=f"{base_url}/api/v1", timeout=30) as client:
+        course = client.post(
+            "/courses",
+            json={
+                "title": "Python 基础",
+                "points": [{"id": "k1", "title": "作用域", "summary": "会解释作用域"}],
+            },
+        )
+        course.raise_for_status()
+        course_id = str(course.json()["id"])
+        goal = client.post(
+            "/goals",
+            headers=headers,
+            json={
+                "learner_id": learner_id,
+                "course_id": course_id,
+                "statement": "掌握作用域",
+                "outcomes": ["能解释作用域"],
+                "requirements": [{"point_id": "k1", "outcome": "能解释作用域"}],
+            },
+        )
+        goal.raise_for_status()
+        goal_id = str(goal.json()["id"])
+        mapped = client.post(
+            f"/goals/{goal_id}/exercises",
+            headers=headers,
+            json={
+                "prompt": "变量在函数外能访问到吗？",
+                "point_id": "k1",
+                "expected_answer": "不能",
+            },
+        )
+        mapped.raise_for_status()
+        unmapped = client.post(
+            f"/goals/{goal_id}/exercises",
+            headers=headers,
+            json={"prompt": "下面代码输出什么？", "expected_answer": "全局"},
+        )
+        unmapped.raise_for_status()
+        recorded = client.post(
+            f"/goals/{goal_id}/diagnoses",
+            headers=headers,
+            json={
+                "at": time.time() - 86400,
+                "verdicts": [
+                    {
+                        "point_id": "k1",
+                        "verdict": "known",
+                        "reason": "答对了",
+                        "evidence": [
+                            {
+                                "exercise_id": mapped.json()["id"],
+                                "answer": "不能",
+                                "grading": "correct",
+                            },
+                        ],
+                    },
+                ],
+                "unmapped_evidence": [
+                    {
+                        "exercise_id": unmapped.json()["id"],
+                        "answer": "不知道",
+                        "grading": "correct",
+                    },
+                ],
+            },
+        )
+        recorded.raise_for_status()
+
+    # **诊断页没有身份表单** ✓✓--**目标从上下文来** ✓✓（Day 84 ✓✓）。
+    page.evaluate("(goal) => localStorage.setItem('aglc.goal', goal)", goal_id)
+    _open(page, f"{base_url}/ui/diagnosis.html")
+    page.wait_for_selector("#diagnoses .item-title")
+    text = page.locator("#diagnoses").inner_text()
+    assert "1 道题没对上考点" in text, text
+    assert "没有计入判定" in text, text
+    assert screen.failures == []
+
+
 def test_the_progress_page_reads_the_context_from_the_address(
     screen: Screen,
     base_url: str,

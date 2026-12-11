@@ -174,6 +174,30 @@
         exerciseBox.append(table);
       }
 
+      /**
+       * **降级说明** ✓✓--**没有降级就不出现** ✓✓。
+       *
+       * **它说的是「这次没测到什么」** ✓✓--**不是失败** ✓✓（ADR-0023 ✓✓）✓✓。
+       */
+      function degradationText(degradation) {
+        const report = degradation || { unmapped: 0, undecided: 0, points: [] };
+        const parts = [];
+        if (report.unmapped) {
+          parts.push(`${report.unmapped} 道题没对上考点`);
+        }
+        if (report.undecided) {
+          parts.push(`${report.undecided} 道题判不了`);
+        }
+        if (!parts.length) {
+          return null;
+        }
+        const points = report.points.length ? `（涉及 ${report.points.join("、")}）` : "";
+        return el("div", {
+          class: "muted small",
+          text: `这次诊断有 ${parts.join("、")}${points}——它们没有计入判定。`,
+        });
+      }
+
       function renderDiagnoses(diagnoses) {
         clear(diagnosisBox);
         diagnosisCount.textContent = diagnoses.length ? `共 ${diagnoses.length} 次` : "";
@@ -204,6 +228,7 @@
                 el("span", { class: "muted small", text: diagnosis.id }),
               ]),
               el("ul", { class: "plain" }, items),
+              degradationText(diagnosis.degradation),
             ]),
           );
         }

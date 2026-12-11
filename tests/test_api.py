@@ -473,6 +473,47 @@ def test_record_diagnosis_keeps_the_evidence(client: TestClient) -> None:
     assert body["evidence"][0]["exercise"]["id"] == exercise_id
 
 
+def test_a_diagnosis_shows_what_it_could_not_judge(client: TestClient) -> None:
+    """**降级要看得见** ✓✓--**「这次没测到什么」学习者有权知道** ✓✓ ✓✓。
+
+    **降级不是失败** ✓✓--**它是一次诊断的正常结果** ✓✓--**但被藏起来的降级
+    等于没报告** ✗✗（P1-E ✓✓）✓✓。
+    """
+    repositories = _repositories()
+    client = TestClient(create_app_with(repositories))
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+    goal_id = _register_goal(client, learner_id, course_id)
+    exercise_id = _seed_exercise(repositories)
+    # **一道没有考点的题** ✓✓--**它的作答映射缺失** ✓✓（ADR-0021 允许 ✓✓）。
+    unmapped_id = _seed_exercise(repositories, point_id=None)
+
+    response = client.post(
+        f"{API_PREFIX}/goals/{goal_id}/diagnoses",
+        json={
+            "at": AT,
+            "verdicts": [
+                {
+                    "point_id": "k1",
+                    "verdict": "known",
+                    "reason": "答对了",
+                    "evidence": [
+                        {"exercise_id": exercise_id, "answer": "全局", "grading": "correct"},
+                    ],
+                },
+            ],
+            "unmapped_evidence": [
+                {"exercise_id": unmapped_id, "answer": "不知道", "grading": "correct"},
+            ],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["degradation"]["unmapped"] == 1
+    assert body["degradation"]["undecided"] == 0
+
+
 def test_verdict_without_evidence_is_rejected(client: TestClient) -> None:
     """「会」却没有依据被领域层拒 ✓✓——**判定必须能追溯到依据** ✓✓。"""
     learner_id = _register_learner(client)

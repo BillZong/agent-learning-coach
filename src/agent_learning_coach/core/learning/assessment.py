@@ -39,12 +39,14 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from agent_learning_coach.core.learning.diagnosis import (
+    DegradationReport,
     DiagnosticEvidence,
     DiagnosticExercise,
     DiagnosticSubmission,
     DiagnosticVerdict,
     Grading,
     Verdict,
+    degradation_report,
 )
 from agent_learning_coach.core.learning.domain import DomainError, KnowledgePointId
 from agent_learning_coach.core.text import normalize_for_match
@@ -107,40 +109,6 @@ class ExactMatchGrader:
         if not answer or not expected:
             return "undecided"
         return "correct" if answer == expected else "incorrect"
-
-
-@dataclass(frozen=True)
-class DegradationReport:
-    """降级报告——**值对象**。
-
-    回答「这次诊断有哪些地方降级了」。降级不抛异常：它是一次诊断的**正常结果**
-    （题目可能来自外部题库），不是失败。调用方据此决定补题、忽略还是人工处理。
-    """
-
-    unmapped_evidence: tuple[DiagnosticEvidence, ...] = ()
-    """映射缺失的证据——题目没有声明考点。"""
-
-    undecided_evidence: tuple[DiagnosticEvidence, ...] = ()
-    """判不了的证据——开放题之类没有唯一答案的作答。"""
-
-    @property
-    def has_degradation(self) -> bool:
-        """是否发生了任何降级。"""
-        return bool(self.unmapped_evidence or self.undecided_evidence)
-
-    @property
-    def affected_points(self) -> tuple[KnowledgePointId, ...]:
-        """降级影响到的知识点。
-
-        映射缺失的证据不指向任何知识点，因此**不在这里**——它们影响的是
-        「这个知识点有没有被测到」，而不是某个具体知识点的结论。
-        """
-        points = {
-            evidence.point_id
-            for evidence in self.undecided_evidence
-            if evidence.point_id is not None
-        }
-        return tuple(sorted(points, key=str))
 
 
 @dataclass(frozen=True)
@@ -229,7 +197,7 @@ def assess_diagnosis(
     return AssessmentResult(
         verdicts=verdicts,
         evidence=tuple(evidence),
-        degradation=_degradation(evidence),
+        degradation=degradation_report(tuple(evidence)),
     )
 
 
@@ -275,23 +243,6 @@ def _aggregate(evidence: Sequence[DiagnosticEvidence]) -> tuple[DiagnosticVerdic
             ),
         )
     return tuple(verdicts)
-
-
-def _degradation(evidence: Sequence[DiagnosticEvidence]) -> DegradationReport:
-    """汇总降级情况。
-
-    Args:
-        evidence: 全部证据。
-
-    Returns:
-        降级报告。
-    """
-    unmapped = tuple(item for item in evidence if not item.is_mapped)
-    undecided = tuple(item for item in evidence if item.grading == "undecided")
-    return DegradationReport(
-        unmapped_evidence=unmapped,
-        undecided_evidence=undecided,
-    )
 
 
 __all__ = [

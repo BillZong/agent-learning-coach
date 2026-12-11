@@ -28,6 +28,7 @@ from agent_learning_coach.core.application.dashboard import DashboardView
 from agent_learning_coach.core.application.practice import PracticeOutcome
 from agent_learning_coach.core.application.registration import EvidenceInput, VerdictInput
 from agent_learning_coach.core.learning.diagnosis import (
+    DegradationReport,
     Diagnosis,
     DiagnosticEvidence,
     DiagnosticVerdict,
@@ -369,6 +370,24 @@ class DiagnosticVerdictResponse(BaseModel):
     evidence: list[DiagnosticEvidenceResponse]
 
 
+class DiagnosisDegradationResponse(BaseModel):
+    """**这次诊断降级了什么** ✓✓--**学习者要看得见** ✓✓。
+
+    **降级不是失败** ✓✓--**它是一次诊断的正常结果** ✓✓--**但学习者有权知道
+    「这次没测到什么」** ✓✓ ✓✓。
+    """
+
+    unmapped: int = 0
+    """**有几道题没对上考点** ✓✓--**它们的作答还在，但不计入任何判定** ✓✓ ✓✓。"""
+
+    undecided: int = 0
+    """**有几道判不了** ✓✓--**开放题之类没有唯一答案** ✓✓ ✓✓。"""
+
+    points: list[str] = Field(default_factory=list)
+    """**受影响的知识点** ✓✓--**映射缺失的不在里面** ✓✓（**它们不指向任何知识点**
+    ✓✓）✓✓。"""
+
+
 class DiagnosisResponse(BaseModel):
     """诊断的响应体 ✓✓。"""
 
@@ -379,6 +398,9 @@ class DiagnosisResponse(BaseModel):
     verdicts: list[DiagnosticVerdictResponse]
     evidence: list[DiagnosticEvidenceResponse]
     revision: int
+    degradation: DiagnosisDegradationResponse = Field(default_factory=DiagnosisDegradationResponse)
+    """**降级情况** ✓✓--**没有降级时是空的** ✓✓--**「没有降级」与「没有报告」是
+    同一件事** ✓✓ ✓✓。"""
 
 
 def evidence_to_response(evidence: DiagnosticEvidence) -> DiagnosticEvidenceResponse:
@@ -441,6 +463,23 @@ def diagnosis_to_response(diagnosis: Diagnosis, revision: int) -> DiagnosisRespo
         verdicts=[verdict_to_response(item) for item in diagnosis.verdicts],
         evidence=[evidence_to_response(item) for item in diagnosis.evidence],
         revision=revision,
+        degradation=_degradation_response(diagnosis.degradation()),
+    )
+
+
+def _degradation_response(report: DegradationReport) -> DiagnosisDegradationResponse:
+    """降级报告 → 响应体 ✓✓。
+
+    Args:
+        report: 降级报告 ✓✓。
+
+    Returns:
+        响应体 ✓✓。
+    """
+    return DiagnosisDegradationResponse(
+        unmapped=len(report.unmapped_evidence),
+        undecided=len(report.undecided_evidence),
+        points=[str(item) for item in report.affected_points],
     )
 
 

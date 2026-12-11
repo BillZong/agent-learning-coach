@@ -312,6 +312,65 @@ class DiagnosticVerdict:
 
 
 @dataclass(frozen=True)
+class DegradationReport:
+    """降级报告——**值对象**。
+
+    回答「这次诊断有哪些地方降级了」。降级不抛异常：它是一次诊断的**正常结果**
+    （题目可能来自外部题库），不是失败。
+
+    **它住在诊断这一侧** ✓✓--**降级说的是「这次诊断没覆盖到什么」** ✓✓--**不是
+    「评估算不出来」** ✓✓ ✓✓。
+    """
+
+    unmapped_evidence: tuple[DiagnosticEvidence, ...] = ()
+    """映射缺失的证据——题目没有声明考点。"""
+
+    undecided_evidence: tuple[DiagnosticEvidence, ...] = ()
+    """判不了的证据——开放题之类没有唯一答案的作答。"""
+
+    @property
+    def has_degradation(self) -> bool:
+        """是否发生了任何降级。"""
+        return bool(self.unmapped_evidence or self.undecided_evidence)
+
+    @property
+    def affected_points(self) -> tuple[KnowledgePointId, ...]:
+        """降级影响到的知识点。
+
+        映射缺失的证据不指向任何知识点，因此**不在这里**——它们影响的是
+        「这个知识点有没有被测到」，而不是某个具体知识点的结论。
+        """
+        points = {
+            evidence.point_id
+            for evidence in self.undecided_evidence
+            if evidence.point_id is not None
+        }
+        return tuple(sorted(points, key=str))
+
+
+def degradation_report(
+    evidence: tuple[DiagnosticEvidence, ...],
+) -> DegradationReport:
+    """**汇总这批证据的降级情况** ✓✓--**纯函数** ✓✓。
+
+    **一处实现** ✓✓--**诊断实体与诊断评估用的是同一个** ✓✓--**两边不会算出
+    不一样的降级** ✓✓ ✓✓。
+
+    Args:
+        evidence: 全部证据 ✓✓。
+
+    Returns:
+        降级报告 ✓✓；**没有降级时是空的** ✓✓ ✓✓。
+    """
+    unmapped = tuple(item for item in evidence if not item.is_mapped)
+    undecided = tuple(item for item in evidence if item.grading == "undecided")
+    return DegradationReport(
+        unmapped_evidence=unmapped,
+        undecided_evidence=undecided,
+    )
+
+
+@dataclass(frozen=True)
 class Diagnosis:
     """一次诊断——**实体**。
 
@@ -359,6 +418,20 @@ class Diagnosis:
         point_ids = [verdict.point_id for verdict in self.verdicts]
         if len(set(point_ids)) != len(point_ids):
             raise DomainError("同一个知识点只能有一条诊断判定")
+
+    def degradation(self) -> DegradationReport:
+        """**这次诊断降级了什么** ✓✓--**从证据现推** ✓✓。
+
+        **证据全都在** ✓✓（映射缺失的作答也是事实 ✓✓，ADR-0023 ✓✓）--**所以
+        降级不需要另外存** ✓✓--**它是这次诊断的一个读法** ✓✓ ✓✓。
+
+        **没有降级时返回空报告** ✓✓--**「没有降级」与「没有报告」是同一件事**
+        ✓✓ ✓✓。
+
+        Returns:
+            降级报告 ✓✓。
+        """
+        return degradation_report(self.evidence)
 
     def verdict_for(self, point_id: KnowledgePointId) -> Verdict:
         """某知识点的判定结果。
