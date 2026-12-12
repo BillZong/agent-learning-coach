@@ -601,8 +601,9 @@ saved = await repository.save(Stored(value=goal, revision=0))  # revision 0 = �
    SQL 适配器共用。**冲突是事实**：重新读、重新合并、再写，是应用层的事。
 
 PostgreSQL 的 schema 在 `migrations/0001_learning_domain.sql`（一行一聚合：身份与
-外键用列，内层形状用 JSONB，CHECK 约束把两者绑死）。**SQL 适配器尚未实现**——驱动
-选型未定。详见 [ADR-0026](../architecture/decisions/0026-persistence-baseline.md)。
+外键用列，内层形状用 JSONB，CHECK 约束把两者绑死）。**SQL 适配器已实现**
+（ADR-0071 ✓✓--`core/storage/postgres.py` ✓✓）。详见
+[ADR-0026](../architecture/decisions/0026-persistence-baseline.md)。
 
 ## 4.2 应用层（用例编排）
 
@@ -1029,8 +1030,8 @@ result = await service.generate(
 **任务状态由提交推导** ✓✓——不单独存状态字段 ✓✓（ADR-0015 ✓✓）。
 **不做批量** ✓✓——一次一道 ✓✓（练习量属 Phase 4 的自适应策略 ✓✓）。
 
-**实施状态**：本节定的是决策 ✓✓；`PracticeTask`、`PracticeWorkflow` 与接线**尚未
-实现** ✓✓（Day 39 及之后 ✓✓）。
+**实施状态**：本节定的是决策 ✓✓；`PracticeTask` 还**不存在** ✓✓；**`PracticeWorkflow`
+与接线已实现** ✓✓（Day 101 更正 ✓✓）。
 
 详见 [ADR-0041](../architecture/decisions/0041-practice-trigger.md)。
 

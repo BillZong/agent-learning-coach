@@ -309,5 +309,5 @@ class _Recorder:
 | 工具结果流式返回 | 未实现 | 待 Protocol 扩展时一并决定 |
 | 重试 | 未实现 | 由 Agent Loop 依据错误类型决策 |
 | 工具权限与鉴权 | 未实现 | 当前按注册表可见性控制；生产环境需按会话隔离 |
-| MCP 工具接入 | 未实现 | 见 Topic 04（MCP Protocol） |
+| MCP 工具接入 | **已实现** ✓✓ | ADR-0004 ✓✓（Day 101 更正 ✓✓） |
 | 结构化工具结果 | 部分 | `data` 字段保留 dict 形态；Pydantic 模型已展平为 dict |

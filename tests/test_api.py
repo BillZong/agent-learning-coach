@@ -797,6 +797,38 @@ def test_health_check_reports_ok(client: TestClient) -> None:
     }
 
 
+def test_the_socratic_mode_is_rejected_instead_of_crashing(client: TestClient) -> None:
+    """**`mode="socratic"` 得 422** ✓✓--**不是 500** ✗✗（**Day 101** ✓✓）。
+
+    **生产装配没接那个注入点** ✗✗--**请求会走到 `raise ValueError`** ✗✗--**而
+    `api/errors.py` 没有 `ValueError` 的 handler** ✗✗--**结果是 500** ✗✗ ✗✗。
+
+    **所以那个选项被收掉了** ✗✗--**`Literal["direct"]`** ✗✗--**能力还在**
+    ✓✓（`TutorService` 的注入点 ✓✓），**接线是台账 P0-H** ✗✗ ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+    """
+    learner_id = _register_learner(client)
+    course_id = _register_course(client)
+
+    body = {
+        "learner_id": learner_id,
+        "course_id": course_id,
+        "focus_point_id": "k1",
+        "mode": "socratic",
+        "at": AT,
+    }
+    rejected = client.post(f"{API_PREFIX}/sessions", json=body)
+
+    assert rejected.status_code == 422, rejected.text
+
+    body["mode"] = "direct"
+    accepted = client.post(f"{API_PREFIX}/sessions", json=body)
+
+    assert accepted.status_code == 201, accepted.text
+
+
 def test_openapi_document_is_generated(client: TestClient) -> None:
     """OpenAPI 文档能生成 ✓✓——**接口契约因此有了机器可读的版本** ✓✓。"""
     response = client.get("/openapi.json")

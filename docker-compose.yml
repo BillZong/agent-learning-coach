@@ -29,9 +29,6 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # **不传密钥也起得来** ✓✓--**默认走 mock 模型** ✓✓--**演示不该要凭证**
-      # ✗✗ ✓✓。
-      AGLC_LLM_MODE: "mock"
       # **连的是 compose 里的那个数据库** ✓✓--**容器之间用服务名** ✓✓--**不是
       # localhost** ✗✗ ✗✗ ✓✓。
       AGLC_DATABASE_DSN: "host=db port=5432 user=aglc password=aglc dbname=rag"

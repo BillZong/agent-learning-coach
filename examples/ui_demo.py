@@ -39,8 +39,15 @@ HOST = "127.0.0.1"
 PORT = 8123
 """**端口** ✓✓——**跟 Day 59 的验证用的是同一个** ✓✓ ✓✓。"""
 
-PAGES = ("index.html", "diagnosis.html", "plan.html", "progress.html")
-"""**四个页面** ✓✓——**与 Day 59 的四项计划一一对应** ✓✓ ✓✓。"""
+PAGES = (
+    "index.html",
+    "diagnosis.html",
+    "plan.html",
+    "progress.html",
+    "session.html",
+    "dashboard.html",
+)
+"""**六个页面** ✓✓——**首页学习台 + 诊断 + 计划 + 进度 + 会话 + 看板** ✓✓ ✓✓。"""
 
 DEFAULT_SECONDS = 5.0
 """**默认跑多久** ✓✓——**短到不占 CI 的时间** ✓✓，**长到够服务起来** ✓✓ ✓✓。"""
@@ -85,7 +92,7 @@ def main() -> None:
 
     base = f"http://{HOST}:{PORT}"
     print(f"界面在 {base}/ui/index.html")
-    print("四个页面：")
+    print("六个页面：")
     for page in PAGES:
         print(f"  {page}")
 

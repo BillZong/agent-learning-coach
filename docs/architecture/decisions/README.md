@@ -19,7 +19,7 @@
 
 | ADR | 标题 | 状态 |
 | --- | ---- | ---- |
-| [0001](0001-init-architecture.md) | 初始架构 | 提议 |
+| [0001](0001-init-architecture.md) | 初始架构 | 已接受 |
 | [0002](0002-llm-client-protocol.md) | LLM Client 协议 | 已接受 |
 | [0003](0003-tool-system.md) | 工具系统 | 已接受 |
 | [0004](0004-mcp-integration.md) | MCP 集成 | 已接受 |
@@ -117,6 +117,7 @@
 | [0096](0096-stateless-tickets.md) | 票据改成无状态签名票--多 worker 也能用 | 已接受 |
 | [0097](0097-ticket-rotation.md) | 票据密钥的轮换--换一把，旧的在宽限期内还认 | 已接受 |
 | [0098](0098-ticket-expiry.md) | 旧密钥到点自动作废--「记得删掉」那一步不再是安全步骤 | 已接受 |
+| [0099](0099-dashboard-time-dimension.md) | 看板的时间维度--掌握度曲线现算，不加存储 | 已接受 |
 | [0100](0100-degradation-policy.md) | 降级的处置策略——三条底线、补题是显式动作、报告要到眼前 | 已接受 |
 | [0101](0101-one-plan-line-per-goal.md) | 一个目标一条计划线——「换路径」是修订，不是新线 | 已接受 |
 | [0102](0102-confirmation-fingerprint.md) | 确认绑定指纹——「你同意的是哪一版」 | 已接受 |

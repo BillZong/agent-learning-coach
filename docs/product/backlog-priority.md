@@ -1,6 +1,9 @@
 # 欠账优先级（Backlog Priority）
 
 > 日期：2026-12-03 ｜ 12 周收口时排的 ｜ 汇总三处台账：
+>
+> **这是 2026-12-03 的快照** ✗✗--**只作历史参考** ✗✗--**当前状态看**
+> [open-issues.md](./open-issues.md) ✓✓ **与** [week-11-review.md](./week-11-review.md) ✓✓ ✓✓。
 > [`open-issues.md`](./open-issues.md)（Phase 0–1 ✓✓）、
 > [`week-10-review.md`](./week-10-review.md)（Phase 4 ✓✓）、
 > [`week-11-review.md`](./week-11-review.md)（Phase 5 ✓✓）✓✓

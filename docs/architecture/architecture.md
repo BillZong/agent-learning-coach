@@ -214,7 +214,7 @@ LLM 主要承担理解、推理、生成和辅助评估等概率性任务；关�
 
 注：技术选型会随着工程实践持续验证和调整。依赖库已经引入，不代表对应技术方案已经成为最终架构决策。
 
-`chromadb` 仍在依赖列表里，但它是早期从参考项目带过来的声明，**本项目的向量存储不基于它**——路线是 PostgreSQL + pgvector（ADR-0011）。`pymupdf`、`e2b-code-interpreter`、`tavily-python` 同样是给后续 Topic 预留的。
+**`chromadb` 不在依赖里** ✓✓--**文档摄取走自带的解析器** ✓✓（Day 101 更正 ✓✓）；**本项目的向量存储不基于它**——路线是 PostgreSQL + pgvector（ADR-0011）。`pymupdf`、`e2b-code-interpreter`、`tavily-python` 同样是给后续 Topic 预留的。
 
 ## 7. 现状与边界
 

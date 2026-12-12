@@ -67,10 +67,12 @@
 | ADR 数 | `ls docs/architecture/decisions/0*.md \| wc -l`（索引行数必须与它相等） |
 | 主题笔记数 | `ls docs/learning/topics/*.md \| grep -vc README.md`（索引行数必须与它相等） |
 | 每日记录数（本地） | `ls docs/learning/daily/day-*.md \| wc -l` |
-| HTTP 端点数 | `grep -cE '^@[a-z_]+_router\.(get\|post\|put\|delete\|patch)\(' src/agent_learning_coach/api/routers.py` |
+| HTTP 端点数 | `uv run --frozen python -c "from fastapi.routing import APIRoute; from agent_learning_coach.api.app import create_app; app=create_app(); rs=[r for x in app.routes for r in (x.original_router.routes if hasattr(x,'original_router') else [x])]; print(len({(m,r.path) for r in rs if isinstance(r,APIRoute) for m in r.methods if m not in ('HEAD','OPTIONS')}))"` → **40** |
 | router 数 | `grep -cE '^[a-z_]+_router = APIRouter' src/agent_learning_coach/api/routers.py` |
 | CI 作业 | `sed -n '/^jobs:/,$p' .github/workflows/ci.yml \| grep -cE '^  [a-z-]+:'` |
 | Agent 评估套件数 | `python3 -c "import json;print(len(json.load(open('evals/agent.json'))['suites']))"` |
+
+**HTTP 端点数与 [`architecture/api-protection.md`](architecture/api-protection.md) 的行数必须相等** ✓✓--**两者都是「端点清单」** ✗✗--**不相等就说明有一边漏了** ✗✗--**`tests/test_api_protection.py` 会对账** ✓✓ ✓✓。
 
 ## 5. 已知的坏味道
 

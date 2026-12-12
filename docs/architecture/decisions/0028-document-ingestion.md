@@ -129,7 +129,8 @@ Course Document / 实现 Document Loader / 实现文档元数据 / 实现文档�
   自动关联**属 Topic 46；**从 URL 导入**（抓取网页）没做；**文档的历史版本**没做
   （当前是覆盖，材料的历史不保留）。
 - 边界：**SQL 适配器**仍未实现（ADR-0026 的缺口）；`migrations/0002` 只在真实
-  PostgreSQL 上验证过 DDL，适配器还没写。
+  PostgreSQL 上验证过 DDL，适配器还没写。（**Day 101 更正**：SQL 适配器已由
+  ADR-0071 交付。）
 
 ## 补充说明（2026-11-26）
 

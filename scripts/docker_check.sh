@@ -80,12 +80,38 @@ case "$health" in
 esac
 
 say "迁移跑过了"
-docker compose exec -T db psql -U aglc -d rag -c '\dt' | grep -q 'learners'
-echo "✓ 表在"
+# **逐张对照迁移文件建出来的表** ✗✗--**只看一张表等于其余的都不管** ✗✗ ✓✓。
+# **表名以迁移文件为准** ✓✓--**不在脚本里另抄一份** ✗✗--**抄的那份会漂** ✗✗ ✓✓。
+expected=$(grep -ihE 'CREATE TABLE( IF NOT EXISTS)? [a-z_]+' migrations/*.sql \
+  | sed -E 's/.*CREATE TABLE( IF NOT EXISTS)? ([a-z_]+).*/\2/' \
+  | sort -u)
+actual=$(docker compose exec -T db psql -U aglc -d rag -tAc \
+  "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
+missing=""
+for table in $expected; do
+  if ! printf '%s\n' "$actual" | grep -qx "$table"; then
+    missing="$missing $table"
+  fi
+done
+if [ -n "$missing" ]; then
+  echo "✗ 迁移建出来的表少了：$missing" >&2
+  docker compose exec -T db psql -U aglc -d rag -c '\dt' >&2
+  exit 1
+fi
+echo "✓ $(printf '%s\n' "$expected" | wc -l | tr -d ' ') 张表都在"
 
 say "界面发得出来"
-curl -fsS "$BASE_URL/ui/dashboard.html" | grep -q '学习看板'
-echo "✓ 界面在"
+# **六个页面各验一次** ✗✗--**只验一个页面等于其余五个没验** ✗✗ ✓✓。
+for page in index:学习台 diagnosis:诊断 plan:学习计划 progress:学习进度 \
+  session:学习交互 dashboard:学习看板; do
+  file="${page%%:*}"
+  title="${page##*:}"
+  if ! curl -fsS "$BASE_URL/ui/$file.html" | grep -q "$title"; then
+    echo "✗ 界面页 $file.html 发不出来（找不到「$title」）" >&2
+    exit 1
+  fi
+done
+echo "✓ 六个界面页都在"
 
 say "登记一个学习者"
 body=$(curl -fsS -X POST "$BASE_URL/api/v1/learners" \
@@ -94,6 +120,16 @@ body=$(curl -fsS -X POST "$BASE_URL/api/v1/learners" \
 id=$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 key=$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')
 echo "✓ 登记了 $id"
+
+say "错的凭证读不到"
+# **反向打一次鉴权** ✗✗--**全程用刚拿到的正确 key 等于没验过鉴权** ✗✗ ✓✓。
+status=$(curl -sS -o /dev/null -w '%{http_code}' \
+  "$BASE_URL/api/v1/learners/$id" -H "Authorization: Bearer wrong-key")
+if [ "$status" != "401" ]; then
+  echo "✗ 错的凭证拿到了 $status（应该是 401）" >&2
+  exit 1
+fi
+echo "✓ 错的凭证是 401"
 
 say "重启容器"
 docker compose restart api
