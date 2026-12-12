@@ -358,6 +358,24 @@ def revise_plan(
     )
 
 
+def next_version_id(current: PlanVersion) -> PlanVersionId:
+    """**下一版的标识** ✓✓--**由当前版本推导** ✓✓。
+
+    **不用随机** ✓✓--**随机会让重试写出两条** ✗✗（**同一个版本号、两个标识**
+    ✗✗--**写进去的是噪音** ✗✗）✓✓。
+
+    **一处实现** ✓✓--**工作流的重排与自适应服务都走它** ✓✓--**两边不会算出
+    不同的标识** ✓✓ ✓✓。
+
+    Args:
+        current: 当前版本 ✓✓。
+
+    Returns:
+        下一版的标识 ✓✓ ✓✓。
+    """
+    return PlanVersionId(f"{current.id}-n{current.number + 1}")
+
+
 def compare_versions(previous: PlanVersion, current: PlanVersion) -> PlanDelta:
     """比较**任意两个版本** ✓✓——**不只相邻两版** ✓✓。
 

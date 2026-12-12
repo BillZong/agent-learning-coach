@@ -62,6 +62,7 @@ from agent_learning_coach.core.learning.review import ReviewTask
 from agent_learning_coach.core.learning.versions import (
     PlanVersion,
     current_plan_version,
+    next_version_id,
     plan_versions,
     revise_plan,
     start_plan,
@@ -256,8 +257,6 @@ class LearningWorkflow:
         at: float,
         reason: str,
         diagnosis_id: DiagnosisId | None = None,
-        plan_id: PlanId | None = None,
-        version_id: PlanVersionId | None = None,
         estimator: EffortEstimator | None = None,
     ) -> WorkflowResult:
         """诊断 → 进度 → 计划 → 落库。
@@ -276,8 +275,6 @@ class LearningWorkflow:
             at: 本次发生时刻（epoch 秒），由调用方提供。
             reason: 这次为什么重新规划，必填。
             diagnosis_id: 用哪一份诊断；不给则取最新一份。
-            plan_id: 新计划线的标识；只在开新线时用，不给则自动生成。
-            version_id: 新版本的标识；不给则自动生成。
             estimator: 估时器。
 
         Returns:
@@ -325,8 +322,6 @@ class LearningWorkflow:
             structure,
             progress_record.value if progress_record is not None else progress,
             diagnosis=diagnosis,
-            plan_id=plan_id,
-            version_id=version_id,
             at=at,
             reason=reason,
             estimator=estimator,
@@ -404,8 +399,6 @@ class LearningWorkflow:
             structure,
             saved.value,
             diagnosis=None,
-            plan_id=None,
-            version_id=None,
             at=at,
             reason=reason,
             estimator=estimator,
@@ -606,8 +599,6 @@ class LearningWorkflow:
         progress: LearningProgress,
         *,
         diagnosis: Diagnosis | None,
-        plan_id: PlanId | None,
-        version_id: PlanVersionId | None,
         at: float,
         reason: str,
         estimator: EffortEstimator | None,
@@ -631,8 +622,6 @@ class LearningWorkflow:
             structure: 知识结构。
             progress: 进度（已同步）。
             diagnosis: 诊断（写入依据与单元理由）。
-            plan_id: 新计划线的标识。
-            version_id: 新版本的标识。
             at: 发生时刻。
             reason: 这次为什么重新规划。
             estimator: 估时器。
@@ -657,8 +646,8 @@ class LearningWorkflow:
                 goal,
                 structure,
                 progress,
-                plan_id=plan_id or PlanId(f"plan-{uuid.uuid4().hex[:12]}"),
-                version_id=version_id or PlanVersionId(f"v-{uuid.uuid4().hex[:12]}"),
+                plan_id=PlanId(f"plan-{uuid.uuid4().hex[:12]}"),
+                version_id=PlanVersionId(f"v-{uuid.uuid4().hex[:12]}"),
                 reason=reason,
                 at=at,
                 diagnosis=diagnosis,
@@ -674,7 +663,7 @@ class LearningWorkflow:
                 goal,
                 structure,
                 progress,
-                version_id=version_id or PlanVersionId(f"v-{uuid.uuid4().hex[:12]}"),
+                version_id=next_version_id(current),
                 reason=reason,
                 at=at,
                 diagnosis=diagnosis,

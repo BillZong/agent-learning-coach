@@ -48,7 +48,6 @@ from agent_learning_coach.core.learning.domain import (
     KnowledgePointId,
     KnowledgeStructure,
     LearnerId,
-    PlanVersionId,
 )
 from agent_learning_coach.core.learning.explanation import (
     Explanation,
@@ -64,6 +63,7 @@ from agent_learning_coach.core.learning.remediation import (
 from agent_learning_coach.core.learning.versions import (
     PlanVersion,
     current_plan_version,
+    next_version_id,
     revise_plan,
 )
 from agent_learning_coach.core.storage import (
@@ -489,7 +489,7 @@ class AdaptationService:
             goal,
             structure,
             progress,
-            version_id=self._next_version_id(current),
+            version_id=next_version_id(current),
             reason=reason,
             at=at,
             plan=adaptation.plan,
@@ -501,18 +501,6 @@ class AdaptationService:
                 f"目标 {goal.id} 的计划版本写入冲突——同一版本号已经存在："
                 f"期间有人写了这个版本。请重新读取当前计划后重试",
             ) from error
-
-    def _next_version_id(self, current: PlanVersion) -> PlanVersionId:
-        """**下一版的标识** ✓✓——**由当前版本推导** ✓✓（**不用随机** ✓✓，
-        **随机会让重试写出两条** ✗✗）✓✓。
-
-        Args:
-            current: 当前版本 ✓✓。
-
-        Returns:
-            版本标识 ✓✓ ✓✓。
-        """
-        return PlanVersionId(f"{current.id}-n{current.number + 1}")
 
     async def _load_goal_and_structure(
         self,

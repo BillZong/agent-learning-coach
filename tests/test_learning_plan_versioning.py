@@ -47,6 +47,7 @@ from agent_learning_coach.core.learning import (
     compare_versions,
     current_plan_version,
     fingerprint_structure,
+    next_version_id,
     plan_change_history,
     plan_versions,
     revise_plan,
@@ -198,6 +199,20 @@ def test_revision_increments_version_number() -> None:
 
     assert second.plan_id == first.plan_id
     assert second.number == 2
+
+
+def test_the_next_version_id_is_derived_from_the_current_one() -> None:
+    """**下一版的标识由当前版本推导** ✓✓--**不用随机** ✓✓。
+
+    **随机会让重试写出两条** ✗✗（**同一个版本号、两个标识** ✗✗--**写进去的是
+    噪音** ✗✗）✓✓--**标识要能重算出来** ✓✓ ✓✓。
+    """
+    current = _start()
+
+    derived = next_version_id(current)
+
+    assert derived == PlanVersionId(f"{current.id}-n{current.number + 1}")
+    assert next_version_id(current) == derived
 
 
 def test_new_plan_line_starts_at_version_one() -> None:

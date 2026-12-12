@@ -327,6 +327,42 @@ def test_diagnose_and_plan_runs_the_whole_chain() -> None:
     ]
 
 
+def test_a_goal_keeps_only_one_plan_line() -> None:
+    """**一个目标只有一条计划线** ✓✓--**「换路径」= 修订当前线** ✓✓。
+
+    **「计划线会越开越多」** ✗✗（P1-G ✓✓）**在今天的产品里不会发生** ✓✓--**因为
+    应用层没有「开新线」的动作** ✓✓--**重新规划就是修订当前线** ✓✓ ✓✓。
+
+    **计划线标识由当前版本推导** ✓✓--**重试不会写出第二条** ✗✗ ✓✓。
+    """
+    harness = _harness(diagnoses=(_diagnosis(), _diagnosis("diagnosis-2", at=1500.0)))
+
+    first = asyncio.run(
+        harness.workflow.diagnose_and_plan(
+            GoalId("goal-1"),
+            at=2000.0,
+            reason="初次诊断后规划",
+            diagnosis_id=DiagnosisId("diagnosis-1"),
+        ),
+    )
+    second = asyncio.run(
+        harness.workflow.diagnose_and_plan(
+            GoalId("goal-1"),
+            at=3000.0,
+            reason="换了诊断，重新规划",
+            diagnosis_id=DiagnosisId("diagnosis-2"),
+        ),
+    )
+
+    assert first.plan_version.value.number == 1
+    assert second.plan_version.value.number == 2
+    assert second.plan_version.value.plan_id == first.plan_version.value.plan_id
+
+    versions = asyncio.run(harness.plans.list_for_goal(GoalId("goal-1")))
+    assert len(versions) == 2
+    assert len({record.value.plan_id for record in versions}) == 1
+
+
 def test_plan_excludes_points_the_diagnosis_confirmed() -> None:
     """诊断判定已掌握的知识点不进计划。"""
     harness = _harness(diagnoses=(_diagnosis(),))
