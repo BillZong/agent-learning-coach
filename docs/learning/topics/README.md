@@ -142,3 +142,4 @@
 | 97 | 看板的时间维度 | [day-97](97-dashboard-time-dimension.md) |
 | 98 | 降级报告怎么端到学习者眼前 | [day-98](98-degradation-policy.md) |
 | 99 | 台账里的「仍开」逐条过一遍 | [day-99](99-ledger-open-audit.md) |
+| 100 | 确认绑定指纹——「你同意的是哪一版」 | [day-100](100-confirmation-fingerprint.md) |

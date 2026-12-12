@@ -438,7 +438,12 @@ def test_the_flow_the_ui_walks_through_works(client: TestClient) -> None:
 
     approved = client.post(
         f"{API_PREFIX}/tasks/{task['id']}/confirmation",
-        json={"decision": "approve", "reason": "可以"},
+        json={
+            "decision": "approve",
+            "reason": "可以",
+            # **点头要带上你看到的那一版的指纹** ✓✓（ADR-0102 ✓✓）✓✓。
+            "fingerprint": waiting["confirmation"]["fingerprint"],
+        },
     )
     assert approved.status_code == 200
     done = _wait_for_state(client, task["id"], "succeeded", "failed")

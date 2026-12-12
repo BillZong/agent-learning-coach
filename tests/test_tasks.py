@@ -504,13 +504,42 @@ async def _test_approving_lets_the_task_finish() -> None:
     task = await service.submit("demo", "g1")
     await runner.drain()
 
-    await service.answer(task.id, decision=APPROVE, reason="可以")
+    await service.answer(
+        task.id,
+        decision=APPROVE,
+        reason="可以",
+        fingerprint="abc123",
+    )
     await runner.drain()
 
     current = await service.load(task.id)
     assert current.value.state == "succeeded"
     assert current.value.result is not None
     assert current.value.result.id == "v2"
+
+
+def test_approving_with_the_wrong_fingerprint_is_refused() -> None:
+    """**点头要对上指纹** ✓✓--**确认的是具体的一版** ✓✓。
+
+    **拿旧提案换新批准是不行的** ✗✗--**对不上就拒** ✓✓（ADR-0058 ✓✓）✓✓。
+    """
+    asyncio.run(_test_approving_with_the_wrong_fingerprint_is_refused())
+
+
+async def _test_approving_with_the_wrong_fingerprint_is_refused() -> None:
+    """**指纹对不上，服务层就拒绝** ✓✓。"""
+    runner = _InlineRunner()
+    service = _service(_Recorder(), runner=runner)
+    task = await service.submit("demo", "g1")
+    await runner.drain()
+
+    with pytest.raises(DomainError, match="提案变了"):
+        await service.answer(
+            task.id,
+            decision=APPROVE,
+            reason="可以",
+            fingerprint="不是这一版",
+        )
 
 
 def test_rejecting_ends_the_task_as_rejected() -> None:
@@ -662,7 +691,12 @@ async def _test_a_drifted_proposal_asks_again() -> None:
     task = await service.submit("demo", "g1")
     await runner.drain()
 
-    await service.answer(task.id, decision=APPROVE, reason="可以")
+    await service.answer(
+        task.id,
+        decision=APPROVE,
+        reason="可以",
+        fingerprint="abc123",
+    )
     await runner.drain()
 
     current = await service.load(task.id)

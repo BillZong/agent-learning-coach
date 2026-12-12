@@ -110,6 +110,9 @@
       let context = { goal: "", goalStatement: "", learner: "", course: "" };
       let goalId = "";
       let taskId = "";
+      // **你看到的那一版的指纹** ✓✓--**点头时原样回传** ✓✓（ADR-0058 ✓✓）--**确认
+      // 的是具体的一版** ✓✓--**提案变了就不算数** ✗✗ ✓✓。
+      let confirmationFingerprint = "";
       // 事件流重连时从哪儿接着收——**已经收到的最后一条序号** ✓✓。
       let lastSequence = 0;
 
@@ -138,7 +141,7 @@
               el("div", {
                 class: "unit-bar" + (capacity && used > capacity ? " over" : ""),
                 style: `left:${offset}%;width:${Math.max(width, 8)}%`,
-                title: `${unit.title} · ${unit.estimated_minutes} 分钟 · ${unit.reason}`,
+                title: `${unit.title} · 约 ${unit.estimated_minutes} 分钟 · ${unit.reason}`,
                 text: unit.title,
               }),
             );
@@ -148,7 +151,8 @@
             track.append(
               el("div", {
                 class: "capacity",
-                text: `这天排了 ${used} 分钟，每日能装 ${capacity} 分钟`,
+                // **「约」是估时** ✓✓--**估出来的不是承诺** ✓✓（P1-F ✓✓）✓✓。
+                text: `这天约排了 ${used} 分钟，每日能装 ${capacity} 分钟`,
               }),
             );
           }
@@ -332,6 +336,7 @@
           const task = await api(`/tasks/${encodeURIComponent(taskId)}`);
           if (task.state === "waiting_confirmation" && task.confirmation) {
             const confirmation = task.confirmation;
+            confirmationFingerprint = confirmation.fingerprint || "";
             adjustBox.replaceChildren(
               el("p", {}, [
                 el("strong", { text: confirmation.summary }),
@@ -341,6 +346,11 @@
                 ...confirmation.changes.map((change) =>
                   el("li", { class: "muted small", text: `· ${change}` }),
                 ),
+                // **这一版的编号** ✓✓--**你点头同意的是它** ✓✓--**变了就不算数** ✗✗。
+                el("li", {
+                  class: "muted small",
+                  text: `这份提案的指纹：${confirmationFingerprint || "（没有）"}`,
+                }),
               ]),
             );
             confirmActions.hidden = false;
@@ -362,7 +372,12 @@
         try {
           await api(`/tasks/${encodeURIComponent(taskId)}/confirmation`, {
             method: "POST",
-            body: { decision, reason },
+            body: {
+              decision,
+              reason,
+              // **点头要带上你看到的那一版** ✓✓--**拒绝不用带** ✓✓。
+              ...(decision === "approve" ? { fingerprint: confirmationFingerprint } : {}),
+            },
           });
           confirmActions.hidden = true;
           showNotice(message, decision === "approve" ? "记下了，按新计划走。" : "记下了，这次不改。");

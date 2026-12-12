@@ -902,6 +902,10 @@ class TaskAnswerRequest(BaseModel):
     reason: str = Field(default="", description="理由；拒绝时必填")
     """**理由** ✓✓——**拒绝时必填** ✓✓ ✓✓。"""
 
+    fingerprint: str = Field(default="", description="你看到的那一版的指纹；点头时必填")
+    """**提案指纹** ✓✓——**点头时必填** ✓✓（**提案变了，指纹就变** ✓✓，
+    ADR-0058 ✓✓）--**拒绝时不用给** ✓✓ ✓✓。"""
+
 
 class TaskConfirmationResponse(BaseModel):
     """待确认内容的响应体 ✓✓。"""

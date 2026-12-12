@@ -529,7 +529,12 @@ def test_learner_can_approve_an_adaptation(client: TestClient) -> None:
 
     response = client.post(
         f"{API_PREFIX}/tasks/{task_id}/confirmation",
-        json={"decision": "approve", "reason": "可以"},
+        json={
+            "decision": "approve",
+            "reason": "可以",
+            # **点头要带上你看到的那一版的指纹** ✓✓--**确认的是具体的一版** ✓✓
+            "fingerprint": waiting["confirmation"]["fingerprint"],
+        },
     )
     assert response.status_code == 200
 
@@ -537,6 +542,48 @@ def test_learner_can_approve_an_adaptation(client: TestClient) -> None:
     assert done["state"] == "succeeded"
     assert done["result"] is not None
     assert done["result"]["kind"] == "plan_version"
+
+
+def test_approving_with_the_wrong_fingerprint_is_refused(client: TestClient) -> None:
+    """**拿旧提案换新批准是不行的** ✗✗--**指纹对不上就拒** ✓✓。
+
+    **「确认的是具体的一版」** ✓✓（ADR-0058 ✓✓）--**提案变了，指纹就变** ✓✓
+    ✓✓。
+    """
+    goal_id = _register_goal(client)
+    submitted = client.post(
+        f"{API_PREFIX}/tasks",
+        json={
+            "kind": "adaptation",
+            "subject": goal_id,
+            "payload": {"reason": "补薄弱点", "time_commitments_changed": True},
+        },
+    )
+    task_id = submitted.json()["id"]
+    waiting = _wait_for_state(client, task_id, "waiting_confirmation")
+    fingerprint = waiting["confirmation"]["fingerprint"]
+
+    # **不带指纹** ✗✗--**「你看到的是哪一版？」没人答** ✗✗
+    missing = client.post(
+        f"{API_PREFIX}/tasks/{task_id}/confirmation",
+        json={"decision": "approve", "reason": "可以"},
+    )
+    assert missing.status_code == 422
+
+    # **指纹对不上** ✗✗--**你批准的不是一个提案** ✗✗
+    drifted = client.post(
+        f"{API_PREFIX}/tasks/{task_id}/confirmation",
+        json={"decision": "approve", "reason": "可以", "fingerprint": "000000"},
+    )
+    assert drifted.status_code == 422
+    assert "提案变了" in drifted.json()["error"]["message"]
+
+    # **对上了才成** ✓✓
+    ok = client.post(
+        f"{API_PREFIX}/tasks/{task_id}/confirmation",
+        json={"decision": "approve", "reason": "可以", "fingerprint": fingerprint},
+    )
+    assert ok.status_code == 200
 
 
 def test_learner_can_reject_an_adaptation(client: TestClient) -> None:

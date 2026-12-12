@@ -1871,7 +1871,12 @@ async def answer_confirmation(
         DomainError: 任务不在等人确认 ✓✓。
     """
     service = _services(request).tasks
-    await service.answer(TaskId(task_id), decision=body.decision, reason=body.reason)
+    await service.answer(
+        TaskId(task_id),
+        decision=body.decision,
+        reason=body.reason,
+        fingerprint=body.fingerprint,
+    )
     record = await service.load(TaskId(task_id))
     return task_to_response(record.value, revision=record.revision)
 

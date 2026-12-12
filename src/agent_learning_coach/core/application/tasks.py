@@ -398,6 +398,7 @@ class TaskService:
         *,
         decision: str,
         reason: str = "",
+        fingerprint: str = "",
     ) -> Task:
         """**回答一次等待中的确认** ✓✓——**「P4-3 学习者侧确认入口」** ✓✓。
 
@@ -409,6 +410,9 @@ class TaskService:
             decision: ``approve`` 或 ``reject`` ✓✓。
             reason: 理由 ✓✓——**拒绝时必填** ✓✓（**理由要回填** ✓✓，
                 ADR-0009 ✓✓）✓✓。
+            fingerprint: **你看到的那一版的指纹** ✓✓——**点头时必填** ✓✓（**提案
+                变了，指纹就变** ✓✓--**不能拿旧提案换新批准** ✗✗，ADR-0058 ✓✓）；
+                **拒绝时不用给** ✓✓（**「说不」不需要核对版本** ✓✓）✓✓。
 
         Returns:
             回答之后的任务 ✓✓。
@@ -430,6 +434,11 @@ class TaskService:
         if decision == REJECT:
             updated = await self._append(record, reject_task, message=reason)
             return updated.value
+        # **点头要对上指纹** ✓✓--**「确认的是具体的一版」** ✓✓（ADR-0058 ✓✓）。
+        # **提案没有指纹就不核对** ✓✓--**没得核对** ✗✗ ✓✓。
+        expected = confirmation.fingerprint
+        if expected and fingerprint != expected:
+            raise DomainError("提案变了——你看到的不是这一版，请重新看一眼再确认")
         updated = await self._append(record, confirm_task, message=reason or "已确认")
         handler = self.handlers.get(record.value.kind)
         if handler is None:

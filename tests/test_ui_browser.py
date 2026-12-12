@@ -1112,6 +1112,9 @@ def _make_plan(page: Any, base: str) -> str:
     plan = page.locator("#plan").inner_text()
     assert "闭包" in plan, plan
     assert "作用域" not in plan, plan
+    # **估时标成「约」** ✓✓--**估出来的不是承诺** ✓✓（P1-F ✓✓）✓✓。
+    tooltip = page.locator(".unit-bar").first.get_attribute("title") or ""
+    assert "约" in tooltip and "分钟" in tooltip, tooltip
     return str(plan)
 
 
@@ -2212,6 +2215,10 @@ def test_the_plan_page_adjusts_a_plan_through_the_event_stream(
     # **要人点头的那一步** ✓✓--**点头这一下也要能走通** ✓✓ ✓✓。
     if "waiting_confirmation" in events:
         page.wait_for_selector("#approve:visible", timeout=15000)
+        # **要人点头的那一步得说清「哪一版」** ✓✓--**指纹就在提示里** ✓✓
+        # （ADR-0058 ✓✓）✓✓。
+        proposal = page.locator("#adjustment").inner_text()
+        assert "指纹" in proposal, proposal
         page.click("#approve")
         page.wait_for_selector("#message .notice:has-text('记下了')")
 
