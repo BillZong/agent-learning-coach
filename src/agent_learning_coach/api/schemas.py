@@ -1398,10 +1398,12 @@ class SessionCreate(BaseModel):
     focus_point_id: str = Field(min_length=1, description="这次会话围绕的知识点")
     """**焦点知识点** ✓✓。"""
 
-    mode: Literal["direct"] = Field(default="direct", description="教学模式")
-    """**教学模式** ✓✓--**只有 `direct`** ✗✗--**`socratic` 兑现不了** ✗✗--**生产装配
-    没接那个注入点** ✗✗（**那会让请求 500** ✗✗--**Day 101 收掉这个选项** ✗✗，
-    台账 P0-H ✓✓）✓✓。"""
+    mode: Literal["direct", "socratic"] = Field(default="direct", description="教学模式")
+    """**教学模式** ✓✓--**`direct` 讲清楚** ✓✓--**`socratic` 用追问引导** ✓✓。
+
+    **两个选项现在都兑现得了** ✓✓--**Day 101 把 `socratic` 收掉了** ✗✗（**当时生产
+    装配没接注入点，请求会 500** ✗✗）--**Day 102 把线接上，选项才回来** ✓✓
+    （台账 P0-H ✓✓，ADR-0104 ✓✓）✓✓。"""
 
     at: float = Field(description="开始时刻（epoch 秒）")
     """**开始时刻** ✓✓。"""

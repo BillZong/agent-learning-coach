@@ -44,6 +44,7 @@ from agent_learning_coach.core.application.review import (
     ReviewService,
 )
 from agent_learning_coach.core.application.session import LearningSessionService
+from agent_learning_coach.core.application.socratic import SocraticTeacher
 from agent_learning_coach.core.application.submission import SubmissionService
 from agent_learning_coach.core.application.tasks import TaskService
 from agent_learning_coach.core.application.teaching import DirectTeacher
@@ -282,6 +283,11 @@ def build_services(
             mastery=ProgressMasterySource(progresses=repositories.progresses),
             goals=repositories.goals,
             courses=repositories.courses,
+            # **苏格拉底式教学接上了** ✓✓--**与直接教学共用同一个模型客户端与同一套
+            # 上下文装配** ✓✓--**模式只决定指令** ✓✓（Day 33 的设计 ✓✓）✓✓。
+            # **接上之前，API 里的那个选项会 500** ✗✗--**Day 101 把选项收掉了** ✗✗--
+            # **Day 102 把线接上，选项才回来** ✓✓（台账 P0-H ✓✓）✓✓。
+            socratic=SocraticTeacher(client=llm),
         ),
         rubrics=repositories.rubrics,
         authentication=AuthenticationService(

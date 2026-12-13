@@ -223,6 +223,28 @@ def _mock_diagnostic_payload(text: str) -> dict[str, Any]:
     }
 
 
+def _mock_socratic_payload(text: str) -> dict[str, Any]:
+    """**按提问请求拼一个苏格拉底式的问题** ✓✓。
+
+    **它必须是一个问题** ✗✗--**苏格拉底式的全部要点就是「不给答案，先问」** ✗✗--
+    **mock 给了讲解结构，那一问就是空的** ✗✗--**学习者收到一条空消息** ✗✗ ✗✗。
+
+    Args:
+        text: 提问请求的正文 ✓✓--**学习者问的那一句在里面** ✓✓ ✓✓。
+
+    Returns:
+        符合 ``SocraticQuestion`` 结构的输出 ✓✓。
+    """
+    asked = text.strip().splitlines()[-1].strip() if text.strip() else ""
+    topic = asked[:40]
+    return {
+        "question": f"（mock 苏格拉底式）先别急着要答案——关于「{topic}」，你觉得关键在哪一步？",
+        "rationale": "先让学习者自己定位卡点，再决定给不给提示。",
+        "hint": "试着把问题拆成两三步，先说你确定的那一步。",
+        "citations": [],
+    }
+
+
 def _mock_llm() -> MockLLMClient:
     """**造一个能说教学话的 mock 客户端** ✓✓。
 
@@ -262,6 +284,11 @@ def _mock_llm() -> MockLLMClient:
             # 出题理由」** ✓✓--**不给对结构，生成层就会把它拒掉** ✗✗ ✓✓。
             payload = _mock_diagnostic_payload(text)
             model = "mock-diagnostic"
+        elif "提问的方式" in instructions:
+            # **苏格拉底式要的是「一个问题」** ✓✓--**不是一段讲解** ✗✗--**给了讲解
+            # 结构，那一问就是空的** ✗✗--**学习者看到一条空消息** ✗✗ ✓✓。
+            payload = _mock_socratic_payload(text)
+            model = "mock-socratic"
         else:
             payload = {
                 "explanation": f"（mock 模型的答复）你问的是：{text}",

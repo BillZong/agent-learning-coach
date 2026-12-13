@@ -82,6 +82,13 @@
             <label for="point-id">知识点</label>
             <input id="point-id" placeholder="k1" autocomplete="off" />
           </div>
+          <div class="field">
+            <label for="mode">怎么教</label>
+            <select id="mode">
+              <option value="direct">直接讲清楚</option>
+              <option value="socratic">苏格拉底式——先问，不急着给答案</option>
+            </select>
+          </div>
         </div>
         <div class="actions">
           <button id="start" class="primary">开始会话</button>
@@ -274,6 +281,7 @@
         const learnerId = context.learner;
         const courseId = context.course;
         const pointId = document.getElementById("point-id").value.trim();
+        const mode = document.getElementById("mode").value;
         if (!pointId) {
           showNotice(message, "知识点要填。", "warn");
           return;
@@ -285,12 +293,14 @@
               learner_id: learnerId,
               course_id: courseId,
               focus_point_id: pointId,
-              mode: "direct",
+              mode,
               at: Date.now() / 1000,
             },
           });
           session = created;
-          sessionLabel.textContent = `会话 ${created.session_id}`;
+          sessionLabel.textContent =
+            `会话 ${created.session_id}` +
+            (mode === "socratic" ? "（苏格拉底式）" : "");
           askInput.disabled = false;
           askButton.disabled = false;
           renderThread(created.messages);

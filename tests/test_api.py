@@ -797,14 +797,14 @@ def test_health_check_reports_ok(client: TestClient) -> None:
     }
 
 
-def test_the_socratic_mode_is_rejected_instead_of_crashing(client: TestClient) -> None:
-    """**`mode="socratic"` 得 422** ✓✓--**不是 500** ✗✗（**Day 101** ✓✓）。
+def test_the_socratic_mode_works_end_to_end(client: TestClient) -> None:
+    """**`mode="socratic"` 开得起来、问得出问题** ✓✓（**Day 102** ✓✓）。
 
-    **生产装配没接那个注入点** ✗✗--**请求会走到 `raise ValueError`** ✗✗--**而
-    `api/errors.py` 没有 `ValueError` 的 handler** ✗✗--**结果是 500** ✗✗ ✗✗。
+    **Day 101 那条断言是 422** ✗✗--**当时生产装配没接注入点** ✗✗--**请求会走到
+    `raise ValueError` 再变成 500** ✗✗--**所以把选项收掉了** ✗✗ ✓✓。
 
-    **所以那个选项被收掉了** ✗✗--**`Literal["direct"]`** ✗✗--**能力还在**
-    ✓✓（`TutorService` 的注入点 ✓✓），**接线是台账 P0-H** ✗✗ ✓✓。
+    **Day 102 把线接上了** ✓✓--**选项回来** ✓✓--**它兑现得了** ✓✓--**教练回的是
+    一个问题，不是一段讲解** ✓✓ ✓✓。
 
     Args:
         client: 客户端 ✓✓。
@@ -812,21 +812,34 @@ def test_the_socratic_mode_is_rejected_instead_of_crashing(client: TestClient) -
     learner_id = _register_learner(client)
     course_id = _register_course(client)
 
-    body = {
-        "learner_id": learner_id,
-        "course_id": course_id,
-        "focus_point_id": "k1",
-        "mode": "socratic",
-        "at": AT,
-    }
-    rejected = client.post(f"{API_PREFIX}/sessions", json=body)
+    created = client.post(
+        f"{API_PREFIX}/sessions",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "focus_point_id": "k1",
+            "mode": "socratic",
+            "at": AT,
+        },
+    )
 
-    assert rejected.status_code == 422, rejected.text
+    assert created.status_code == 201, created.text
+    session = created.json()
+    assert session["mode"] == "socratic"
 
-    body["mode"] = "direct"
-    accepted = client.post(f"{API_PREFIX}/sessions", json=body)
+    answered = client.post(
+        f"{API_PREFIX}/sessions/{session['session_id']}/messages",
+        json={"content": "闭包是什么？", "at": AT + 1},
+    )
 
-    assert accepted.status_code == 201, accepted.text
+    assert answered.status_code == 200, answered.text
+    messages = answered.json()["messages"]
+    coach = [item for item in messages if item["role"] == "coach"]
+    assert coach, answered.text
+    # **苏格拉底式回的是问题** ✓✓--**不是讲解** ✗✗--**mock 走的是 socratic 那条
+    # 分支** ✓✓--**不是 teaching 那条** ✗✗ ✓✓。
+    assert "（mock 苏格拉底式）" in coach[-1]["content"]
+    assert coach[-1]["content"].endswith("？")
 
 
 def test_openapi_document_is_generated(client: TestClient) -> None:

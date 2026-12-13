@@ -711,6 +711,38 @@ def test_the_session_page_can_generate_an_exercise(screen: Screen, base_url: str
     assert screen.failures == []
 
 
+def test_the_session_page_can_ask_socratically(screen: Screen, base_url: str) -> None:
+    """**会话页能选苏格拉底式** ✓✓--**教练回的是一个问题** ✓✓ ✓✓。
+
+    **这条是 P0-H 在界面这一侧的落点** ✓✓--**端点接上了不算「产品里有」** ✗✗--
+    **界面上选得到才算** ✗✗ ✓✓。
+
+    Args:
+        screen: 浏览器页面 ✓✓。
+        base_url: 服务根地址 ✓✓。
+    """
+    page = screen.page
+    learner_id, api_key = _register(page, base_url)
+    _seed_station(base_url, learner_id, api_key, at=time.time() - 14 * 86400)
+
+    _open_with_context(page, base_url, "session.html")
+    page.fill("#point-id", "k1")
+    page.select_option("#mode", "socratic")
+    page.click("#start")
+    page.wait_for_selector("#session-label")
+
+    assert "苏格拉底式" in page.locator("#session-label").inner_text()
+
+    page.fill("#ask", "闭包是什么？")
+    page.click("#ask-button")
+    page.wait_for_selector("#thread .msg.coach")
+
+    coach = page.locator("#thread .msg.coach").last.inner_text()
+    assert "苏格拉底式" in coach
+    assert page.locator("#message .error").count() == 0
+    assert screen.failures == []
+
+
 # --- 看板 -----------------------------------------------------------------
 
 
