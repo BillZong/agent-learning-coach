@@ -338,12 +338,15 @@ def postgres_schema() -> Iterator[str | None]:
 
     import psycopg
 
+    from agent_learning_coach.core.storage.migrator import apply_migrations, discover_migrations
+
     schema = f"aglc_contract_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(DSN, autocommit=True) as conn:
         conn.execute(f'CREATE SCHEMA "{schema}"')
         conn.execute(f'SET search_path TO "{schema}"')
-        for path in sorted(MIGRATIONS.glob("*.sql")):
-            conn.execute(path.read_text(encoding="utf-8"))
+        # **用迁移执行器建 schema** ✓✓--**不另写一套「按文件名跑一遍」** ✗✗--
+        # **两套路径会漂** ✗✗（ADR-0103 ✓✓）✓✓。
+        apply_migrations(conn, discover_migrations(MIGRATIONS))
     yield schema
     with psycopg.connect(DSN, autocommit=True) as conn:
         conn.execute(f'DROP SCHEMA "{schema}" CASCADE')

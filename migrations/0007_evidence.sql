@@ -12,8 +12,6 @@
 -- **知识点是课程内的身份**（ADR-0016）：主键是 (course_id, id)，因此外键是复合
 -- 外键——**课程与知识点必须一起对得上**。
 
-BEGIN;
-
 CREATE TABLE assessment_evidence (
     id            TEXT PRIMARY KEY,
     learner_id    TEXT NOT NULL REFERENCES learners (id) ON DELETE CASCADE,
@@ -56,4 +54,3 @@ CREATE INDEX assessment_evidence_learner_course_idx
 CREATE INDEX assessment_evidence_learner_point_idx
     ON assessment_evidence (learner_id, point_id, at DESC);
 
-COMMIT;

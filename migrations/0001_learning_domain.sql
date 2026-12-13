@@ -23,8 +23,6 @@
 -- 「负载缺字段」的行**全部漏过去**。因此下面每一条 payload 检查都用 COALESCE
 -- 把「键缺失」变成一个确定的假值。这一条是实测出来的，不是推测。
 
-BEGIN;
-
 -- ---------------------------------------------------------------------------
 -- 学习者与课程
 -- ---------------------------------------------------------------------------
@@ -184,4 +182,3 @@ CREATE TABLE diagnostic_exercises (
 
 CREATE INDEX diagnostic_exercises_point_idx ON diagnostic_exercises (point_id);
 
-COMMIT;

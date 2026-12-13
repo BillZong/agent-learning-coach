@@ -15,7 +15,6 @@
 --
 -- **代价**:「哪些练习考这个知识点」只能扫表过滤 ✓——量大了要加 GIN 索引
 -- (0002 的 `point_ids` 也是同样处境 ✓)。
-BEGIN;
 
 CREATE TABLE exercises (
     id          TEXT PRIMARY KEY,
@@ -50,4 +49,3 @@ CREATE TABLE exercises (
 
 CREATE INDEX exercises_course_idx ON exercises (course_id);
 
-COMMIT;

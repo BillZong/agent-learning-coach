@@ -114,7 +114,8 @@ AGLC_TEST_DSN="host=localhost port=5433 user=aglc dbname=rag password=aglc" \
   uv run --frozen --group dev pytest tests/test_learning_payloads_postgres.py
 ```
 
-**迁移在数据库首次启动时自动执行** ✓✓--**不用手动跑 psql** ✓✓ ✓✓。
+**迁移由 `migrate` 服务跑** ✓✓--**它有版本表** ✓✓--**已有数据库也能拿到新迁移**
+✓✓--**不用手动跑 psql** ✓✓ ✓✓（[ADR-0103](../architecture/decisions/0103-schema-migration-path.md) ✓✓）。
 
 ---
 

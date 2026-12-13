@@ -11,8 +11,6 @@
 --
 -- **重新评估会改写同一条记录**：id 由 (学习者, 提交, 标准) 推导，新结论取代旧结论。
 
-BEGIN;
-
 CREATE TABLE assessments (
     id            TEXT PRIMARY KEY,
     learner_id    TEXT NOT NULL REFERENCES learners (id) ON DELETE CASCADE,
@@ -52,4 +50,3 @@ CREATE TABLE assessments (
 CREATE INDEX assessments_learner_course_idx
     ON assessments (learner_id, course_id, at DESC);
 
-COMMIT;

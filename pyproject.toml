@@ -142,6 +142,14 @@ ignore = [
 "src/agent_learning_coach/core/storage/postgres.py" = [
     "S608",
 ]
+# 同上：版本表名是模块常量（ADR-0103），值一律走绑定参数。
+"src/agent_learning_coach/core/storage/migrator.py" = [
+    "S608",
+]
+# 同上：版本表名是常量，schema 名是测试自己生成的不透明串。
+"tests/test_migrator.py" = [
+    "S608",
+]
 
 [tool.ruff.format]
 quote-style = "double"

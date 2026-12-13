@@ -100,6 +100,55 @@ if [ -n "$missing" ]; then
 fi
 echo "✓ $(printf '%s\n' "$expected" | wc -l | tr -d ' ') 张表都在"
 
+say "版本表记着每一个版本"
+# **版本表是「跑到哪儿了」的权威** ✓✓--**表在不算迁移跑过** ✗✗ ✓✓。
+applied=$(docker compose exec -T db psql -U aglc -d rag -tAc \
+  "SELECT version FROM schema_migrations ORDER BY version" | tr -d ' ' | tr '\n' ' ')
+files=$(ls migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort -n | tr '\n' ' ')
+if [ "$applied" != "$files" ]; then
+  echo "✗ 版本表与迁移文件对不上" >&2
+  echo "  版本表：$applied" >&2
+  echo "  文件：  $files" >&2
+  exit 1
+fi
+echo "✓ $(printf '%s\n' "$files" | wc -w | tr -d ' ') 个版本都记着"
+
+say "已有数据库能拿到新迁移"
+# **这是 P0-D 的正题** ✓✓--**已有库不是「空数据目录首次初始化」** ✗✗--**它拿不到
+# initdb.d 跑的迁移** ✗✗--**现在它靠版本表拿到** ✓✓ ✓✓。
+probe=$(mktemp -d)
+# **容器里的用户读不到 700 的目录** ✗✗--**权限放开** ✓✓ ✓✓。
+chmod 755 "$probe"
+cp migrations/*.sql "$probe/"
+cat > "$probe/9999_docker_check_probe.sql" <<'SQL'
+CREATE TABLE IF NOT EXISTS docker_check_probe (id TEXT PRIMARY KEY);
+SQL
+docker compose run --rm -v "$probe:/app/migrations:ro" migrate > /dev/null
+probe_version=$(docker compose exec -T db psql -U aglc -d rag -tAc \
+  "SELECT count(*) FROM schema_migrations WHERE version = 9999" | tr -d ' ')
+probe_table=$(docker compose exec -T db psql -U aglc -d rag -tAc \
+  "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = 'docker_check_probe'" \
+  | tr -d ' ')
+rm -rf "$probe"
+if [ "$probe_version" != "1" ] || [ "$probe_table" != "1" ]; then
+  echo "✗ 已有数据库没有拿到新迁移（版本表 $probe_version、表 $probe_table）" >&2
+  exit 1
+fi
+echo "✓ 已有库跑完新迁移"
+
+say "再跑一次不做事"
+# **升级必须幂等** ✓✓--**否则每次部署都要人操心** ✗✗ ✓✓。
+before=$(docker compose exec -T db psql -U aglc -d rag -tAc \
+  "SELECT count(*) FROM schema_migrations" | tr -d ' ')
+docker compose run --rm migrate > /dev/null
+after=$(docker compose exec -T db psql -U aglc -d rag -tAc \
+  "SELECT count(*) FROM schema_migrations" | tr -d ' ')
+if [ "$before" != "$after" ]; then
+  echo "✗ 迁移不幂等（$before -> $after）" >&2
+  exit 1
+fi
+echo "✓ 再跑一次什么都没变"
+
 say "界面发得出来"
 # **六个页面各验一次** ✗✗--**只验一个页面等于其余五个没验** ✗✗ ✓✓。
 for page in index:学习台 diagnosis:诊断 plan:学习计划 progress:学习进度 \

@@ -71,6 +71,7 @@
 | router 数 | `grep -cE '^[a-z_]+_router = APIRouter' src/agent_learning_coach/api/routers.py` |
 | CI 作业 | `sed -n '/^jobs:/,$p' .github/workflows/ci.yml \| grep -cE '^  [a-z-]+:'` |
 | Agent 评估套件数 | `python3 -c "import json;print(len(json.load(open('evals/agent.json'))['suites']))"` |
+| 迁移版本数 | `ls migrations/*.sql \| wc -l`（**版本表里记的版本数必须与它相等** ✓✓） |
 
 **HTTP 端点数与 [`architecture/api-protection.md`](architecture/api-protection.md) 的行数必须相等** ✓✓--**两者都是「端点清单」** ✗✗--**不相等就说明有一边漏了** ✗✗--**`tests/test_api_protection.py` 会对账** ✓✓ ✓✓。
 

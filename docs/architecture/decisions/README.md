@@ -121,3 +121,4 @@
 | [0100](0100-degradation-policy.md) | 降级的处置策略——三条底线、补题是显式动作、报告要到眼前 | 已接受 |
 | [0101](0101-one-plan-line-per-goal.md) | 一个目标一条计划线——「换路径」是修订，不是新线 | 已接受 |
 | [0102](0102-confirmation-fingerprint.md) | 确认绑定指纹——「你同意的是哪一版」 | 已接受 |
+| [0103](0103-schema-migration-path.md) | schema 升级有路径--版本表与迁移执行器 | 已接受 |

@@ -46,12 +46,15 @@ def schema() -> Iterator[str]:
     """
     import psycopg
 
+    from agent_learning_coach.core.storage.migrator import apply_migrations, discover_migrations
+
     name = f"aglc_api_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(DSN, autocommit=True) as conn:
         conn.execute(f'CREATE SCHEMA "{name}"')
         conn.execute(f'SET search_path TO "{name}", public')
-        for path in sorted(MIGRATIONS.glob("*.sql")):
-            conn.execute(path.read_text(encoding="utf-8"))
+        # **用迁移执行器建 schema** ✓✓--**不另写一套「按文件名跑一遍」** ✗✗--
+        # **两套路径会漂** ✗✗（ADR-0103 ✓✓）✓✓。
+        apply_migrations(conn, discover_migrations(MIGRATIONS))
     yield name
     with psycopg.connect(DSN, autocommit=True) as conn:
         conn.execute(f'DROP SCHEMA "{name}" CASCADE')

@@ -21,6 +21,25 @@
 # ```
 
 services:
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-learning-coach:dev
+    # **schema 由这里管** ✓✓--**不再靠 db 容器的首次初始化** ✗✗--**那个只在
+    # 「数据目录是空的」时跑** ✗✗--**已经建好的库拿不到新迁移** ✗✗ ✓✓。
+    # **它跑完就退出** ✓✓--**api 靠它跑完才起** ✓✓ ✓✓。
+    command:
+      - python
+      - -m
+      - agent_learning_coach.cli.migrate
+    environment:
+      AGLC_DATABASE_DSN: "host=db port=5432 user=aglc password=aglc dbname=rag"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: .
@@ -47,6 +66,10 @@ services:
       # 好了才算** ✓✓ ✓✓。
       db:
         condition: service_healthy
+      # **等迁移跑完再起** ✓✓--**schema 没建好就起，接口一进来就报「表不存在」**
+      # ✗✗--**而那不是接口的错** ✗✗ ✓✓（ADR-0103 ✓✓）✓✓。
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   db:
@@ -65,9 +88,9 @@ services:
       # ``/var/lib/postgresql/data`` 会被镜像拒绝启动** ✗✗（**18 版改了数据目录的
       # 组织方式** ✓✓--**这是为了让 ``pg_upgrade --link`` 能用** ✓✓）✓✓。
       - aglc_pgdata:/var/lib/postgresql
-      # **迁移在首次启动时自动执行** ✓✓--**不用手动跑 psql** ✓✓ ✓✓。
-      # **扩展在 ``migrations/0000_extensions.sql`` 里** ✓✓--**它排最前** ✓✓ ✓✓。
-      - ./migrations:/docker-entrypoint-initdb.d:ro
+      # **不再挂 ``docker-entrypoint-initdb.d``** ✗✗--**那个只在「数据目录是空的」
+      # 时跑一次** ✗✗--**已经建好的库拿不到新迁移** ✗✗--**而那正是生产库**
+      # ✗✗ ✓✓。**迁移由 ``migrate`` 服务管** ✓✓--**它有版本表** ✓✓ ✓✓。
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U aglc -d rag"]
       interval: 5s

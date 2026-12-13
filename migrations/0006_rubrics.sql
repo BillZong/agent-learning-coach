@@ -12,8 +12,6 @@
 -- **一份题只有一份评分标准**：id 由 (course_id, exercise_id) 推导，因此改内容是
 -- **替换**同一条记录（更新是整体替换，ADR-0025），不是多出一条。
 
-BEGIN;
-
 CREATE TABLE rubrics (
     id          TEXT PRIMARY KEY,
     course_id   TEXT NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
@@ -41,4 +39,3 @@ CREATE TABLE rubrics (
 CREATE INDEX rubrics_exercise_idx ON rubrics (exercise_id);
 CREATE INDEX rubrics_course_idx ON rubrics (course_id);
 
-COMMIT;

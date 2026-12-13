@@ -12,8 +12,6 @@
 -- **每一次尝试都是一条独立记录**（ADR-0041）：学习者重做的过程本身就是证据。
 -- 因此「学习者 + 题目 + 尝试序号」是唯一键——同一次尝试不会有两个记录。
 
-BEGIN;
-
 CREATE TABLE submissions (
     id              TEXT PRIMARY KEY,
     learner_id      TEXT NOT NULL REFERENCES learners (id) ON DELETE CASCADE,
@@ -54,4 +52,3 @@ CREATE TABLE submissions (
 CREATE INDEX submissions_learner_idx ON submissions (learner_id, submitted_at DESC);
 CREATE INDEX submissions_exercise_idx ON submissions (exercise_id);
 
-COMMIT;

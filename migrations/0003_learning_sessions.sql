@@ -15,8 +15,6 @@
 -- **正文可能很大**（整场对话的转录），因此用 JSONB 而不是 TEXT——它需要按会话
 -- 整体读出，不需要参与字段级查询。
 
-BEGIN;
-
 CREATE TABLE learning_sessions (
     id              TEXT PRIMARY KEY,
     learner_id      TEXT NOT NULL REFERENCES learners (id) ON DELETE CASCADE,
@@ -43,4 +41,3 @@ CREATE TABLE learning_sessions (
 
 CREATE INDEX learning_sessions_learner_idx ON learning_sessions (learner_id, updated_at DESC);
 
-COMMIT;

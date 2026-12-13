@@ -13,8 +13,6 @@
 -- **正文可能很大**（整本讲义、整本 PDF 的文本），因此用 TEXT 而不是 JSONB——
 -- 它不需要参与查询。
 
-BEGIN;
-
 CREATE TABLE course_documents (
     id         TEXT PRIMARY KEY,
     course_id  TEXT NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
@@ -44,4 +42,3 @@ CREATE INDEX course_documents_course_idx ON course_documents (course_id);
 -- 文档的属性，因此同一份材料被导入到另一门课会被摄取用例**拒绝并报告**（材料
 -- 属于一门课）。
 
-COMMIT;

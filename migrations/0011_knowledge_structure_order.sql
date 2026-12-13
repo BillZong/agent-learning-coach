@@ -19,8 +19,6 @@
 -- **默认值 0** ✓✓--**已有的行没有声明顺序** ✗✗--**它们按 id 排** ✓✓--**新写的行
 -- 带真实序号** ✓✓ ✓✓。
 
-BEGIN;
-
 ALTER TABLE knowledge_points
     ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0;
 
@@ -31,4 +29,3 @@ ALTER TABLE knowledge_relations
 CREATE INDEX knowledge_points_order_idx ON knowledge_points (course_id, ordinal);
 CREATE INDEX knowledge_relations_order_idx ON knowledge_relations (course_id, ordinal);
 
-COMMIT;

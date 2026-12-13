@@ -21,8 +21,6 @@
 -- ✗✗（ADR-0015 ✓✓）✓✓。**别的表有冗余列** ✓✓--**那些是查询要用的** ✓✓；
 -- **任务没有按事件查询的需求** ✓✓--**不冗余** ✓✓ ✓✓。
 
-BEGIN;
-
 CREATE TABLE tasks (
     id         TEXT PRIMARY KEY,
     task_kind  TEXT NOT NULL,
@@ -41,4 +39,3 @@ CREATE TABLE tasks (
 -- 任务按「谁处理它」查 ✓✓--**处理者要挑自己该做的事** ✓✓ ✓✓。
 CREATE INDEX tasks_task_kind_idx ON tasks (task_kind);
 
-COMMIT;
