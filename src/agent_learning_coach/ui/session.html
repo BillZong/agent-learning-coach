@@ -324,6 +324,11 @@
           });
           session = updated;
           askInput.value = "";
+          // **模式切换要看得见** ✓✓--**教练切回直接教学后，这一行不再写
+          // 「苏格拉底式」** ✓✓--**不然学习者以为还在被绕着问** ✗✗ ✓✓。
+          sessionLabel.textContent =
+            `会话 ${updated.session_id}` +
+            (updated.mode === "socratic" ? "（苏格拉底式）" : "");
           renderThread(updated.messages);
         } catch (error) {
           showError(message, error);

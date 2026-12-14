@@ -18,7 +18,8 @@ from agent_learning_coach.core.application.mastery import ProgressMasterySource
 from agent_learning_coach.core.application.memory_retrieval import MemoryRetriever
 from agent_learning_coach.core.application.retrieval import MaterialSearch
 from agent_learning_coach.core.application.session import LearningSessionService
-from agent_learning_coach.core.application.teaching import DirectTeacher
+from agent_learning_coach.core.application.socratic import SocraticTeacher
+from agent_learning_coach.core.application.teaching import DIRECT, SOCRATIC, DirectTeacher
 from agent_learning_coach.core.application.tutor import (
     TutorRequest,
     TutorService,
@@ -47,6 +48,8 @@ from agent_learning_coach.core.learning.goal import (
 )
 from agent_learning_coach.core.learning.progress import LearningProgress
 from agent_learning_coach.core.llm.mock import MockLLMClient
+from agent_learning_coach.core.llm.models import LLMRequest, LLMResponse
+from agent_learning_coach.core.llm.types import Message
 from agent_learning_coach.core.memory.store import InMemoryMemoryStore
 from agent_learning_coach.core.memory.types import Memory
 from agent_learning_coach.core.rag.embedding import HashingEmbedder
@@ -134,11 +137,16 @@ def _memory(kind: str, content: str, *, scope: str = "", memory_type: str = "epi
     )
 
 
-def _service(client: MockLLMClient | None = None) -> tuple[TutorService, MockLLMClient]:
+def _service(
+    client: MockLLMClient | None = None,
+    *,
+    socratic: SocraticTeacher | None = None,
+) -> tuple[TutorService, MockLLMClient]:
     """搭一个完整的 Tutor。
 
     Args:
         client: 模型客户端。
+        socratic: 苏格拉底式教练（为 None 时只支持直接教学 ✓）。
 
     Returns:
         (Tutor 服务, 模型客户端) ✓。
@@ -189,6 +197,7 @@ def _service(client: MockLLMClient | None = None) -> tuple[TutorService, MockLLM
         goals=goals,
         courses=courses,
         materials=MaterialSearch(retriever=retriever),
+        socratic=socratic,
     )
     return service, llm
 
@@ -212,6 +221,120 @@ def _request(question: str, **kwargs: object) -> TutorRequest:
     }
     defaults.update(kwargs)
     return TutorRequest(question=question, **defaults)  # type: ignore[arg-type]
+
+
+# --- 苏格拉底式会话（Day 103） -------------------------------------------
+
+SOCRATIC_QUESTION_JSON = {
+    "question": "外部变量被谁引用着？",
+    "rationale": "先让学习者自己定位卡点。",
+    "hint": "看看那个函数体",
+    "citations": [],
+}
+"""**苏格拉底式提问那条路的输出** ✓✓。"""
+
+SOCRATIC_ASSESSMENT_JSON = {
+    "understanding": "partial",
+    "reasoning": "学习者说对了「函数记住环境」，但没说清捕获的是什么",
+    "next_step": "probe",
+    "follow_up_question": "那它捕获的是值还是名字？",
+}
+"""**苏格拉底式评估那条路的输出** ✓✓。"""
+
+
+def _socratic_client(assessment: dict | None = None) -> MockLLMClient:
+    """**按指令分派的客户端** ✓✓--**公开注入点** ✓✓。
+
+    Args:
+        assessment: 评估那条路的输出。
+
+    Returns:
+        客户端 ✓✓。
+    """
+
+    def handler(request: LLMRequest) -> LLMResponse:
+        instructions = " ".join(request.instructions)
+        if "判断学习者" in instructions:
+            payload = assessment if assessment is not None else SOCRATIC_ASSESSMENT_JSON
+            model = "mock-assessment"
+        elif "提问的方式" in instructions:
+            payload = SOCRATIC_QUESTION_JSON
+            model = "mock-question"
+        else:
+            payload = json.loads(TEACHING_JSON)
+            model = "mock-teaching"
+        return LLMResponse(
+            model=model,
+            contents=[
+                Message(role="assistant", content=json.dumps(payload, ensure_ascii=False)),
+            ],
+        )
+
+    return MockLLMClient(handler=handler)
+
+
+def test_the_socratic_session_assesses_the_answer() -> None:
+    """**问 → 答 → 评估 → 按评估调整** ✓✓--**没有评估，生产里就只是每轮问一句**
+    ✗✗ ✓✓。
+    """
+    client = _socratic_client()
+    service, _ = _service(client, socratic=SocraticTeacher(client=client))
+
+    first = asyncio.run(service.teach(_request("闭包是什么？", mode=SOCRATIC)))
+
+    assert first.mode == SOCRATIC
+    assert first.reply == "外部变量被谁引用着？"
+    assert not any("判断学习者" in " ".join(item.instructions) for item in client.requests)
+
+    second = asyncio.run(
+        service.teach(
+            _request(
+                "闭包就是函数记住了外面的变量",
+                mode=SOCRATIC,
+                session_id=first.session.session_id,
+                at=1001.0,
+            ),
+        ),
+    )
+
+    assert any("判断学习者" in " ".join(item.instructions) for item in client.requests)
+    assert second.reply == "外部变量被谁引用着？"
+    assert second.mode == SOCRATIC
+
+
+def test_the_socratic_session_switches_to_direct_when_the_learner_is_stuck() -> None:
+    """**问不动了就直说** ✓✓--**这一轮的模式如实报 direct** ✓✓--**会话因此切
+    换** ✓✓--**问不动了还问，是在消耗耐心** ✓✓。
+    """
+    client = _socratic_client(
+        {
+            "understanding": "confused",
+            "reasoning": "追问两轮还是没动",
+            "next_step": "reveal",
+            "follow_up_question": "",
+        },
+    )
+    service, _ = _service(client, socratic=SocraticTeacher(client=client))
+
+    first = asyncio.run(service.teach(_request("闭包是什么？", mode=SOCRATIC)))
+    second = asyncio.run(
+        service.teach(
+            _request(
+                "我不太懂",
+                mode=SOCRATIC,
+                session_id=first.session.session_id,
+                at=1001.0,
+            ),
+        ),
+    )
+
+    assert second.mode == DIRECT
+    assert "你问不动了，我直说" in second.reply
+    assert "闭包是函数加上它定义时所处的环境" in second.reply
+    # **会话切回直接教学** ✓✓--**不再绕着问** ✓✓。
+    assert second.session.mode == DIRECT
+    # **焦点不变** ✓✓--**「进入下一个」是学习闭环的事** ✗✗ ✓✓。
+    assert second.session.focus_point_id == str(CLOSURE)
 
 
 # --- 一轮教学 -----------------------------------------------------------

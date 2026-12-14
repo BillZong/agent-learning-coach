@@ -18,24 +18,32 @@
 
 **模式切换**也在这一层：学习者卡住时，继续追问可能没用——该**揭示答案**（切回直接
 教学）✓。什么时候切是**业务判断**，由策略给（``choose_next_mode``）✓。
+
+**这一层还管「一轮」** ✓--**一轮 = 「学习者回答 → 教练评估 → 按评估调整 → 给学习者
+下一步」** ✓--**只有当这一轮的学习者消息是在回答上一问时才评估** ✓--**第一轮直接
+问** ✓--**没有可评估的对象就不评估** ✗✗ ✓✓。**四条下一步各落到哪里是产品决定** ✓✓--
+**写在 ADR-0105 里** ✓✓--**``respond_socratically`` 是那个决定的落点** ✓✓ ✓✓。
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import BaseModel, Field
 
+from agent_learning_coach.core.application.grounding import GroundingResult
 from agent_learning_coach.core.application.teaching import (
     DIRECT,
     SOCRATIC,
+    DirectTeacher,
     TeachingMetrics,
     TeachingRequest,
 )
-from agent_learning_coach.core.application.tutor_context import TutorContextBuilder
+from agent_learning_coach.core.application.tutor_context import TutorContext, TutorContextBuilder
 from agent_learning_coach.core.llm.models import LLMRequest
 from agent_learning_coach.core.llm.protocol import LLMClient
+from agent_learning_coach.core.llm.types import ContentItem, Message
 
 CONFUSED = "confused"
 """学习者没听懂或答错了。"""
@@ -73,6 +81,10 @@ ASSESS_INSTRUCTIONS = """\
    - hint：卡住了，但还救得回来——给一个提示的方向，不要给答案；
    - reveal：问不动了，或者学习者明确要求直接讲——该揭示答案；
    - advance：这个知识点够了，进入下一个。
+
+4. **把下一步写出来**：`next_step` 是 `probe` 时，`follow_up_question` 里写下一个
+   要问的问题；是 `hint` 时，`follow_up_question` 里写**给学习者的提示方向**
+   （不是答案）。
 
 如果学习者答对了并且没必要再问，就选 advance。
 """
@@ -281,6 +293,184 @@ class SocraticTeacher:
             ],
         )
         return await self.client.generate_structured(llm_request, SocraticAssessment)
+
+
+REVEAL_NOTE = "（你问不动了，我直说）"
+"""切回直接教学时给学习者的话--**让切换是可见的** ✓✓--**不然学习者不知道刚才
+那几轮为什么没答案** ✗✗ ✓✓。"""
+
+HINT_NOTE = "（提示，不给答案）"
+"""给提示时的前缀--**学习者要看出这不是新问题** ✓✓--**再问一遍是在为难人**
+✗✗ ✓✓。"""
+
+ADVANCE_TEXT = "这一点可以过了--你已经能自己讲清了。接下来的安排，去看板上挑下一步。"
+"""**这一点够了的时候说的话** ✓✓--**「进入下一个」是学习闭环的事** ✗✗--**这一轮
+只报状态、给指向** ✓✓--**会话的焦点不变** ✓✓ ✓✓。"""
+
+
+@dataclass(frozen=True)
+class SocraticReply:
+    """苏格拉底式一轮的结果。"""
+
+    reply: str
+    """给学习者的文本 ✓✓。"""
+
+    mode: str = SOCRATIC
+    """这一轮实际用的模式（``socratic`` / ``direct``）✓✓--**揭示答案那轮是
+    ``direct``** ✓✓--**模式不撒谎** ✗✗ ✓✓。"""
+
+    session_mode: str = SOCRATIC
+    """这场会话接下来用什么模式 ✓✓--**问不动了还问，是在消耗耐心** ✓✓--**切回
+    直接教学之后，这场会话就一直是直接教学** ✓✓。"""
+
+    understanding: str = ""
+    """判断（confused / partial / correct）✓✓--**默认不给学习者看** ✗✗ ✓✓。"""
+
+    next_step: str = ""
+    """下一步（probe / hint / reveal / advance）✓✓。"""
+
+    reason: str = ""
+    """为什么这么调整 ✓✓--**给教练看的** ✓✓。"""
+
+    grounding: GroundingResult | None = None
+    """引用支撑的判定 ✓✓--**苏格拉底式不跑门禁，揭示答案那轮跑** ✓✓。"""
+
+    context: TutorContext | None = None
+    """装配好的上下文 ✓✓--**直接教学那轮才有** ✓✓。"""
+
+
+async def respond_socratically(
+    teacher: SocraticTeacher,
+    request: TeachingRequest,
+    *,
+    transcript: tuple[ContentItem, ...],
+    direct: DirectTeacher,
+) -> SocraticReply:
+    """听完学习者的回答，判断并决定下一步。
+
+    **一轮 = 「学习者回答 → 教练评估 → 按评估调整 → 给学习者下一步」** ✓✓--**但
+    只有当这一轮的学习者消息是在回答上一问时才评估** ✓✓--**第一轮（学习者问
+    「闭包是什么」）直接问** ✓✓--**没有可评估的对象就不评估** ✗✗ ✓✓。
+
+    **四种下一步各落到哪里** ✓✓：
+
+    - ``probe``：**继续追问** ✓✓--**照旧出下一个问题** ✓✓；
+    - ``hint``：**给提示** ✓✓--**不出新问题** ✓✓--**学习者还卡着，别再问一遍**
+      ✗✗ ✓✓；
+    - ``reveal``：**切回直接教学** ✓✓--**那一步要真的走直接教学** ✓✓--**回复里
+      带上「你问不动了，我直说」** ✓✓--**让切换对学习者是可见的** ✓✓；
+    - ``advance``：**这一点够了** ✓✓--**告诉学习者这一点过了，并给下一步的指向**
+      ✓✓--**会话的焦点不变** ✓✓--**「进入下一个」是学习闭环的事** ✗✗ ✓✓。
+
+    **学习者明确要求直接讲，就直接讲** ✓✓--**它比评估更优先** ✓✓--**学习者说
+    「别问了」还接着问，是在不听人话** ✗✗ ✓✓。
+
+    Args:
+        teacher: 苏格拉底式教练（问与判断 ✓✓）。
+        request: 教学请求 ✓✓。
+        transcript: 会话转录 ✓✓--**用来看「有没有上一问」** ✓✓。
+        direct: 直接教学（揭示答案那一步真的走它 ✓✓）。
+
+    Returns:
+        这一轮的结果 ✓✓。
+
+    Raises:
+        LLMError: 模型调用失败 ✓✓。
+    """
+    mode = choose_mode_for_request(request, learner_message=request.question)
+    if mode == DIRECT:
+        return await _teach_directly(direct, request, reason="学习者明确要求直接讲")
+    if not _has_coach_turn(transcript):
+        turn = await teacher.ask(request)
+        return SocraticReply(
+            reply=turn.question.question,
+            mode=SOCRATIC,
+            session_mode=SOCRATIC,
+            next_step=PROBE,
+            reason="第一轮：先问--没有可评估的对象",
+        )
+    assessment = await teacher.assess(request, learner_answer=request.question)
+    decision = choose_next_mode(assessment)
+    if decision.step == REVEAL:
+        revealed = await _teach_directly(direct, request, reason=decision.reason)
+        return replace(
+            revealed,
+            reply=f"{REVEAL_NOTE}\n\n{revealed.reply}",
+            understanding=assessment.understanding,
+            next_step=REVEAL,
+        )
+    if decision.step == HINT:
+        hint = assessment.follow_up_question.strip() or (await teacher.ask(request)).question.hint
+        return SocraticReply(
+            reply=f"{HINT_NOTE}{hint}",
+            mode=SOCRATIC,
+            session_mode=SOCRATIC,
+            understanding=assessment.understanding,
+            next_step=HINT,
+            reason=decision.reason,
+        )
+    if decision.step == ADVANCE:
+        return SocraticReply(
+            reply=ADVANCE_TEXT,
+            mode=SOCRATIC,
+            session_mode=DIRECT,
+            understanding=assessment.understanding,
+            next_step=ADVANCE,
+            reason=decision.reason,
+        )
+    turn = await teacher.ask(request)
+    return SocraticReply(
+        reply=turn.question.question,
+        mode=SOCRATIC,
+        session_mode=SOCRATIC,
+        understanding=assessment.understanding,
+        next_step=PROBE,
+        reason=decision.reason,
+    )
+
+
+async def _teach_directly(
+    direct: DirectTeacher,
+    request: TeachingRequest,
+    *,
+    reason: str,
+) -> SocraticReply:
+    """**真的走一遍直接教学** ✓✓--**切回直接教学不能只是嘴上说** ✗✗ ✓✓。
+
+    Args:
+        direct: 直接教学 ✓✓。
+        request: 教学请求 ✓✓。
+        reason: 为什么切回直接教学 ✓✓。
+
+    Returns:
+        这一轮的结果 ✓✓。
+
+    Raises:
+        LLMError: 模型调用失败 ✓✓。
+    """
+    turn = await direct.teach(replace(request, mode=DIRECT))
+    return SocraticReply(
+        reply=turn.render(),
+        mode=DIRECT,
+        session_mode=DIRECT,
+        reason=reason,
+        grounding=turn.grounding,
+        context=turn.context,
+    )
+
+
+def _has_coach_turn(transcript: tuple[ContentItem, ...]) -> bool:
+    """**这一轮之前有没有教练的发言** ✓✓--**没有就只是提问，不评估** ✓✓。
+
+    **教练的发言在转录里是 ``assistant``** ✓✓--**学习者是 ``user``** ✓✓。
+
+    Args:
+        transcript: 会话转录 ✓✓。
+
+    Returns:
+        有教练的发言时为 True ✓✓。
+    """
+    return any(isinstance(item, Message) and item.role == "assistant" for item in transcript)
 
 
 @dataclass(frozen=True)
@@ -520,14 +710,17 @@ class ModeComparison:
 
 __all__ = [
     "ADVANCE",
+    "ADVANCE_TEXT",
     "ASSESS_INSTRUCTIONS",
     "CONFUSED",
     "CORRECT",
     "HINT",
+    "HINT_NOTE",
     "PARTIAL",
     "PROBE",
     "QUESTION_INSTRUCTIONS",
     "REVEAL",
+    "REVEAL_NOTE",
     "ModeComparison",
     "SocraticAssessment",
     "SocraticCase",
@@ -535,9 +728,11 @@ __all__ = [
     "SocraticDecision",
     "SocraticMetrics",
     "SocraticQuestion",
+    "SocraticReply",
     "SocraticTeacher",
     "SocraticTurn",
     "choose_mode_for_request",
     "choose_next_mode",
     "evaluate_socratic",
+    "respond_socratically",
 ]

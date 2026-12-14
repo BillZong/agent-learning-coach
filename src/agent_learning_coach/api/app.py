@@ -245,6 +245,39 @@ def _mock_socratic_payload(text: str) -> dict[str, Any]:
     }
 
 
+def _mock_socratic_assessment_payload(contents: list[Any]) -> dict[str, Any]:
+    """**按学习者的回答拼一份判断** ✓✓。
+
+    **它读的是请求里写明的事实** ✓✓--**学习者的回答就在「我的回答：…」那条消息
+    里** ✓✓--**不然判断的是空气** ✗✗ ✓✓（Day 75 的规矩 ✓✓）。
+
+    **默认给「partial + probe」** ✓✓--**「问不动就揭示」不是默认** ✗✗--**默认
+    揭示会让演示变成直接讲** ✗✗ ✓✓。
+
+    Args:
+        contents: 模型请求的内容 ✓✓。
+
+    Returns:
+        符合 ``SocraticAssessment`` 结构的输出 ✓✓。
+    """
+    answer = ""
+    for item in reversed(contents):
+        if (
+            isinstance(item, Message)
+            and item.role == "user"
+            and item.content.startswith("我的回答：")
+        ):
+            answer = item.content.removeprefix("我的回答：").strip()
+            break
+    topic = answer[:40] or "这一点"
+    return {
+        "understanding": "partial",
+        "reasoning": f"（mock 评估）你提到了「{topic}」--方向对，但还没说全。",
+        "next_step": "probe",
+        "follow_up_question": "（mock 评估）再具体一点：这一步为什么成立？",
+    }
+
+
 def _mock_llm() -> MockLLMClient:
     """**造一个能说教学话的 mock 客户端** ✓✓。
 
@@ -284,6 +317,11 @@ def _mock_llm() -> MockLLMClient:
             # 出题理由」** ✓✓--**不给对结构，生成层就会把它拒掉** ✗✗ ✓✓。
             payload = _mock_diagnostic_payload(text)
             model = "mock-diagnostic"
+        elif "判断学习者" in instructions:
+            # **评估要的是「判断 + 下一步」** ✓✓--**不是一个问题** ✗✗--**给了
+            # 提问结构，那次判断就是空的** ✗✗--**生产里没有调用方** ✗✗ ✓✓。
+            payload = _mock_socratic_assessment_payload(request.contents)
+            model = "mock-socratic-assessment"
         elif "提问的方式" in instructions:
             # **苏格拉底式要的是「一个问题」** ✓✓--**不是一段讲解** ✗✗--**给了讲解
             # 结构，那一问就是空的** ✗✗--**学习者看到一条空消息** ✗✗ ✓✓。

@@ -90,10 +90,12 @@ from agent_learning_coach.core.application.socratic import (
     SocraticDecision,
     SocraticMetrics,
     SocraticQuestion,
+    SocraticReply,
     SocraticTeacher,
     SocraticTurn,
     choose_next_mode,
     evaluate_socratic,
+    respond_socratically,
 )
 from agent_learning_coach.core.application.teaching import (
     DirectTeacher,
@@ -176,6 +178,7 @@ __all__ = [
     "SocraticDecision",
     "SocraticMetrics",
     "SocraticQuestion",
+    "SocraticReply",
     "SocraticTeacher",
     "SocraticTurn",
     "SyncReport",
@@ -205,6 +208,7 @@ __all__ = [
     "ingest_course_documents",
     "instructions_for",
     "load_teaching_cases",
+    "respond_socratically",
     "sync_diagnosis",
     "to_rag_document",
 ]

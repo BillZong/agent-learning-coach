@@ -16,7 +16,8 @@ Day 33 / 34 造好了「**怎么教**」（两种模式 + 引用门禁），Day 
 3. **再检索材料**——标记由**同一个登记簿**分配，模型引用的 ``[1]`` 与校验器查的
    ``[1]`` 永远是同一段文字 ✓；
 4. **装配上下文**——按优先级取舍，丢了什么如实报告 ✓；
-5. **教学**——两种模式共用装配与门禁 ✓；
+5. **教学**--两种模式共用装配与门禁 ✓；**苏格拉底式那一轮会「听」再答** ✓✓--**
+   听完学习者的回答才决定下一步** ✓✓（ADR-0105 ✓✓）；
 6. **记回会话**——一轮 = 学习者一条 + 教练一条 ✓。
 
 **画像是「召回」出来的，不是「存着的」**：它是长期记忆的一种**视图**，随时可以
@@ -33,7 +34,7 @@ from agent_learning_coach.core.application.mastery import MasterySource, Mastery
 from agent_learning_coach.core.application.memory_retrieval import MemoryRetriever, MemoryView
 from agent_learning_coach.core.application.retrieval import MaterialQuery, MaterialSearch
 from agent_learning_coach.core.application.session import LearningSessionService, SessionTurn
-from agent_learning_coach.core.application.socratic import SocraticTeacher
+from agent_learning_coach.core.application.socratic import SocraticTeacher, respond_socratically
 from agent_learning_coach.core.application.teaching import (
     DIRECT,
     SOCRATIC,
@@ -171,6 +172,14 @@ class _Taught:
     context: TutorContext | None = None
     """装配好的上下文 ✓。"""
 
+    mode: str = DIRECT
+    """这一轮实际用的模式 ✓✓--**揭示答案那轮是 ``direct``** ✓✓--**模式不撒谎**
+    ✗✗ ✓✓。"""
+
+    session_mode: str = DIRECT
+    """这场会话接下来用什么模式 ✓✓--**问不动了还问，是在消耗耐心** ✓✓--**切回
+    直接教学之后，这场会话就一直是直接教学** ✓✓。"""
+
 
 @dataclass
 class TutorService:
@@ -285,9 +294,16 @@ class TutorService:
 
         taught = await self._teach(teaching_request)
         reply, grounding = taught.reply, taught.grounding
+        if taught.session_mode != session.mode:
+            # **问不动了还问，是在消耗耐心** ✓✓--**切回直接教学之后，这场会话就
+            # 一直是直接教学** ✓✓--**会话的模式因此如实反映「现在怎么教」** ✓✓。
+            session = replace(session, mode=cast("SessionMode", taught.session_mode))
         updated = await self.sessions.append_turn(
             session,
-            SessionTurn(learner_message=request.question),
+            SessionTurn(
+                learner_message=request.question,
+                mode=cast("SessionMode", taught.mode),
+            ),
             coach_message=reply,
             coach_citations=_markers_used(reply),
             at=request.at,
@@ -296,7 +312,7 @@ class TutorService:
         return TutorTurn(
             session=updated,
             reply=reply,
-            mode=request.mode,
+            mode=taught.mode,
             grounding=grounding,
             citations=citations,
             context=taught.context,
@@ -335,14 +351,27 @@ class TutorService:
         if request.mode == SOCRATIC:
             if self.socratic is None:
                 raise ValueError("未配置苏格拉底式教学")
-            socratic_turn = await self.socratic.ask(request)
-            return _Taught(reply=socratic_turn.question.question)
+            outcome = await respond_socratically(
+                self.socratic,
+                request,
+                transcript=request.transcript,
+                direct=self.teacher,
+            )
+            return _Taught(
+                reply=outcome.reply,
+                grounding=outcome.grounding,
+                context=outcome.context,
+                mode=outcome.mode,
+                session_mode=outcome.session_mode,
+            )
         if request.mode == DIRECT:
             direct_turn = await self.teacher.teach(request)
             return _Taught(
                 reply=direct_turn.render(),
                 grounding=direct_turn.grounding,
                 context=direct_turn.context,
+                mode=DIRECT,
+                session_mode=DIRECT,
             )
         raise ValueError(f"未知的教学模式：{request.mode}")
 

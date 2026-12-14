@@ -717,6 +717,9 @@ def test_the_session_page_can_ask_socratically(screen: Screen, base_url: str) ->
     **这条是 P0-H 在界面这一侧的落点** ✓✓--**端点接上了不算「产品里有」** ✗✗--
     **界面上选得到才算** ✗✗ ✓✓。
 
+    **答完之后还有回应** ✓✓--**这是 P0-J 在界面这一侧的落点** ✓✓--**只问不答
+    的苏格拉底式在界面上看不出来** ✗✗ ✓✓。
+
     Args:
         screen: 浏览器页面 ✓✓。
         base_url: 服务根地址 ✓✓。
@@ -739,6 +742,14 @@ def test_the_session_page_can_ask_socratically(screen: Screen, base_url: str) ->
 
     coach = page.locator("#thread .msg.coach").last.inner_text()
     assert "苏格拉底式" in coach
+
+    # **回答上一问 → 教练按判断回应** ✓✓--**界面上看得见** ✓✓。
+    page.fill("#ask", "闭包就是函数记住了外面的变量")
+    page.click("#ask-button")
+    page.wait_for_function("document.querySelectorAll('#thread .msg.coach').length >= 2")
+
+    assert page.locator("#thread .msg.coach").count() == 2
+    assert "苏格拉底式" in page.locator("#thread .msg.coach").last.inner_text()
     assert page.locator("#message .error").count() == 0
     assert screen.failures == []
 

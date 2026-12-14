@@ -123,3 +123,4 @@
 | [0102](0102-confirmation-fingerprint.md) | 确认绑定指纹——「你同意的是哪一版」 | 已接受 |
 | [0103](0103-schema-migration-path.md) | schema 升级有路径--版本表与迁移执行器 | 已接受 |
 | [0104](0104-socratic-teaching-wired.md) | 苏格拉底式教学接进产品--那个被收掉的选项回来了 | 已接受 |
+| [0105](0105-socratic-round-adjustment.md) | 苏格拉底式听完怎么调整--一轮是「问、听、调」 | 已接受 |

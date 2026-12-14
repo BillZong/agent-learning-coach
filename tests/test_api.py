@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,6 +28,9 @@ from agent_learning_coach.api.app import API_PREFIX, create_app, create_app_with
 from agent_learning_coach.api.dependencies import Repositories
 from agent_learning_coach.core.learning.goal import LearningGoal
 from agent_learning_coach.core.learning.versions import PlanVersion
+from agent_learning_coach.core.llm.mock import MockLLMClient
+from agent_learning_coach.core.llm.models import LLMRequest, LLMResponse
+from agent_learning_coach.core.llm.types import Message
 from agent_learning_coach.core.storage import (
     ConflictError,
     InMemoryAssessmentRepository,
@@ -840,6 +844,168 @@ def test_the_socratic_mode_works_end_to_end(client: TestClient) -> None:
     # 分支** ✓✓--**不是 teaching 那条** ✗✗ ✓✓。
     assert "（mock 苏格拉底式）" in coach[-1]["content"]
     assert coach[-1]["content"].endswith("？")
+
+
+def test_the_second_socratic_turn_goes_through_the_assessment(client: TestClient) -> None:
+    """**连发两轮 → 第二轮走评估路径** ✓✓--**端到端没通，评估就还是死代码**
+    ✗✗ ✓✓。
+
+    **用的是公开注入点** ✓✓--**`MockLLMClient(handler=...)` 按指令分派** ✓✓--
+    **不 monkeypatch 私有字段** ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+    """
+    calls: list[str] = []
+
+    def handler(request: LLMRequest) -> LLMResponse:
+        instructions = " ".join(request.instructions)
+        calls.append(instructions)
+        if "判断学习者" in instructions:
+            payload: dict[str, object] = {
+                "understanding": "partial",
+                "reasoning": "方向对，但没说全",
+                "next_step": "probe",
+                "follow_up_question": "那它捕获的是值还是名字？",
+            }
+            model = "mock-assessment"
+        elif "提问的方式" in instructions:
+            payload = {
+                "question": "（mock 苏格拉底式）你觉得关键在哪一步？",
+                "rationale": "先让学习者自己定位卡点。",
+                "hint": "试着把问题拆成两三步。",
+                "citations": [],
+            }
+            model = "mock-question"
+        else:
+            payload = {
+                "explanation": "闭包是函数加上它定义时的环境。",
+                "examples": [],
+                "citations": [],
+                "follow_up": "还有哪里不确定？",
+            }
+            model = "mock-teaching"
+        return LLMResponse(
+            model=model,
+            contents=[
+                Message(role="assistant", content=json.dumps(payload, ensure_ascii=False)),
+            ],
+        )
+
+    app_client = TestClient(
+        create_app_with(_repositories(), llm=MockLLMClient(handler=handler)),
+    )
+    learner_id = _register_learner(app_client)
+    course_id = _register_course(app_client)
+
+    created = app_client.post(
+        f"{API_PREFIX}/sessions",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "focus_point_id": "k1",
+            "mode": "socratic",
+            "at": AT,
+        },
+    )
+    assert created.status_code == 201, created.text
+    session_id = str(created.json()["session_id"])
+
+    first = app_client.post(
+        f"{API_PREFIX}/sessions/{session_id}/messages",
+        json={"content": "闭包是什么？", "at": AT + 1},
+    )
+    assert first.status_code == 200, first.text
+    # **第一轮没有上一问** ✓✓--**没有可评估的对象就不评估** ✗✗ ✓✓。
+    assert not any("判断学习者" in call for call in calls)
+
+    second = app_client.post(
+        f"{API_PREFIX}/sessions/{session_id}/messages",
+        json={"content": "闭包就是函数记住了外面的变量", "at": AT + 2},
+    )
+    assert second.status_code == 200, second.text
+    # **第二轮走评估路径** ✓✓--**这就是 P0-J 那个洞** ✗✗ ✓✓。
+    assert any("判断学习者" in call for call in calls)
+    messages = second.json()["messages"]
+    coach = [item for item in messages if item["role"] == "coach"]
+    assert len(coach) == 2
+
+
+def test_the_socratic_session_reports_the_switch_to_direct(client: TestClient) -> None:
+    """**问不动了切回直接教学，会话的模式如实报 direct** ✓✓--**模式撒谎，学习
+    者就不知道自己被换了教法** ✗✗ ✓✓。
+
+    Args:
+        client: 客户端 ✓✓。
+    """
+
+    def handler(request: LLMRequest) -> LLMResponse:
+        instructions = " ".join(request.instructions)
+        if "判断学习者" in instructions:
+            payload: dict[str, object] = {
+                "understanding": "confused",
+                "reasoning": "追问两轮还是没动",
+                "next_step": "reveal",
+                "follow_up_question": "",
+            }
+            model = "mock-assessment"
+        elif "提问的方式" in instructions:
+            payload = {
+                "question": "（mock 苏格拉底式）你觉得关键在哪一步？",
+                "rationale": "先让学习者自己定位卡点。",
+                "hint": "试着把问题拆成两三步。",
+                "citations": [],
+            }
+            model = "mock-question"
+        else:
+            payload = {
+                "explanation": "闭包是函数加上它定义时的环境。",
+                "examples": [],
+                "citations": [],
+                "follow_up": "还有哪里不确定？",
+            }
+            model = "mock-teaching"
+        return LLMResponse(
+            model=model,
+            contents=[
+                Message(role="assistant", content=json.dumps(payload, ensure_ascii=False)),
+            ],
+        )
+
+    app_client = TestClient(
+        create_app_with(_repositories(), llm=MockLLMClient(handler=handler)),
+    )
+    learner_id = _register_learner(app_client)
+    course_id = _register_course(app_client)
+
+    created = app_client.post(
+        f"{API_PREFIX}/sessions",
+        json={
+            "learner_id": learner_id,
+            "course_id": course_id,
+            "focus_point_id": "k1",
+            "mode": "socratic",
+            "at": AT,
+        },
+    )
+    assert created.status_code == 201, created.text
+    session_id = str(created.json()["session_id"])
+
+    app_client.post(
+        f"{API_PREFIX}/sessions/{session_id}/messages",
+        json={"content": "闭包是什么？", "at": AT + 1},
+    )
+    revealed = app_client.post(
+        f"{API_PREFIX}/sessions/{session_id}/messages",
+        json={"content": "我不太懂", "at": AT + 2},
+    )
+
+    assert revealed.status_code == 200, revealed.text
+    body = revealed.json()
+    # **切换对学习者是可见的** ✓✓--**回复里说清楚** ✓✓--**会话的模式也跟着变**
+    # ✓✓--**不然还在绕着问** ✗✗ ✓✓。
+    assert "你问不动了，我直说" in body["messages"][-1]["content"]
+    assert body["mode"] == "direct"
 
 
 def test_openapi_document_is_generated(client: TestClient) -> None:
