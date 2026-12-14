@@ -135,4 +135,9 @@ def test_the_health_probe_works_on_postgres(schema: str) -> None:
         response = client.get("/health")
 
         assert response.status_code == 200
-        assert response.json() == {"status": "ok", "storage": "postgres"}
+        assert response.json() == {
+            "status": "ok",
+            "storage": "postgres",
+            "ticket_secret": "per-process",
+            "ticket_rotation": "none",
+        }

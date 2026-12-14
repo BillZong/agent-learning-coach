@@ -2582,7 +2582,9 @@ app = create_app_from_env()  # **看环境变量决定仓储** ✓✓
 
 ### 4.51.2 健康检查说得出数据在哪
 
-**`GET /health`** ✗╗ ✗╗--**`{"status": "ok", "storage": "postgres"}`** ✗╗ ✗╗ ✓✓。
+**`GET /health`** ✗╗ ✗╗--**`{"status": "ok", "storage": "postgres", "ticket_secret":
+"per-process", "ticket_rotation": "none"}`** ✗╗ ✗╗ ✓✓--**后两个字段是票据密钥与
+轮换的状态** ✓✓（ADR-0096 ✓✓、ADR-0097 ✓✓）✓✓。
 
 **「在内存里」和「在数据库里」不是同一个承诺** ✗╗ ✗╗ ✗╗ ✗╗--**运维该一眼看出来** ✗╗
 ✗╗ ✗╗ ✗╗ ✓✓ ✓✓。

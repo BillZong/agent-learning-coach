@@ -102,9 +102,15 @@ echo "✓ $(printf '%s\n' "$expected" | wc -l | tr -d ' ') 张表都在"
 
 say "版本表记着每一个版本"
 # **版本表是「跑到哪儿了」的权威** ✓✓--**表在不算迁移跑过** ✗✗ ✓✓。
+# **版本号两边的写法不一样** ✓✓--**版本表里是整数（0、1、12）** ✗✗--**文件名里是
+# 四位补零（0000、0001、0012）** ✗✗--**直接比字符串永远对不上** ✗✗ ✗✗ ✓✓。
+# **归一化写在一个地方** ✓✓--**它错过一次** ✗✗--**两边各写一遍就会有一处忘改**
+# ✗✗ ✓✓。
+# shellcheck source=scripts/migration_versions.sh
+. scripts/migration_versions.sh
 applied=$(docker compose exec -T db psql -U aglc -d rag -tAc \
-  "SELECT version FROM schema_migrations ORDER BY version" | tr -d ' ' | tr '\n' ' ')
-files=$(ls migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort -n | tr '\n' ' ')
+  "SELECT version FROM schema_migrations ORDER BY version" | tr -d ' ' | pad_versions)
+files=$(file_versions migrations)
 if [ "$applied" != "$files" ]; then
   echo "✗ 版本表与迁移文件对不上" >&2
   echo "  版本表：$applied" >&2
